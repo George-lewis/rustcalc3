@@ -80,8 +80,12 @@ Each value is exact where it is rational, and otherwise a lazy real that can pro
 correct digits. This is how the Android calculator works (Boehm, CACM 2017). The display is
 always correct to the last digit shown. Equality needs the policy described in §17.2.
 
-**E. Symbolic.** `√2`, `π/4` and similar forms are kept and simplified. A non-goal (§1.3); listed
-only for completeness.
+**E. Symbolic.** Exact irrational values are kept as formulas (`√2`, `π/4`) and simplified.
+There are two levels, explained in §17.10:
+- **E1 — exact constants, without symbolic variables.** Every expression still has a concrete
+  value, but recognised irrational forms stay exact. A possible later step on top of C.
+- **E2 — a full computer algebra system.** Undefined variables stay as symbols. A non-goal
+  (§1.3).
 
 ### 17.4 Practical effects
 
@@ -200,7 +204,117 @@ relinking terms.
 | GNU `bc` | arbitrary-precision decimal with a user-set `scale` (digits after the point) | Option B. `1/3` with `scale=0` is 0: a classic surprise. |
 | Most shells, `awk`, typical CLI calculators | `f64` | Option A. |
 
-### 17.10 Recommendation
+### 17.10 Option E in detail
+
+With option E, values are expression trees in a standard simplified form. An irrational result
+stays exact as a formula, and a numeric approximation is computed only for display:
+
+```
+> sqrt 8
+[ √(8) ] => 2√2 ≈ 2.828427125
+> sin(pi/6)
+[ sin(π ÷ 6) ] => 1/2
+> sqrt(2)^2 == 2
+[ √(2)^2 == 2 ] => 1
+> pi/4 + pi/4
+[ π ÷ 4 + π ÷ 4 ] => π/2 ≈ 1.570796327
+```
+
+**E1 — exact constants, without symbolic variables.** Every expression still evaluates to a
+concrete number. Rationals are exact (as in C). A fixed set of irrational forms is also kept
+exactly:
+- square roots and other roots (`√n`);
+- rational multiples of π;
+- `eⁿ` and `ln n`;
+- known exact trig values, such as `sin(π/6)` = 1/2 and `cos(π)` = −1.
+
+A result outside these forms falls back to an approximation, as in C. The Android calculator
+does something similar: Boehm's real-number API tags each value with what kind of real it is
+(rational, a multiple of π, a square root, …), so values can be compared exactly as often as
+possible.
+
+**E2 — a full computer algebra system.** Variables can stay symbolic: `$x + $x` gives `2·$x` even
+when `$x` is not defined. Expand, factor, solve and derivatives follow. This is the territory of
+Mathematica, Maxima, SymPy and Qalculate.
+
+| Area | E1 | E2 |
+|---|---|---|
+| **Meaning of expressions** | unchanged: every expression has a numeric value | changed: an undefined `$x` becomes a symbol, so *unknown variable* mostly disappears (§3.3, §6) |
+| **`==`, `<` and `if`** | exact for the recognised forms; otherwise digits are compared, as in C | no general solution. Deciding whether an expression with `sin`, `exp`, `abs` and π equals zero is provably undecidable (Richardson's theorem). `if` on a symbolic condition must refuse or stay unevaluated |
+| **Output** | a new display style (`2√2`, `π/2`) plus a decimal approximation, with a setting to choose | needs a rule for which form to show. "Simplest" is not well defined: `(x+1)^2` or `x^2+2x+1`? |
+| **Echo and tests** | small change | results depend on the simplifier's standard form, so every simplifier change rewrites the transcripts |
+| **Performance and limits** | as C, plus a few simplification rules | expressions can grow enormously and simplification can be very slow; strict size and time limits are needed |
+| **Spec** | one extra chapter of rules | most chapters rewritten; the non-goal in §1.3 goes away |
+| **Effort** | medium–large, on top of C | very large. SymPy and Maxima took decades of work by many contributors |
+| **Units, bases, `where`** | fit (`2√2 m`) | units and bases on symbols raise new questions throughout |
+| **Technology** | no suitable crate. Written by hand, with Boehm's paper and Android's open-source implementation as guides | the serious Rust option is Symbolica. Its licence is restrictive: free for hobbyists and students only, paid for commercial use, and forks may need permission. Calling SymPy would require Python, so the binary would no longer be standalone |
+
+**Assessment.** E2 turns a calculator into a CAS. Most of the settled spec (error model, echo,
+comparisons, `if`) would be redone, and the effort is beyond everything else combined: rule it
+out. E1 adds exactly what C cannot do (`sin(pi)` = 0, `sqrt(2)^2 == 2`, `2√2` display). Because
+`Number` is opaque in the core API, moving from C to E1 later changes results, not the language.
+**E1 is a reasonable future step after C, not a first step.**
+
+### 17.11 C2 versus D
+
+Both keep rational results exact. They differ in what they do with irrational results:
+
+- **C2:** an irrational result becomes a float with a fixed working precision, for example about
+  60 digits. Every value is a finished number.
+- **D:** an irrational result becomes a constructive real, a small program that can produce *n*
+  correct digits for any *n*. Digits are computed only when they are displayed or compared.
+
+With a 10-digit display, 60 working digits are already enough for nearly every input. **The two
+give the same answers on ordinary input.** They differ in severe cancellation, in equality tests,
+and in cost.
+
+**Where the results differ:**
+
+| Input | C2 (≈ 60-digit float) | D (constructive) |
+|---|---|---|
+| `sin 1`, `ln 2 + 3`, `9.81 × sqrt 2` | correct to 10 digits | correct to 10 digits |
+| `(1e80 + sqrt 2) - 1e80` | **0**: √2 is lost when added to 10⁸⁰ at 60 digits | 1.414213562 |
+| `exp(1e-70) - 1` | **0**: `exp` rounds to exactly 1 | 1e-70 |
+| `:set precision 80`, then `pi` | digits 61–80 are **wrong**, unless the working precision follows the display precision | all 80 digits correct |
+| `sin(pi)` | ≈ 1e-60 (tiny, but not zero) | shows `0.000000000`, but cannot prove it is zero |
+| `sin(pi) == 0`, `sqrt(2)^2 == 2` | **0**: the sides differ in the last digits | **cannot be decided**: digits are compared forever unless a cutoff stops it |
+| `1 / sin(pi)`, `tan(pi/2)` | about ±10⁶⁰, silently | does not finish without a cutoff; then an error ("cannot prove that the divisor is not zero") |
+
+D shows only correct digits, but some questions it cannot answer at all. C2 always answers, but
+can be wrong after severe cancellation. D's undecidable equality affects the comparisons and `if`
+directly: a recursive function with a base case `if($x == 0, …)` can run until the cutoff. The
+Android calculator reduces this by recognising exact forms (a step toward E1).
+
+**Practical differences:**
+
+| Area | C2 | D |
+|---|---|---|
+| Speed | predictable: each operation costs about the same at fixed precision | variable: displaying a result can re-evaluate the whole expression at rising precision |
+| Memory | a variable holds one number | a variable holds a chain of pending calculations. Running `$x = $x + sqrt 2` 10,000 times builds a chain 10,000 steps deep, which must be evaluated without overflowing the stack |
+| Limits | the size limit only (S2) | the size limit, plus a precision cutoff for comparisons and for `÷` and `%`. The cutoff must be measured in digits, not time, to keep results deterministic (G7) |
+| Settings | separate working and display precision. Stored values keep the precision they were computed with | display precision only. Extra digits are computed on demand |
+| Error model | unchanged | a new outcome for `==`, `<`, `if`, `÷` and `%`: *cannot decide (precision limit reached)* |
+| Spec impact | moderate: §3.1, §3.2, §4 | larger: comparisons and `if` get a third outcome besides true and false |
+| Testing | ordinary transcripts | also tests for the cutoff behaviour |
+| Units, bases, `where` | no issues | no issues, but deep pending chains through variables and `where` bindings |
+
+**Effort and technology:**
+
+| | C2 | D |
+|---|---|---|
+| Effort | C1 plus a big-float backend: about 1.3–1.5 × C1 | about 2–3 × C1. Most of the extra work is on-demand evaluation, cutoff rules, deep chains and recognising exact forms |
+| Libraries | `astro-float` (pure Rust, MIT according to lib.rs, has `sin cos tan exp`; check `ln` and the other functions). `rug`/MPFR rounds every function correctly, but is LGPL and needs a C toolchain (including `m4`) to build. `dashu-float` has no confirmed trig functions (a wrapper crate, `oxinum-float`, adds them) | `realistic` or `computable-real` (both 0.x), or a port of Android's CR / UnifiedReal Java code (check its licence) |
+
+**Assessment.** For this calculator, **C2 is preferred over D.**
+- D's benefits: every digit shown is correct, and the display precision can be raised without
+  limit. These matter mainly for extreme cancellation and very high precision.
+- D's costs: undecidable equality that clashes with `if`, unpredictable speed, deep chains, a new
+  kind of error, two to three times the effort, and young crates.
+- Moving from C1 to C2 only swaps the fallback library; the language does not change. Moving to D
+  later is possible, but it *is* a language change, because comparisons gain the "cannot decide"
+  outcome.
+
+### 17.12 Recommendation
 
 **C1 now, designed so it can grow into C2:** exact rationals with an `f64` fallback, using
 `dashu`, with S1 (a), S2 (2¹⁶ bits, fall back to approximate), S3 (decimal by default,
@@ -215,10 +329,14 @@ Reasons:
 - Integers and fractions become first-class: exact big factorials and fraction display.
 - The effort is medium and the behaviour is predictable. Constructive reals (D) give better
   irrationals, but at a large cost and with an undecidable `==` that clashes with `if`.
-- `Number` is an opaque type in the core API. Changing the fallback to big floats (C2), or even
-  adding constructive reals later, does not change the language.
+- `Number` is an opaque type in the core API. Changing the fallback to big floats (C2), or
+  adding recognised exact forms (E1), changes results but not the language. Moving to
+  constructive reals (D) would be a language change (§17.11).
 
-### 17.11 Spec changes if C is chosen
+**Upgrade path:** C1 → C2 (more accurate irrationals) → E1 (exact `√`, π multiples and known
+trig values). Each step is optional and can be decided later.
+
+### 17.13 Spec changes if C is chosen
 
 - §3.1: rewrite. The exact/approximate model, the exactness rules for each operation group, size
   limits.
