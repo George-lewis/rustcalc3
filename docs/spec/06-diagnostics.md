@@ -1,0 +1,118 @@
+# 6. Diagnostics
+
+Every failure in the core is a **diagnostic**, never a panic. A diagnostic has:
+
+- a **kind** (§6.1) — a stable identifier that tests and API users can match on;
+- a **message** — one line of text for people; its wording is not stable;
+- a **primary span** — where the problem is, in a **source**: the input line, or the body of a
+  user function;
+- zero or more **hints**;
+- a **trace** — the chain of user-function calls, for errors raised inside a function (§6.2).
+
+## 6.1 Kinds
+
+| Kind | Raised by | Span | Message (example) | Hints |
+|---|---|---|---|---|
+| `unexpected-character` | lexer | the character | ``unexpected character `@` `` | |
+| `malformed-number` | lexer | the whole run | ``malformed number `1.2.3` `` | |
+| `number-out-of-range` | lexer | the literal | ``number `1e400` is too large`` | |
+| `unknown-name` | parser | the word | ``unknown name `pie` `` | `did you mean `pi`?` (edit distance ≤ 2) |
+| `unexpected-token` | parser | the token | ``unexpected `)` `` | expected tokens, if few |
+| `expected-expression` | parser | the token where an expression was expected, or end of line | `expected an expression` | |
+| `unclosed-paren` | parser | the `(` that is not closed | ``this `(` is never closed`` | |
+| `unmatched-paren` | parser | the extra `)` | ``unmatched `)` `` | |
+| `invalid-parameter` | parser | the parameter | `parameters must be variables` | ``write `$x` `` |
+| `duplicate-parameter` | parser | the second use | ``parameter `$a` is listed twice`` | |
+| `reserved-name` | parser | the target | ```$ans` cannot be assigned`` | |
+| `too-deep` | parser | the token at which the limit was passed | `expression is nested too deeply (limit 256)` | |
+| `input-too-long` | lexer | the whole line | `input is longer than 64 KiB` | |
+| `unknown-command` | parser | the command name | ``unknown command `:frobnicate` `` | a close command name |
+| `invalid-argument` | parser or session | the argument, or the end of the line if one is missing | ``precision must be between 1 and 17, got 0`` | |
+| `arity` | parser (builtins), evaluator (user functions) | the call | ``#hyp takes 2 arguments, got 1`` | ``write `#hyp(a, b)` `` when a paren-less form was used |
+| `unknown-variable` | evaluator | the variable | ``unknown variable `$y` `` | `no result yet` (for `$ans`); a close variable name |
+| `unknown-function` | evaluator | the function name | ``unknown function `#tx` `` | a close function name |
+| `domain` | evaluator | the call or operator | ``factorial needs a non-negative integer, got 2.5`` | |
+| `recursion-limit` | evaluator | the call that passed the limit | `recursion limit reached (256 calls deep)` | |
+
+Builtin arity is known in advance, so arity errors for builtins MUST be reported before
+evaluation starts.
+
+Only one diagnostic is reported per statement: the first one found, in source order. (Reporting
+several errors at once can be added later; the API returns a list; see design/architecture.md.)
+
+## 6.2 Trace
+
+When an error is raised inside a user function, the trace lists each active call, innermost
+first. Each frame has the function's name, its body source and the span of the call inside that
+body. The outermost frame is the input line.
+
+If there are more than 8 frames, only the first 3 and the last 3 are shown. Between them is the
+line `  … N more calls …`.
+
+## 6.3 Rendering
+
+Plain text form:
+
+```
+error: <message>
+  <source>
+  <carets>
+  hint: <hint>
+```
+
+- `<source>` is the input line. Inside a function, it is `in #name: <body source>`.
+- `<carets>` is a row of `^` under the span, one for each display column of the span. A span that
+  is empty (at the end of the line) is shown as a single `^` after the last character.
+- Each trace frame after the first adds a source line and a caret line:
+  `called from #name: <body>` or `called from input: <line>`.
+- In script and RC mode, `FILE:LINE: ` (or `rc:LINE: `) comes before `error:`.
+- Tab characters in a source line are shown as one space each, so that the carets stay aligned.
+- Caret positions use display width (wide CJK characters count as 2) when it can be known.
+  Otherwise they use one column per `char`.
+
+With colour on: `error` is bold red, the carets are red, and `hint` is bold cyan.
+
+### Examples
+
+```
+> 1 + 2 +
+error: expected an expression
+  1 + 2 +
+         ^
+> (1 + 2
+error: this `(` is never closed
+  (1 + 2
+  ^
+> 1 + 2)
+error: unmatched `)`
+  1 + 2)
+       ^
+> 2 × pie
+error: unknown name `pie`
+  2 × pie
+      ^^^
+  hint: did you mean `pi`?
+> 1.2.3 + 1
+error: malformed number `1.2.3`
+  1.2.3 + 1
+  ^^^^^
+> sin(1, 2)
+error: sin takes 1 argument, got 2
+  sin(1, 2)
+  ^^^^^^^^^
+> 1 < 2 < 3
+error: unexpected `<`
+  1 < 2 < 3
+        ^
+  hint: comparisons cannot be chained
+> #f x = x
+error: parameters must be variables
+  #f x = x
+     ^
+  hint: write `$x`
+> $ans
+error: unknown variable `$ans`
+  $ans
+  ^^^^
+  hint: no result yet
+```

@@ -1,0 +1,163 @@
+# 5. Command-line interface
+
+The binary is `rustcalc3`.
+
+## 5.1 Invocation
+
+```
+rustcalc3 [OPTIONS] [EXPRESSION…]
+```
+
+| Mode | Selected when | Behaviour |
+|---|---|---|
+| **One-shot** | one or more `EXPRESSION` arguments | Joins the arguments with single spaces and runs the result as **one** statement. Prints only the value. |
+| **Script** | `-f FILE`, or stdin is not a terminal | Runs each line of the file or stdin as a statement (§5.4). |
+| **REPL** | no arguments, and stdin is a terminal | Interactive session (§5.3). |
+
+`-f` together with `EXPRESSION` arguments is a usage error.
+
+## 5.2 Options
+
+| Option | Meaning |
+|---|---|
+| `-f, --file FILE` | Script mode, reading `FILE` (`-` means stdin). |
+| `--rc FILE` | Use `FILE` as the RC file. |
+| `--no-rc` | Do not run any RC file. |
+| `--precision N` | Significant digits in the result format, 1–17 (§3.2.1). |
+| `--seed N` | Seed the random number generator (§3.8). `N` is an unsigned 64-bit integer. |
+| `--color WHEN` | `auto` (default), `always` or `never` (§5.7). |
+| `--init-rc` | Write a commented template to the RC file path (after `--rc` / `RUSTCALC3_RC`), print the path, and exit 0. If the file already exists, it is not changed: a message on stderr, then exit 2. |
+| `--echo` / `--no-echo` | Script mode only: print the full echo line, or only the value (default `--no-echo`). |
+| `-h, --help` | Print help and exit 0. |
+| `-V, --version` | Print the version and exit 0. |
+
+An invalid option or value is a usage error: a message on stderr, then exit code 2.
+
+## 5.3 REPL
+
+- Before the first prompt, the RC file runs (§5.5).
+- The prompt is `> `. Line editing, history navigation and history search come from the line
+  editor.
+- Each line is one statement. On success, the output (§5.6) goes to **stdout**. On error, the
+  diagnostic (§6) goes to **stderr**. Both are followed by a newline. Then the prompt is shown
+  again.
+- Empty statements (§2.1) print nothing and are not added to history.
+- **Ctrl-C** discards the current line and shows a new prompt. It does not exit.
+- **Ctrl-D** on an empty line, or `:quit`, exits with code 0.
+- Commands (§3.9) are available in every mode. In a script or the RC file, `:quit` stops reading
+  that file.
+- No banner is printed at startup.
+
+### 5.3.1 History
+
+- The location is `$XDG_STATE_HOME/rustcalc3/history`, or the platform equivalent. If the
+  location cannot be found, history is kept for the session only.
+- Each accepted line (successful or not, but not empty) is **appended at once**, so that history
+  is not lost if the program ends abnormally. A line that is the same as the line before it is
+  not added again.
+- At most 1000 entries are kept.
+- A history file that cannot be read or written gives one warning on stderr. The REPL still
+  starts. History problems MUST NOT stop the REPL.
+
+## 5.4 Script mode
+
+- Runs each line in order, in one session, after the RC file.
+- Successful statements print as in the REPL (§5.6). With `--no-echo` (the default), only the
+  value is printed for expressions and assignments, and definitions print nothing. List commands
+  always print their list.
+- Errors print a diagnostic on stderr, with `FILE:LINE:` in front (lines count from 1), and
+  **execution continues** with the next line.
+- The exit code is 0 if every statement succeeded, otherwise 1.
+
+```
+$ printf '$r = 2\npi $r^2\n' | rustcalc3 --no-rc
+2
+12.56637061
+```
+
+## 5.5 RC file
+
+- The default location is `$XDG_CONFIG_HOME/rustcalc3/rc`, or the platform equivalent. It can be
+  changed with `--rc` or the environment variable `RUSTCALC3_RC`; `--rc` takes priority.
+- It runs in REPL, script **and one-shot** mode, so that user functions and variables can be used
+  everywhere. `--no-rc` turns it off.
+- Its statements run like script lines, but **silently**: a successful statement prints nothing.
+- An error prints `rc:LINE:` (lines count from 1), then the diagnostic, on stderr. Execution
+  continues with the next line. RC errors do not change the exit code of a one-shot or script
+  run.
+- If the default RC file does not exist, nothing happens: no file is created and nothing is
+  printed. `--init-rc` creates a template on request. If a file named with `--rc` or `RUSTCALC3_RC` does not exist, that is an error
+  (exit code 2).
+
+Example RC file:
+
+```
+// constants I use
+$g = 9.80665          // standard gravity
+#fall $t = $g $t^2 / 2
+```
+
+## 5.6 Output of each statement
+
+| Statement | REPL output (stdout) |
+|---|---|
+| expression | `[ <echo> ] => <value>` |
+| variable assignment | `[ $<name> = <echo of expr> ] => <value>` |
+| function definition | `[ #<name>(<$params, …>) = <echo of body> ]` |
+| `$` | one `[ $<name> => <value> ]` line per variable, sorted, or `No variables` |
+| `#` | one `[ #<name>(<$params, …>) = <echo of body> ]` line per function, sorted, or `No functions` |
+
+`<value>` uses the result format (§3.2.1). `<echo>` uses the canonical rendering (§2.7).
+
+In **one-shot** mode only the value is printed, in the result format, with no brackets. A
+one-shot definition or list prints the same as in the REPL. Exit codes are in §5.8.
+
+```
+$ rustcalc3 '2 + 3 × 4'
+14
+$ rustcalc3 2 + 3 '*' 4
+14
+```
+
+Shells give special meaning to `*`, `!`, `$`, `#`, `(` and `)`. Users SHOULD quote the expression
+in single quotes. The help text MUST say so.
+
+## 5.7 Colour
+
+Colour is on when `--color always` is given. It is also on when `--color auto` is given (the
+default), the output stream is a terminal, and the environment variable `NO_COLOR` is not set or
+is empty. stdout and stderr are checked separately.
+
+Colours for each role (§2.7). These values are a SHOULD, not a MUST:
+
+| Role | Style |
+|---|---|
+| number | default |
+| operator | green, bold |
+| function (builtin) | green, bold |
+| function (user) | magenta, bold, `#` not bold |
+| variable | green, bold, `$` not bold |
+| constant | yellow |
+| paren | red |
+| result value | blue |
+| `=` in definitions | cyan |
+| diagnostics | see §6.3 |
+
+With colour off, the output MUST be exactly the plain text in the examples of this spec.
+
+## 5.8 Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | success; REPL ended normally |
+| 1 | one-shot statement failed, or any script statement failed |
+| 2 | usage error, or an RC or script file named explicitly could not be read |
+
+## 5.9 Files and environment
+
+| Item | Default |
+|---|---|
+| RC file | `$XDG_CONFIG_HOME/rustcalc3/rc` (platform equivalent on macOS and Windows) |
+| History | `$XDG_STATE_HOME/rustcalc3/history` (platform equivalent) |
+| `RUSTCALC3_RC` | overrides the RC file path |
+| `NO_COLOR` | turns off colour in `auto` mode |

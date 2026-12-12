@@ -1,0 +1,337 @@
+# 2. Syntax
+
+This chapter defines which text is accepted and the structure it parses to. Parsing MUST depend
+only on the text of the statement. It MUST NOT depend on which variables or functions are defined
+in the session (goal G2). Names are resolved later, during evaluation (§3).
+
+## 2.1 Source text
+
+- A statement is one line of Unicode text. Input from any source (REPL, one-shot arguments, script
+  file, RC file) is split into lines first. Each line is one statement.
+- Positions are counted in Unicode scalar values (`char`s), from 0. Diagnostics show positions in
+  this unit. Implementations MAY store byte offsets internally.
+- A line that has only whitespace, or only a comment, is an **empty statement**. It does nothing
+  and prints nothing.
+
+## 2.2 Lexical structure
+
+The lexer turns a line into tokens. At each position it skips whitespace (Unicode `White_Space`),
+then reads the **longest** token that matches the rules below. Whitespace has no meaning, except
+that it separates tokens: `2 3` is two numbers and `23` is one.
+
+### 2.2.1 Comments
+
+`//` starts a comment that ends at the end of the line. It can come after a statement:
+`$tax = 0.13 // HST`.
+
+### 2.2.2 Numbers
+
+```
+number    = digits [ "." [ digits ] ] [ exponent ]
+          | "." digits [ exponent ] ;
+digits    = digit { [ "_" ] digit } ;          (* "_" only between two digits *)
+exponent  = ( "e" | "E" ) [ "+" | "-" ] digit { digit } ;
+digit     = "0" … "9" ;
+```
+
+- An exponent is part of the number only if at least one digit follows the `e` (after an
+  optional sign). Otherwise the `e` starts a new token:
+
+  | Input | Tokens | Meaning |
+  |---|---|---|
+  | `2e3` | `2e3` | 2000 |
+  | `2e-3` | `2e-3` | 0.002 |
+  | `2e` | `2` `e` | 2 × *e* |
+  | `2e - 3` | `2` `e` `-` `3` | 2*e* − 3 |
+  | `2ex` | `2` `ex` | error: unknown name `ex` |
+
+- `_` is a digit separator with no value: `1_000_000` is 1000000. It is allowed only between two
+  digits. The echo leaves it out (§2.7).
+- **Malformed numbers.** The lexer first takes the longest run of digits, `.` and `_`. If that run
+  does not match `number`, the whole run is one *malformed number* error. Examples: `1.2.3`,
+  `1..2`, `.`, `1__0`, `_1` (the last one is a name, not a number).
+- A number is always non-negative. `-3` is the prefix operator `-` applied to `3`.
+- The value is the binary64 number nearest to the decimal value (round half to even). A literal
+  too large for binary64 is an error (*number out of range*). It does not become infinity.
+
+### 2.2.3 Names
+
+```
+ident     = ident_start { ident_continue } ;
+ident_start    = XID_Start | "_" ;
+ident_continue = XID_Continue ;
+variable  = "$" ident ;
+function  = "#" ident ;
+word      = ident ;
+```
+
+- `$` and `#` MUST be followed directly by the identifier, with no whitespace between them.
+- A `$` or `#` that is not followed by an identifier is a token of its own (`DOLLAR`, `HASH`).
+  These tokens are only valid as list commands (§2.5).
+- User names (variables and functions) are **case-sensitive**: `$Rate` and `$rate` are different
+  variables.
+- Identifiers follow Unicode XID (UAX #31) plus `_`. `$ΔT`, `$größe` and `$x_1` are valid;
+  `$🍕` and `$1x` are not.
+
+### 2.2.4 Words
+
+A bare `word` is classified **when it is lexed**, from fixed tables, without regard to case
+(`SIN`, `Sin` and `sin` are the same word):
+
+1. a **word operator** (§4.1), for example `plus` or `times` — an infix or postfix operator token;
+2. a **builtin function** name (§4.2), for example `sin` or `max` — a function-name token;
+3. a **constant** name (§4.3), for example `pi`, `π` or `e` — a constant token;
+4. anything else — an **unknown word** token. The lexer does not reject it. The parser reports
+   *unknown name* (with a "did you mean" suggestion if a builtin name is within edit distance 2,
+   §6) when the word is used as an operand. In a parameter list, it reports *invalid parameter*
+   instead (§2.5).
+
+The tables MUST NOT share any name. The whole word is always matched, never part of it: `pie` is
+an unknown name, not `pi` followed by `e`.
+
+### 2.2.5 Symbols
+
+| Token | Characters | Notes |
+|---|---|---|
+| plus | `+` | infix or prefix (§2.3) |
+| minus | `-` `−` (U+2212) | infix or prefix |
+| times | `*` `×` (U+00D7) `⋅` (U+22C5) | |
+| divide | `/` `÷` (U+00F7) | |
+| modulo | `%` | |
+| power | `^` `**` | |
+| less | `<` | |
+| less-or-equal | `<=` `≤` (U+2264) | |
+| greater | `>` | |
+| greater-or-equal | `>=` `≥` (U+2265) | |
+| equal | `==` | |
+| not-equal | `!=` `≠` (U+2260) | |
+| factorial | `!` | postfix |
+| sqrt | `√` (U+221A) | a function-name token, the same as `sqrt` |
+| lparen, rparen | `(` `)` | |
+| comma | `,` | |
+| assign | `=` | only valid as described in §2.5 |
+| colon | `:` | only valid as the first token of a line (§2.5.1) |
+
+Longest match applies to symbols too: `**` is power, not two `*`, and `!=` is not-equal, not `!`
+followed by `=`. So `5!=120` means `5 ≠ 120`. To compare a factorial, write `(5!) == 120`.
+
+Any other character is an *unexpected character* error that marks that character.
+
+## 2.3 Expression grammar
+
+```
+expr        = comparison ;
+comparison  = sum [ cmp_op sum ] ;             (* not chainable *)
+sum         = product { add_op product } ;
+product     = signed { mul_op signed | juxtaposed } ;
+juxtaposed  = application ;                    (* implicit ×; see §2.4.1 *)
+signed      = { "+" | "-" } application ;
+application = fn_name signed                   (* paren-less call; see §2.4.2 *)
+            | power ;
+power       = postfix [ "^" signed ] ;
+postfix     = primary { "!" } ;
+primary     = number
+            | constant
+            | variable
+            | "(" expr ")"
+            | fn_name "(" [ expr { "," expr } ] ")"
+            | fn_name ;                        (* bare call with no arguments; see §2.4.3 *)
+
+fn_name     = builtin_function | function ;
+cmp_op      = "<" | "≤" | ">" | "≥" | "==" | "≠" ;   (* and ASCII aliases *)
+add_op      = "+" | "-" ;                      (* and word aliases, §4.1 *)
+mul_op      = "×" | "÷" | "%" ;                (* and all aliases *)
+```
+
+How the choices are made:
+
+- `fn_name` followed by `(` is **always** a parenthesized call, whatever whitespace comes between.
+  `sin (1+2)^2` is `(sin 3)²`.
+- `fn_name` followed by a token that can start an operand (§2.4.1), other than `(`, is a
+  paren-less **application**.
+- Otherwise `fn_name` is a **bare call** with no arguments.
+- In `product`, a following token that can start an operand begins a `juxtaposed` operand. A `+`
+  or `-` at that point is always the infix operator: `2 -3` is `2 − 3`.
+
+### 2.3.1 Precedence and associativity
+
+From tightest to loosest:
+
+| Level | Construct | Associativity | Example | Parses as |
+|---|---|---|---|---|
+| 1 | primary: literal, name, `( … )`, `f( … )` | — | | |
+| 2 | postfix `!` | left | `3!!` | `(3!)!` |
+| 3 | `^` | right | `2^3^2` | `2^(3^2)` |
+| 4 | paren-less application | right | `sin sin x` | `sin(sin(x))` |
+| 5 | prefix `+` `-` | right | `-2^2` | `-(2^2)` |
+| 6 | `×` `÷` `%` and juxtaposition | left | `8 ÷ 2 × 2` | `(8 ÷ 2) × 2` |
+| 7 | infix `+` `-` | left | `1 - 2 - 3` | `(1 - 2) - 3` |
+| 8 | comparisons `<` `≤` `>` `≥` `==` `≠` | none | `1 + 1 == 2` | `(1 + 1) == 2` |
+
+Comparisons do not chain: `1 < 2 < 3` is an *unexpected token* error at the second `<`. Write
+`(1 < 2) < 3` if that is really what you mean.
+
+Two operands are looser than their level would suggest. They are parsed at `signed`, so they can
+start with a sign:
+
+- the right operand of `^`: `2^-1` is `2^(-1)`, and `2^sin x` is `2^(sin x)`;
+- the argument of a paren-less application: `sin -x` is `sin(-x)`.
+
+These follow from the table:
+
+| Input | Parses as |
+|---|---|
+| `-3!` | `-(3!)` |
+| `-2^2` | `-(2^2)` |
+| `2^-2^2` | `2^(-(2^2))` |
+| `sin 2^2` | `sin(2^2)` |
+| `sin 2 × 3` | `sin(2) × 3` |
+| `sin x!` | `sin(x!)` |
+| `sin(x)^2` | `(sin x)^2` |
+| `-sin x` | `-(sin x)` |
+| `2 × 5 % 3` | `(2 × 5) % 3` |
+
+## 2.4 Implicit forms
+
+### 2.4.1 Juxtaposition (implicit multiplication)
+
+Two operands next to each other, with no operator between, are multiplied. The tokens that **can
+start an operand** are: number, constant, variable, function name (builtin or `#user`), `√`, `(`,
+and an unknown word (so that it is reported as *unknown name*).
+
+Juxtaposition has the same precedence as `×` and associates to the left with it:
+
+```
+> 2 pi
+[ 2 × π ] => 6.283185307
+> 1 2 3
+[ 1 × 2 × 3 ] => 6
+> 2(3 + 4)
+[ 2 × (3 + 4) ] => 14
+> (1 + 1)(2 + 2)
+[ (1 + 1) × (2 + 2) ] => 8
+> 2 sin(0) + 1
+[ 2 × sin(0) + 1 ] => 1
+> 3! 2
+[ 3! × 2 ] => 12
+> 1/2 4
+[ 1 ÷ 2 × 4 ] => 2
+> 2 -3
+[ 2 - 3 ] => -1
+```
+
+### 2.4.2 Paren-less application
+
+A function name followed by an operand applies the function to **one** argument. The argument is
+a `signed` expression, so it ends before the next `×`, `÷`, `%`, `+`, `-` or juxtaposed operand:
+
+```
+> sin pi
+[ sin(π) ] => 1.224646799e-16
+> sqrt 2^4 + 1
+[ √(2^4) + 1 ] => 5
+> √ -4
+[ √(-4) ] => NaN
+> sin 0 cos 0
+[ sin(0) × cos(0) ] => 0
+```
+
+This is decided by syntax only. It does not depend on how many parameters the function takes.
+Applying a function that takes two parameters to one argument parses, then fails at evaluation
+with an *arity* error that suggests the parenthesized form (§6).
+
+### 2.4.3 Bare calls
+
+A function name that is not followed by `(` or by a token that can start an operand is a call
+with no arguments:
+
+```
+> #two = 2
+[ #two() = 2 ]
+> #two + 1
+[ #two() + 1 ] => 3
+> 5 #two
+[ 5 × #two() ] => 10
+```
+
+`#two 5` is an application with one argument. Calling a function with no parameters this way is
+an *arity* error.
+
+## 2.5 Statement grammar
+
+```
+line        = [ statement ] [ comment ] ;
+statement   = command | list_vars | list_funcs | var_assign | func_def | expr ;
+command     = ":" name { argument } ;          (* see §2.5.1 *)
+list_vars   = DOLLAR ;
+list_funcs  = HASH ;
+var_assign  = variable "=" expr ;
+func_def    = function { variable } "=" expr ;
+```
+
+The statement kind is decided from the first tokens:
+
+| First tokens | Kind |
+|---|---|
+| `:` | command (§2.5.1) |
+| `$` alone | list variables |
+| `#` alone | list functions |
+| `variable "="` | variable assignment |
+| `function`, then any tokens, then `=` | function definition. Each token between the name and `=` MUST be a `variable` |
+| anything else | expression |
+
+Rules:
+
+- `=` anywhere other than in the positions above is an *unexpected token* error at the `=`.
+  Examples: `$x + 1 = 2`, `= 5`, `$a = $b = 1`.
+- A definition with nothing after `=` is an *expected expression* error at the end of the line.
+- Each parameter of a function definition MUST be a `variable`. `#f x = x` is an error at `x`
+  that suggests `$x`. Parameter names MUST be distinct (error: *duplicate parameter*).
+- The body of a function definition is parsed **when it is defined**, so syntax errors are found
+  at once. Names in the body are resolved when the function is called (§3.5).
+### 2.5.1 Commands
+
+A line whose first non-whitespace character is `:` is a **command**. Commands do not use the
+expression lexer. After the `:`:
+
+- `name` is the longest run of ASCII letters. It is matched without regard to case.
+- The arguments are the remaining words, separated by whitespace, up to a `//` comment or the end
+  of the line. Each argument is a variable (`$x`), a function (`#f`), a setting name, or a number
+  literal (§2.2.2), depending on the command.
+
+The commands and what they do are in §3.9.
+
+## 2.6 Limits
+
+- Nesting depth (parentheses, calls, applications, signs, powers) MUST be limited. The default is
+  256. Going past it is an *expression too deep* error. It MUST NOT overflow the stack.
+- Line length is not limited by the spec. Implementations MAY reject lines over 64 KiB with an
+  *input too long* error.
+
+## 2.7 Canonical rendering (echo)
+
+Each accepted statement is printed back in canonical form (goal G3). The rendering is produced
+from the parsed structure, not from the source text, using these rules:
+
+1. Each builtin is shown with its **primary symbol** (§4): `+ - × ÷ % ^ ! √ π τ φ e` and
+   `< ≤ > ≥ == ≠`. Builtin function names are shown in lower case.
+2. Juxtaposition is shown as an explicit ` × `.
+3. Paren-less applications and bare calls are shown as calls with parentheses: `sin(π)`,
+   `#two()`. `√` is followed directly by `(`: `√(2)`.
+4. Parentheses the user wrote are kept, including redundant ones: `((1))` is shown as `((1))`.
+   No other parentheses are added.
+5. Numbers are shown in the literal format of §3.2.2: the shortest decimal that reads back as the
+   same binary64 value. `10.` becomes `10`, `1_000` becomes `1000`, `1e3` becomes `1000`.
+6. Spacing:
+   - one space on each side of infix `+ - × ÷ %` and of comparisons;
+   - no space around `^`, before `!`, after a prefix sign, or between a function name and `(`;
+   - in argument lists, `", "` between arguments and no space inside the parentheses.
+7. Variables and functions keep their sigils and exact spelling: `$rate`, `#area`.
+
+**Round trip.** For every statement *s* that parses, parsing `render(s)` MUST give the same tree
+as *s*, apart from two things: how calls were written (paren-less, bare or parenthesized), and
+whether a multiplication was implicit or explicit. This property is tested (see design/testing.md).
+
+The renderer gives each piece of output a **role**: number, operator, function, constant,
+variable, paren, punctuation. The CLI uses the role to choose a colour (§5.7). The core does not
+choose colours.
