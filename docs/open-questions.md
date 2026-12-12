@@ -314,7 +314,75 @@ Android calculator reduces this by recognising exact forms (a step toward E1).
   later is possible, but it *is* a language change, because comparisons gain the "cannot decide"
   outcome.
 
-### 17.12 Recommendation
+### 17.12 Four-way comparison: C2, D, E1, D + E1
+
+E1 is not an alternative to C2 or D. It is a **layer in front of** one of them:
+
+- C2 and D decide what happens to an irrational result that has no exact form: round it to a
+  fixed-precision float (C2), or keep a program that produces any number of correct digits (D).
+- E1 adds **recognised exact forms** before that fallback: a rational times a known constant
+  (`√n`, `π`, `eʳ`, `ln r`), plus a table of exact trig values. Only results outside these forms
+  reach the fallback.
+
+So the real choices are **C2**, **D**, **C2 + E1** and **D + E1**. D + E1 is the model of the
+Android calculator, described in Boehm's *Towards an API for the Real Numbers*. In the tables
+below, "E1" means E1 on a C2 fallback.
+
+**Where the results differ:**
+
+| Input | C2 | D | E1 (on C2) | D + E1 |
+|---|---|---|---|---|
+| `sin 1`, `ln 2 + 3`, `9.81 × sqrt 2` | correct to 10 digits | same | same | same |
+| `sqrt 8` | ≈ 2.828427125 | ≈ 2.828427125 | **`2√2`** ≈ 2.828427125 | **`2√2`** ≈ 2.828427125 |
+| `sin(pi)` | ≈ 1e-60 | `0.000000000`, not provably zero | **exactly 0** | **exactly 0** |
+| `sin(pi) == 0`, `sqrt(2)^2 == 2` | **0**, wrong | cannot decide; needs a cutoff | **1**, exact | **1**, exact |
+| `exp(ln 2) == 2` | likely **0**, wrong | cannot decide | **1**, exact | **1**, exact |
+| `pi == 355/113` | 0 | 0 (the digits differ early) | 0, exact | 0, exact |
+| `1/sin(pi)`, `tan(pi/2)` | about ±10⁶⁰, silently | does not finish; error at the cutoff | **clear error: division by exactly 0** | **clear error: division by exactly 0** |
+| `:set precision 80`, then `pi` | digits 61–80 wrong | all correct | all correct | all correct |
+| `(1e80 + sqrt 2) - 1e80` | **0**, wrong | 1.414213562 | **0**, wrong (a mixed sum is not a recognised form) | **1.414213562** |
+| `exp(1e-70) - 1` | **0**, wrong | 1e-70 | **0**, wrong | **1e-70** |
+| `sin(pi/7)` | ≈ correct | correct | ≈ correct (no exact form, so it falls back) | correct |
+| `sqrt 2 + sqrt 3 == sqrt(5 + 2 sqrt 6)` (true) | probably 0 | cannot decide | probably 0 | **cannot decide**: a sum of roots is not a recognised form |
+| `sin(pi/7)^2 + cos(pi/7)^2 == 1` (true) | 0 or 1, by luck | cannot decide | 0 or 1, by luck | **cannot decide**: E1 does not know the identity |
+
+D + E1 is right in every row except the last two. In those it says it cannot decide; it never
+gives a wrong answer.
+
+**Properties:**
+
+| | C2 | D | E1 (on C2) | D + E1 |
+|---|---|---|---|---|
+| Accuracy guarantee | about 60 correct digits, unless cancellation removes them | every digit shown is correct | exact for recognised forms; otherwise as C2 | exact for recognised forms; otherwise **every digit shown is correct** |
+| Equality and `if` | always answers; can be wrong near equality | can be undecidable; needs a third outcome | exact for recognised forms; otherwise as C2. No new outcome | exact for recognised forms; otherwise can be undecidable. **The third outcome is still needed, but rarely reached** |
+| Display | decimals | decimals, any number of digits | exact form plus decimals | exact form plus decimals with any number of digits |
+| Speed | predictable | varies | predictable | fast for recognised forms; varies for the rest |
+| Memory | one number per variable | chains of pending calculations through variables | one number or one form per variable | one form per variable, or a chain for values with no form |
+| New error kinds | none | *cannot decide (precision limit)* | none; division by exactly 0 becomes clearer | *cannot decide* (rare); division by exactly 0 becomes clearer |
+| Spec impact | moderate | larger: comparisons and `if` get a third outcome | moderate: C2's changes plus the rules for exact forms | **largest**: D's third outcome plus E1's rules for forms and display |
+| Effort (C1 = 1×) | 1.3–1.5× | 2–3× | 2–2.5× | **3–4×** |
+| Libraries | `astro-float` (MIT) or `rug` (LGPL, needs a C toolchain) | `realistic`, `computable-real` (young), or a port of Android's code | none; written by hand | **`realistic`** (implements Boehm's API, which is this combination; 0.x, and can abort evaluations that run forever), or a port of Android's CR / UnifiedReal Java code, the reference implementation |
+| Predictable for users | yes | less so: some comparisons hit the cutoff | yes, but which results are exact must be learned | mostly: recognised forms behave exactly; unusual identities can still hit the cutoff |
+
+**Summary:**
+
+- **C2** is the cheapest improvement. The digits are better, but exact comparisons still fail
+  for irrational values.
+- **D** gives the strongest guarantee on digits, but makes equality (and so `if`) sometimes
+  undecidable. It costs a lot, and its weakness affects the language.
+- **E1 (on C2)** gives the most visible gain per unit of effort. The mistakes people notice
+  (`sin(pi) ≠ 0`, `sqrt(2)^2 ≠ 2`, `tan(pi/2)` giving a huge number) disappear, results can show
+  as `2√2`, and the language does not change. It does not help cancellation inside sums.
+- **D + E1** is the most correct choice: exact where possible, every digit shown correct, and
+  "cannot decide" instead of a wrong answer. It also has the most effort and the largest spec
+  impact, and its speed is less predictable. It is a stronger case than plain D, because E1 makes
+  the "cannot decide" outcome rare, and a Rust crate (`realistic`) is designed for this exact
+  combination, though it is young.
+
+The only practical difference between C2 + E1 and D + E1 is the cancellation cases
+(`(1e80 + sqrt 2) - 1e80`, `exp(1e-70) - 1`). How much those matter decides between them.
+
+### 17.13 Recommendation
 
 **C1 now, designed so it can grow into C2:** exact rationals with an `f64` fallback, using
 `dashu`, with S1 (a), S2 (2¹⁶ bits, fall back to approximate), S3 (decimal by default,
@@ -334,9 +402,11 @@ Reasons:
   constructive reals (D) would be a language change (§17.11).
 
 **Upgrade path:** C1 → C2 (more accurate irrationals) → E1 (exact `√`, π multiples and known
-trig values). Each step is optional and can be decided later.
+trig values). Each step is optional and can be decided later. If correctness matters more than
+effort, the alternative goal is D + E1 (§17.12), probably starting from `realistic`. That is a
+language change, because comparisons and `if` get the "cannot decide" outcome.
 
-### 17.13 Spec changes if C is chosen
+### 17.14 Spec changes if C is chosen
 
 - §3.1: rewrite. The exact/approximate model, the exactness rules for each operation group, size
   limits.
