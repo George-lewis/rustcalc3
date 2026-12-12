@@ -331,7 +331,8 @@ Quantities in the echo (§2.7) follow §7.5.3, plus these rules:
 
 ```
 conversion = comparison [ ( "to" | "->" ) target ] ;          (* level 9, loosest; not chainable *)
-target     = "written" | "best" | "base" | temperature | unit_target ;
+target     = "written" | "best" | "base" | temperature | base_target | unit_target ;
+base_target = "hex" | "oct" | "bin" | "dec" | "radix" integer ;   (* §3.2.3 *)
 unit_target = [ number ] unit_seq ;
 temperature = "°C" | "°F" | "degC" | "degF" | "K" ;
 ```
@@ -343,7 +344,8 @@ temperature = "°C" | "°F" | "degC" | "degF" | "K" ;
 - `to` binds looser than everything else, so `$a + $b to km` converts the sum. Inside
   parentheses, `to` can be used within a larger expression: `(5 km to m) + 1 m` is 5001 m.
 - `to` is shown as `to` in the echo, whichever spelling was used.
-- Q19 adds `to hex`, `to bin`, `to oct` and `to dec` to `target`.
+- `to hex`, `to oct`, `to bin`, `to dec` and `to radix N` show a result in another base (§3.2.3).
+  `hex`, `oct`, `bin`, `dec` and `radix` are target words only; they are not units or names.
 
 ```
 > 60 mph to km/h

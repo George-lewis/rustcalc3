@@ -152,6 +152,97 @@ value, using the fixed/scientific thresholds and exponent style of §3.2.1, with
 `_`, and no leading or trailing zeros that carry no value. Examples: `10.` → `10`,
 `1_000` → `1000`, `1e3` → `1000`, `0.50` → `0.5`, `1e20` → `1e20`, `1.5e-7` → `1.5e-7`.
 
+### 3.2.3 Other bases
+
+`to hex`, `to oct`, `to bin`, `to dec` and `to radix N` (§7.7) show one result in another base.
+The value does not change.
+
+The session setting **`base`** (`:set base hex|oct|bin|dec|N`, default `dec`) is the default
+output base. When it is not `dec`:
+
+- every dimensionless result, and every value in the variable list, is shown as if `to <base>`
+  had been written;
+- `to dec` (or any other base target) on one statement overrides it;
+- results with units are still shown in decimal, because base output needs a dimensionless value;
+- **input does not change.** `10` is always ten. Other bases are typed only with a prefix or
+  radix (§2.2.2). This avoids the `bc` trap, where after `ibase=16` the input `10` means 16;
+- the echo does not change.
+
+```
+> :set base hex
+base = hex
+> 255
+[ 255 ] => 0xff
+> 10 + 0x10
+[ 10 + 0x10 ] => 0x1a
+> 255 to dec
+[ 255 to dec ] => 255
+> 3 m
+[ 3 m ] => 3 m
+> :set base 7
+base = 7
+> 255
+[ 255 ] => 7'513
+```
+
+| Target | Base | Integer shown as | Non-integer shown as |
+|---|---|---|---|
+| `to hex` | 16 | `0xff` | `16'ff.8` |
+| `to oct` | 8 | `0o377` | `8'377.4` |
+| `to bin` | 2 | `0b11111111` | `2'0.1` |
+| `to radix N` (2 ≤ *N* ≤ 36) | *N* | `N'digits` (`0x`/`0o`/`0b` for 16/8/2) | `N'digits.digits` |
+| `to dec` | 10 | the normal result format (§3.2.1) | the normal result format |
+
+- Every form in the table reads back as the same value.
+- Digits above 9 are shown in **lowercase**.
+- Negative values use sign and magnitude: `-255 to hex` → `-0xff`. There is no two's complement.
+- **Integers** are shown with all their digits, exactly. There is no scientific notation in
+  other bases.
+- **Non-integers.** If the value terminates in base *N* (it is rational and every prime factor of
+  its denominator divides *N*) and the digits fit in *P* significant base-*N* digits, it is shown
+  exactly. Otherwise it is rounded correctly to *P* significant base-*N* digits (§3.2.1), trailing
+  zeros are removed, and it is marked with `≈`: `0.1 to bin` → `≈ 2'0.0001100110011`. Forms are
+  shown only as digits: `π to hex` → `≈ 16'3.243f6a888`.
+- `N` in `to radix N` MUST be an integer literal from 2 to 36. Otherwise the error is *invalid
+  argument*.
+- A base conversion needs a dimensionless value (chapter 7). Otherwise the error is *invalid
+  conversion*.
+
+```
+> 0xff + 1
+[ 0xff + 1 ] => 256
+> 255 to hex
+[ 255 to hex ] => 0xff
+> 0b1010 × 3 to bin
+[ 0b1010 × 3 to bin ] => 0b11110
+> 255 to radix 7
+[ 255 to radix 7 ] => 7'513
+> 0x1e5
+[ 0x1e5 ] => 485
+> 36'zz
+[ 36'zz ] => 1295
+> 0.5 to bin
+[ 0.5 to bin ] => 2'0.1
+> 1/3 to radix 3
+[ 1 ÷ 3 to radix 3 ] => 3'0.1
+> -255 to hex
+[ -255 to hex ] => -0xff
+> 2^64 - 1 to hex
+[ 2^64 - 1 to hex ] => 0xffffffffffffffff
+> 0xff.8
+error: malformed number `0xff.8`
+  0xff.8
+  ^^^^^^
+> 0b102
+error: malformed number `0b102`
+  0b102
+  ^^^^^
+> 3 m to hex
+error: cannot show a value with units in another base
+  3 m to hex
+  ^^^^^^^^^^
+```
+
 ## 3.3 Evaluation
 
 - An expression evaluates to one number. Operands and arguments are evaluated **left to right**.
@@ -302,7 +393,7 @@ The session holds:
 |---|---|
 | variables | map from name to value, including `$ans` once it is set |
 | functions | map from name to (parameters, body tree, body source) |
-| settings | `precision`, `display`, `units`, `compare`, `compare_digits`, `exact_bits`, `max_depth` |
+| settings | `precision`, `display`, `base`, `units`, `compare`, `compare_digits`, `exact_bits`, `max_depth` |
 | rng | the random number generator (§3.8) |
 
 The list commands print entries **sorted by name**, in Unicode code point order:
@@ -346,6 +437,7 @@ every other statement, a command is atomic: if it fails, nothing changes.
 | `:set` | none | — | one `name = value` line per setting |
 | `:set` | `precision N` | sets the display precision *P* (1–1000, §3.2.1) | `precision = N` |
 | `:set` | `display decimal` / `display fraction` | how rationals are shown (§3.2.1) | `display = fraction` |
+| `:set` | `base dec` / `hex` / `oct` / `bin` / `N` (2–36) | default output base for dimensionless results (§3.2.3) | `base = hex` |
 | `:set` | `units written` / `units best` / `units base` | default display unit of quantities (§7.5.2) | `units = best` |
 | `:set` | `compare tolerant` / `compare strict` | what happens when a decision cannot be made (§3.1.3) | `compare = strict` |
 | `:set` | `compare_digits N` | digits computed before a decision counts as undecidable (10–10000, §3.1.3) | `compare_digits = N` |

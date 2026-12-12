@@ -54,6 +54,37 @@ digit     = "0" … "9" ;
 - The value of a literal is the **exact** decimal value, as a rational (§3.1): `0.1` is exactly
   1/10. A literal whose exact value would pass the size limit (§3.1) is a *size limit* error.
 
+#### Other bases
+
+```
+based       = prefixed | radix_lit ;
+prefixed    = ( "0x" | "0o" | "0b" ) bdigits ;          (* integers only *)
+radix_lit   = radix "'" bdigits [ "." bdigits ] ;      (* radix 2–36, fraction allowed *)
+radix       = digit [ digit ] ;                        (* written in decimal *)
+bdigits     = bdigit { [ "_" ] bdigit } ;
+bdigit      = "0" … "9" | "a" … "z" | "A" … "Z" ;
+```
+
+- `0x` is base 16, `0o` base 8 and `0b` base 2. The prefix MUST be lowercase. Digits ignore case:
+  `0xFF` = `0xff` = 255. An uppercase prefix is not a prefix: `0XFF` lexes as `0` followed by the
+  word `XFF` (an *unknown name*, with the hint ``write `0xFF` ``), and `0B` is zero bytes (§7.2).
+- A number followed directly by `'` is a radix literal. A lowercase prefix always starts a based
+  literal, so `0bit` is a malformed number; write `0 bit`.
+- Input is **always** decimal unless a prefix or radix is written. The `base` setting (§3.2.3)
+  changes only output.
+- `R'digits` gives the base explicitly, from 2 to 36: `16'ff` = 255, `36'zz` = 1295,
+  `2'0.1` = 0.5, `3'0.1` = 1/3 exactly. The digits `a`–`z` stand for 10–35.
+- There is no exponent in another base: `0x1e5` is 485 (the digits `1`, `e`, `5`).
+- Each digit MUST be less than the base. The lexer takes the longest run of letters, digits, `.`
+  and `_` after the prefix or the `'`. If the run does not match, or a digit is too large for the
+  base, the whole run is one *malformed number* error: `0b102`, `0xff.8` (no fraction with a
+  prefix), `0x`, `16'`, `37'1`, `1'0`, `8'9`.
+- `_` separators follow the same rule as in decimal numbers.
+- The value is exact (§3.1). Like a decimal literal, a based literal is a `number`, so it can start
+  a quantity literal (`0x10 KiB`, §7.3.2).
+- The echo shows a based literal **as written**, with `_` removed and the prefix or radix kept:
+  `0xFF` → `0xFF`, `16'f_f` → `16'ff`.
+
 ### 2.2.3 Names
 
 ```

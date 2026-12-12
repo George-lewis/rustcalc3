@@ -95,6 +95,7 @@ pub struct Session { /* env, config, rng */ }
 pub struct Config {
     pub precision: u16,         // display digits, 1..=1000, default 10
     pub display: Display,       // Decimal | Fraction
+    pub base: u8,               // default output base, 2..=36, default 10
     pub units: UnitDisplay,     // Written | Best | Base
     pub compare: Compare,       // Tolerant | Strict
     pub compare_digits: u32,    // default 100

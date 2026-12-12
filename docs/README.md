@@ -6,7 +6,7 @@ operators, and a startup script.
 
 These documents are the source of truth for how rustcalc3 behaves; the code follows them.
 
-**Status: DRAFT.** Q1–Q18 are settled (see [decisions/](decisions/)). Open: Q19 (number bases), Q20 (multi-step function bodies).
+**Status: DRAFT.** Q1–Q19 are settled (see [decisions/](decisions/)). Open: Q20 (multi-step function bodies), Q21 (bitwise operations).
 
 ## Contents
 

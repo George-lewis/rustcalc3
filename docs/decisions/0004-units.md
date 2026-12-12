@@ -43,4 +43,4 @@ B: juxtaposition has the same precedence as `÷`, so `5 m / 2 s` would be `((5 m
 - The unit table is hand-written in the core. No units crate is used.
 - The rounding functions depend on the display unit. This is the only place where the display
   unit affects a value.
-- Q19 (number bases) can reuse `to` for `to hex` and similar.
+- Number bases (decision 0005) reuse `to` for `to hex` and similar.

@@ -5,83 +5,8 @@ add a record in `decisions/NNNN-*.md`, and remove the entry here.
 
 Settled so far: Q1–Q15 ([0001](decisions/0001-initial-language-decisions.md)), Q16
 ([0002](decisions/0002-logical-functions.md)), Q17
-([0003](decisions/0003-number-representation.md)) and Q18 ([0004](decisions/0004-units.md)).
-
----
-
-## Q19. Number bases
-
-### 19.1 The question
-
-Should rustcalc3 read and write numbers in bases other than 10, such as hexadecimal or binary?
-
-### 19.2 Options
-
-**Input:**
-
-- **A. Decimal only** *(the current spec)*.
-- **B. The usual prefixes `0x`, `0o` and `0b`** *(recommended)*. `0xff`, `0o755`, `0b1010_0101`.
-  Integers only. `_` separators allowed (Q9). Digits ignore case (`0xFF`); the prefix is
-  lowercase.
-- **C. Any base, with an explicit radix:** `16'ff`, `2'101`, `36'zz`, possibly with fractions
-  (`2'0.1` = 0.5). General, but rarely needed. `'` is used for nothing else. Bases above 36
-  need a digit alphabet beyond `0-9a-z`.
-
-**Output:**
-
-- **D. A conversion target** *(recommended; uses the `to` operator from §7.7)*: `255 to hex` → `0xff`, also
-  `to bin`, `to oct` and `to dec`. Only the display changes; the value is the same.
-- **E. A session setting** `:set base 16`. All results are then shown in that base. Convenient
-  for programmers, but it is hidden state that changes what the same input displays.
-- **F. Both D and E.**
-
-### 19.3 Practical effects and rules
-
-```
-> 0xff + 1
-[ 0xff + 1 ] => 256                (the echo keeps the literal as written; see below)
-> 0b1010 × 3 to bin
-[ 0b1010 × 3 to bin ] => 0b11110
-> 0xff.8
-error: malformed number `0xff.8`
-> 0x1e5                            (hex digit e, not an exponent)
-[ 0x1e5 ] => 485
-```
-
-Sub-decisions:
-
-- **Echo of non-decimal literals.** Show them as written (`0xff`) *(recommended: the echo
-  should not hide what was typed)*, or in decimal.
-- **Non-integers in another base.** Error *(recommended)*, or show fraction digits (`0.1` in
-  binary repeats forever, so it needs a digit limit).
-- **Negative numbers.** `-0xff` is the prefix minus applied to 255. `-255 to hex` shows `-0xff`
-  (sign and magnitude), not two's complement.
-- **Large integers.** Numbers are exact (decision 0003), so `0xffffffffffffffff` and larger are
-  stored exactly, up to the size limit.
-- **Lexing.** `0x` must be checked before juxtaposition: `0xff` is one literal, not `0 × xff`.
-  `0b` with no digits is a malformed number.
-- **Related, not decided here: bitwise operators** (`&`, `|`, `xor`, `<<`, `>>`, `~`). Once
-  hex and binary exist, programmers will want them. `and`/`or` are already the logical functions
-  (Q16), so bitwise operations would need symbols or other names (`band`, `bor`, `bxor`,
-  `shl`, `shr`). This could be a later question.
-
-### 19.4 Effort, technology and comparisons
-
-- **Effort: small.** A lexer rule, an output formatter for integers in base 2/8/16, a few error
-  cases and transcripts. Big-integer crates (§3.1) already provide `to_str_radix`/`from_str_radix`.
-- **Comparisons:**
-  - C, Rust, Python and JavaScript use `0x`/`0o`/`0b` literals.
-  - Python has `hex()`/`bin()`, which return strings.
-  - GNU `bc` uses `ibase`/`obase` settings (option E). A common trap: after setting `ibase=16`,
-    `obase=10` means 16.
-  - fend uses `0xff` and `to hex`.
-  - Qalculate uses `0x` and display settings.
-  - Windows Calculator has a separate "Programmer" mode.
-
-### 19.5 Recommendation
-
-B + D: `0x`/`0o`/`0b` integer literals, shown as written in the echo, and `to hex`/`to oct`/
-`to bin`/`to dec` for output (with the `to` operator, §7.7). Non-integers are an error. No base setting. Bitwise operators are a separate question.
+([0003](decisions/0003-number-representation.md)), Q18 ([0004](decisions/0004-units.md)) and Q19
+([0005](decisions/0005-number-bases.md)).
 
 ---
 
@@ -163,3 +88,37 @@ Comparisons:
 the RC file. This removes repeated subexpressions and makes the single-draw random case possible.
 It keeps functions pure, statements atomic and the language one statement per line. Revisit D
 only if real use shows a need for statements.
+
+---
+
+## Q21. Bitwise operations
+
+### 21.1 The question
+
+Numbers can now be typed and shown in hex, octal and binary (§2.2.2, §3.2.3). Programmers will
+want bitwise operations on integers: AND, OR, XOR, NOT, and shifts. Should rustcalc3 have them,
+and how are they written?
+
+### 21.2 Constraints
+
+- `and`, `or` and `not` are already the logical functions (decision 0002).
+- `!` is the factorial, `^` is the power, and `%` is the remainder, so the C symbols for NOT and
+  XOR are taken.
+- `<` and `>` are comparisons. `<<` and `>>` are free, but `a << b` next to `a < b` is easy to
+  misread.
+- Values are exact integers of any size, and negative numbers are sign and magnitude (§3.2.3), so
+  NOT and negative operands need a rule (for example, infinite two's complement, as in Python).
+
+### 21.3 Options
+
+- **A. None.**
+- **B. Functions only:** `band(a, b)`, `bor`, `bxor`, `bnot`, `shl(a, n)`, `shr(a, n)`. No new
+  syntax. Two-argument functions need parentheses: `band(0xff, 0x0f)`.
+- **C. Symbols:** `&`, `|`, `<<`, `>>`, plus word operators `xor` and `bnot`. Needs new precedence
+  levels (C puts `&` below comparisons, a common source of bugs; Python puts it above them).
+- **D. B now, C later.**
+
+### 21.4 Recommendation
+
+Not yet written. Decide after Q20.
+
