@@ -16,8 +16,8 @@ review. The spec text has been updated to match.
 | Q2 | Identifier characters | Unicode XID (UAX #31) plus `_` | A standard, well-defined rule that keeps lexing context-free, and allows names like `$ΔT`. |
 | Q3 | How tightly juxtaposition binds | The same as `×`, left-associative | One rule. The echo with an explicit `×` reads back the same way, with no added parentheses. |
 | Q4 | Conditionals | Add a lazy `if(c, a, b)` and non-chaining comparisons `< ≤ > ≥ == ≠` at a new level 8 | Without them, recursion cannot end. Lazy evaluation lets base cases avoid errors. |
-| Q5 | Non-finite results | `inf` and `NaN` are values. Only builtins with discrete domains raise domain errors | IEEE semantics, with few special cases. |
-| Q6 | Default display | 10 significant digits, trailing zeros removed, scientific outside [1e-6, 1e15) | Readable for everyday values without hiding small ones. |
+| Q5 | Non-finite results | ~~`inf` and `NaN` are values~~ **Superseded by [0003](0003-number-representation.md):** there are no `inf` or `NaN`; such operations are domain errors | — |
+| Q6 | Default display | 10 significant digits, trailing zeros removed, scientific outside [1e-6, 1e15) | Readable for everyday values without hiding small ones. (extended by [0003](0003-number-representation.md): `≈` marker, exact forms, fraction display) |
 | Q7 | `$ans` | Set by expressions and variable assignments. Read-only | `$ans` always means "the last result". |
 | Q8 | Angle unit | Radians only | No hidden state that changes the meaning of the same input. |
 | Q9 | Digit separators | `_` between digits | Long literals are easier to read. |

@@ -51,8 +51,8 @@ digit     = "0" … "9" ;
   does not match `number`, the whole run is one *malformed number* error. Examples: `1.2.3`,
   `1..2`, `.`, `1__0`, `_1` (the last one is a name, not a number).
 - A number is always non-negative. `-3` is the prefix operator `-` applied to `3`.
-- The value is the binary64 number nearest to the decimal value (round half to even). A literal
-  too large for binary64 is an error (*number out of range*). It does not become infinity.
+- The value of a literal is the **exact** decimal value, as a rational (§3.1): `0.1` is exactly
+  1/10. A literal whose exact value would pass the size limit (§3.1) is a *size limit* error.
 
 ### 2.2.3 Names
 
@@ -203,7 +203,7 @@ Juxtaposition has the same precedence as `×` and associates to the left with it
 
 ```
 > 2 pi
-[ 2 × π ] => 6.283185307
+[ 2 × π ] => 2π ≈ 6.283185307
 > 1 2 3
 [ 1 × 2 × 3 ] => 6
 > 2(3 + 4)
@@ -227,11 +227,13 @@ a `signed` expression, so it ends before the next `×`, `÷`, `%`, `+`, `-` or j
 
 ```
 > sin pi
-[ sin(π) ] => 1.224646799e-16
+[ sin(π) ] => 0
 > sqrt 2^4 + 1
 [ √(2^4) + 1 ] => 5
 > √ -4
-[ √(-4) ] => NaN
+error: sqrt needs a non-negative argument, got -4
+  √ -4
+  ^^^^
 > sin 0 cos 0
 [ sin(0) × cos(0) ] => 0
 ```
@@ -320,8 +322,8 @@ from the parsed structure, not from the source text, using these rules:
    `#two()`. `√` is followed directly by `(`: `√(2)`.
 4. Parentheses the user wrote are kept, including redundant ones: `((1))` is shown as `((1))`.
    No other parentheses are added.
-5. Numbers are shown in the literal format of §3.2.2: the shortest decimal that reads back as the
-   same binary64 value. `10.` becomes `10`, `1_000` becomes `1000`, `1e3` becomes `1000`.
+5. Numbers are shown in the literal format of §3.2.2: their exact value, normalised. `10.`
+   becomes `10`, `1_000` becomes `1000`, `1e3` becomes `1000`.
 6. Spacing:
    - one space on each side of infix `+ - × ÷ %` and of comparisons;
    - no space around `^`, before `!`, after a prefix sign, or between a function name and `(`;

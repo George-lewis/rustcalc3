@@ -33,9 +33,15 @@ Rules:
   malformed numbers.
 - **Parser:** the precedence tables in §2.3.1, given as `(input, fully parenthesized rendering)`
   pairs.
-- **number.rs:** the table in §3.2.1, plus edge cases: powers of ten at the fixed/scientific
-  thresholds, `±0`, subnormals, `f64::MAX`, `NaN`.
-- **Builtins:** every row in §4, including domain errors and NaN propagation.
+- **number/:** the tables in §3.1.1, §3.1.2 and §3.2.1. Edge cases: powers of ten at the
+  fixed/scientific thresholds, values at a rounding boundary, the size limit (just under and just
+  over), and form display (coefficients 1, −1, fractions, letters needing a space).
+- **Decisions (§3.1.3):** exact decisions on rationals and forms; computed reals that differ only
+  past digit 50; identities that are true but not recognised (tolerant gives `≈ 1` and a note;
+  strict gives an error); propagation of the mark through `if`, `and`, `or` and arithmetic.
+- **Digit correctness:** for each function, compare displayed digits with reference values
+  generated offline at high precision (for example with mpmath), and stored as fixtures.
+- **Builtins:** every row in §4, including every domain error.
 
 ## 3. Property tests (proptest)
 
@@ -44,7 +50,8 @@ Rules:
 | The lexer, parser and `Session::execute` never panic | arbitrary Unicode strings, and strings drawn from the token alphabet |
 | Round trip: `parse(render(s)) ≅ s` (§2.7) | random ASTs from the grammar |
 | A failed statement leaves the session unchanged (§3.3) | random sessions plus statements that fail |
-| Formatting: `parse(literal_format(x)) == x` for every finite `x` | arbitrary `f64` |
+| Formatting: `parse(literal_format(x)) == x` for every literal; a displayed form reads back as the same value | arbitrary decimal literals and forms |
+| Exact arithmetic laws hold on rationals (associativity, distributivity, `(a ÷ b) × b == a`) | arbitrary rationals |
 | Depth limits give an error, not a stack overflow | nesting up to and past 256, recursion past `max_depth` |
 
 Optional: a `cargo fuzz` target on `Session::execute`.

@@ -11,9 +11,9 @@ tables.
 | `+`, `plus`, `add` | infix | 7 | *a* + *b* |
 | `-`, `−`, `minus`, `sub`, `subtract` | infix | 7 | *a* − *b* |
 | `×`, `*`, `⋅`, `times`, `mul` | infix | 6 | *a* × *b* |
-| `÷`, `/`, `over`, `div`, `divide` | infix | 6 | *a* ÷ *b* (IEEE: `x ÷ 0` is `±inf` or `NaN`) |
-| `%`, `mod` | infix | 6 | truncated remainder, with the sign of *a*: `5 % -3` = 2, `-5 % 3` = −2, `x % 0` = `NaN` |
-| `^`, `**`, `pow` | infix | 3 | *a*<sup>*b*</sup> with IEEE `pow` rules: `0^0` = 1, `(-8)^(1/3)` = `NaN` |
+| `÷`, `/`, `over`, `div`, `divide` | infix | 6 | *a* ÷ *b*. **Domain error** if *b* = 0 |
+| `%`, `mod` | infix | 6 | truncated remainder *a* − *b*·trunc(*a*/*b*), with the sign of *a*: `5 % -3` = 2, `-5 % 3` = −2. **Domain error** if *b* = 0 |
+| `^`, `**`, `pow` | infix | 3 | *a*<sup>*b*</sup>. `0^0` = 1. **Domain error** for 0 to a negative power, and for a negative base with a non-integer exponent (use `cbrt` for odd roots) |
 | `-`, `−` | prefix | 5 | −*a* |
 | `+` | prefix | 5 | *a* |
 | `!` | postfix | 2 | factorial: the same as `fact(a)` (§4.2) |
@@ -27,8 +27,9 @@ tables.
 Only the symbols `+` and `-` can be prefix operators. The words `plus` and `minus` are always
 infix: `minus 3` is an *expected expression* error at `minus`.
 
-Comparisons follow IEEE 754. Any comparison with `NaN` is false (0), except `≠`, which is true
-(1). `==` compares exactly, so `0.1 + 0.2 == 0.3` is 0.
+Comparisons are exact for rationals and forms: `0.1 + 0.2 == 0.3` is 1, and `sqrt(2)^2 == 2` is 1.
+For computed reals they follow §3.1.3: if the sides agree to `compare_digits` digits, they are
+treated as equal and the result is marked approximately decided (`≈ 1`, with a note).
 
 ## 4.2 Functions
 
@@ -36,7 +37,7 @@ All angles are in radians. A function can be called with parentheses, paren-less
 A paren-less application always passes one argument, and a bare call passes none. Functions that
 need a different number of arguments give an *arity* error when used that way.
 
-A value is **true** when it is non-zero and not `NaN`.
+A value is **true** when it is non-zero. For a computed real, "is it zero?" is a decision (§3.1.3).
 
 ### 4.2.1 Control
 
@@ -51,22 +52,22 @@ A value is **true** when it is non-zero and not `NaN`.
 
 | Names | Parameters | Definition |
 |---|---|---|
-| `sqrt`, `√`, `root` | 1 | square root. Negative input gives `NaN` |
-| `cbrt` | 1 | cube root, defined for negative numbers: `cbrt(-8)` = −2 |
-| `exp` | 1 | *e*<sup>*x*</sup> |
-| `ln` | 1 | natural logarithm. `ln 0` = `-inf`; negative input gives `NaN` |
-| `log` | 1 | base-10 logarithm, with the same edge cases as `ln` |
-| `log2` | 1 | base-2 logarithm, with the same edge cases as `ln` |
+| `sqrt`, `√`, `root` | 1 | square root. Exact for rationals (§3.1.1: `√8` = `2√2`). **Domain error** for negative input |
+| `cbrt` | 1 | real cube root, defined for negative numbers: `cbrt(-8)` = −2. Exact when the result is rational |
+| `exp` | 1 | *e*<sup>*x*</sup>. The form `e^r` for rational *r* |
+| `ln` | 1 | natural logarithm. The form `ln(n)` where §3.1.2 allows it. **Domain error** for input ≤ 0 |
+| `log` | 1 | base-10 logarithm. Exact for powers of 10 (`log 1000` = 3). **Domain error** for input ≤ 0 |
+| `log2` | 1 | base-2 logarithm. Exact for powers of 2. **Domain error** for input ≤ 0 |
 | `hypot` | 2 | √(*a*² + *b*²), without intermediate overflow |
 
 ### 4.2.3 Trigonometry
 
 | Names | Parameters | Definition |
 |---|---|---|
-| `sin`, `cos`, `tan` | 1 | sine, cosine, tangent |
-| `asin`, `acos` | 1 | inverse sine and cosine, in [−π/2, π/2] and [0, π]. Input outside [−1, 1] gives `NaN` |
+| `sin`, `cos`, `tan` | 1 | sine, cosine, tangent. Exact at the multiples of π in §3.1.1. `tan` is a **domain error** at odd multiples of π/2 |
+| `asin`, `acos` | 1 | inverse sine and cosine, in [−π/2, π/2] and [0, π]. Exact for the values in §3.1.1. **Domain error** outside [−1, 1] |
 | `atan` | 1 | inverse tangent, in (−π/2, π/2) |
-| `atan2` | 2 | `atan2(y, x)`: the angle of the point (*x*, *y*), in (−π, π] |
+| `atan2` | 2 | `atan2(y, x)`: the angle of the point (*x*, *y*), in (−π, π]. **Domain error** for (0, 0) |
 | `sinh`, `cosh`, `tanh` | 1 | hyperbolic functions |
 
 ### 4.2.4 Rounding and sign
@@ -78,17 +79,17 @@ A value is **true** when it is non-zero and not `NaN`.
 | `ceil` | 1 | round toward +∞ |
 | `trunc` | 1 | round toward 0 |
 | `round` | 1 | round to nearest; ties away from zero (`round 2.5` = 3, `round -2.5` = −3) |
-| `sign` | 1 | −1, 0 or 1 (`sign -0` = 0; `NaN` for `NaN`) |
+| `sign` | 1 | −1, 0 or 1 |
 
 ### 4.2.5 Combinatorics, extremes and randomness
 
 | Names | Parameters | Definition |
 |---|---|---|
-| `fact`, `factorial` | 1 | *n*! for an integer *n* ≥ 0. `inf` for *n* > 170. Any other input (negative, fractional, `NaN`, `inf`) is a **domain error** |
-| `max` | 1 or more | the largest argument. If any argument is `NaN`, the result is `NaN` |
-| `min` | 1 or more | the smallest argument. If any argument is `NaN`, the result is `NaN` |
-| `randf`, `randfloat` | 2 | a uniformly distributed real number in [*a*, *b*]. *a* and *b* MUST be finite with *a* ≤ *b*; otherwise **domain error**. If *a* = *b*, the result is *a* |
-| `randi`, `randint` | 2 | a uniformly distributed integer in [⌈*a*⌉, ⌊*b*⌋]. Both bounds MUST be finite with absolute value ≤ 2<sup>53</sup>, and the range MUST NOT be empty; otherwise **domain error** |
+| `fact`, `factorial` | 1 | *n*! for an integer *n* ≥ 0, exact, up to the size limit (§3.1). Any other input (negative or fractional) is a **domain error** |
+| `max` | 1 or more | the largest argument |
+| `min` | 1 or more | the smallest argument |
+| `randf`, `randfloat` | 2 | a random rational *a* + (*b* − *a*)·*k*/2<sup>64</sup>, with *k* uniform in [0, 2<sup>64</sup>]. *a* ≤ *b* is required; otherwise **domain error** |
+| `randi`, `randint` | 2 | a uniformly distributed integer in [⌈*a*⌉, ⌊*b*⌋]. The range MUST NOT be empty; otherwise **domain error** |
 
 `max 3` (paren-less, one argument) is valid and equals 3.
 
@@ -96,12 +97,12 @@ A value is **true** when it is non-zero and not `NaN`.
 
 | Names | Value |
 |---|---|
-| `π`, `pi` | π = 3.141592653589793… |
-| `τ`, `tau` | τ = 2π = 6.283185307179586… |
-| `e` | *e* = 2.718281828459045… |
-| `φ`, `phi` | φ = (1 + √5)/2 = 1.618033988749895… |
+| `π`, `pi` | π = 3.141592653589793…, the exact form `π` |
+| `τ`, `tau` | τ = 2π = 6.283185307179586…, the exact form `2π` |
+| `e` | *e* = 2.718281828459045…, the exact form `e` |
+| `φ`, `phi` | φ = (1 + √5)/2 = 1.618033988749895…, a computed real |
 
-Each constant is the binary64 value nearest to the exact value.
+All constants are exact (§3.1). They are never rounded values.
 
 ## 4.4 Examples
 
@@ -117,7 +118,7 @@ Each constant is the binary64 value nearest to the exact value.
 > 5!
 [ 5! ] => 120
 > 171!
-[ 171! ] => inf
+[ 171! ] => ≈ 1.24101807e309
 > 2.5!
 error: factorial needs a non-negative integer, got 2.5
   2.5!
@@ -131,19 +132,39 @@ error: randi needs a non-empty range, got [5, 1]
 > tau ÷ pi
 [ τ ÷ π ] => 2
 > 0.1 + 0.2 == 0.3
-[ 0.1 + 0.2 == 0.3 ] => 0
+[ 0.1 + 0.2 == 0.3 ] => 1
 > 5!=120
 [ 5 ≠ 120 ] => 1
 > if(1 < 2, 10, 1/0)
 [ if(1 < 2, 10, 1 ÷ 0) ] => 10
-> and(2 > 1, or(0, 1/0 > 1))
-[ and(2 > 1, or(0, 1 ÷ 0 > 1)) ] => 1
+> and(2 > 1, or(1, 1/0 > 1))
+[ and(2 > 1, or(1, 1 ÷ 0 > 1)) ] => 1
 > not 0
 [ not(0) ] => 1
 > phi^2 - phi
-[ φ^2 - φ ] => 1
+[ φ^2 - φ ] => ≈ 1
 > round -2.5
 [ round(-2.5) ] => -3
 > ln 0
-[ ln(0) ] => -inf
+error: ln needs a positive argument, got 0
+  ln 0
+  ^^^^
+> 1/0
+error: division by zero
+  1/0
+  ^^^
+> sqrt 8
+[ √(8) ] => 2√2 ≈ 2.828427125
+> sin(pi/6) + cos(pi)
+[ sin(π ÷ 6) + cos(π) ] => -0.5
+> sqrt(2)^2 == 2
+[ √(2)^2 == 2 ] => 1
+> sqrt 2 + sqrt 3 == sqrt(5 + 2 sqrt 6)
+[ √(2) + √(3) == √(5 + 2 × √(6)) ] => ≈ 1
+  note: decided by comparing 100 digits
+> 2^2^30
+error: result would exceed 65536 bits
+  2^2^30
+  ^^^^^^
+  hint: :set exact_bits to raise the limit
 ```

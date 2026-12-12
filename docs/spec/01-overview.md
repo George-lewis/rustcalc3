@@ -12,11 +12,11 @@ in a **session** that remembers variables and functions until it ends.
 > $r = 2.5
 [ $r = 2.5 ] => 2.5
 > pi $r^2
-[ π × $r^2 ] => 19.63495408
+[ π × $r^2 ] => 6.25π ≈ 19.63495408
 > #area $r = pi $r^2
 [ #area($r) = π × $r^2 ]
 > #area 3
-[ #area(3) ] => 28.27433388
+[ #area(3) ] => 9π ≈ 28.27433388
 ```
 
 ## 1.2 Goals
@@ -40,8 +40,9 @@ in a **session** that remembers variables and functions until it ends.
 
 ## 1.3 Non-goals
 
-- Arbitrary precision, exact rational or symbolic arithmetic. Numbers are IEEE 754 binary64
-  (§3.1).
+- Symbolic algebra: variables as unknowns, simplifying or solving general formulas. Numbers are
+  exact where possible, and some irrational values keep an exact form (§3.1), but there is no
+  computer algebra.
 - Complex numbers, vectors, matrices, units.
 - A general programming language: no loops, strings or mutable state inside functions. The only
   control flow is the `if`, `and` and `or` functions (§4.2.1).

@@ -23,7 +23,8 @@ rustcalc3 [OPTIONS] [EXPRESSION…]
 | `-f, --file FILE` | Script mode, reading `FILE` (`-` means stdin). |
 | `--rc FILE` | Use `FILE` as the RC file. |
 | `--no-rc` | Do not run any RC file. |
-| `--precision N` | Significant digits in the result format, 1–17 (§3.2.1). |
+| `--precision N` | Significant digits in the result format, 1–1000 (§3.2.1). |
+| `--strict` | Start with `compare strict` (§3.1.3). |
 | `--seed N` | Seed the random number generator (§3.8). `N` is an unsigned 64-bit integer. |
 | `--color WHEN` | `auto` (default), `always` or `never` (§5.7). |
 | `--init-rc` | Write a commented template to the RC file path (after `--rc` / `RUSTCALC3_RC`), print the path, and exit 0. If the file already exists, it is not changed: a message on stderr, then exit 2. |
@@ -72,7 +73,7 @@ An invalid option or value is a usage error: a message on stderr, then exit code
 ```
 $ printf '$r = 2\npi $r^2\n' | rustcalc3 --no-rc
 2
-12.56637061
+4π ≈ 12.56637061
 ```
 
 ## 5.5 RC file

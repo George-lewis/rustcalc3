@@ -27,9 +27,15 @@ src/
     functions.rs      fact, randf, randi, … (domain checks)
   eval/
     mod.rs            tree-walking evaluator
-    env.rs            Variables (BTreeMap<String, f64>), Functions (BTreeMap<String, Rc<FuncDef>>)
+    env.rs            Variables (BTreeMap<String, Number>), Functions (BTreeMap<String, Rc<FuncDef>>)
     scope.rs          parameter frame + session-variable lookup (§3.6.3)
-  number.rs           result format and literal format (§3.2)
+  number/
+    mod.rs            Number: opaque value type (§3.1) + the "approximately decided" mark
+    rational.rs       exact rationals, with the size limit checked before each operation
+    form.rs           rational × recognised constant (§3.1.2); the exactness rules (§3.1.1)
+    real.rs           computed reals: digits on demand
+    decide.rs         comparisons and other decisions, compare_digits, tolerant/strict (§3.1.3)
+    format.rs         result format, forms, fraction display, literal format (§3.2)
   diag.rs             Diagnostic, Kind, Hint, Frame
   main.rs             CLI entry point
   cli/
@@ -51,7 +57,7 @@ tests/
 ```
 line ─▶ lexer ─▶ tokens ─▶ parser ─▶ Stmt (AST, spans) ─▶ Session::execute ─▶ Outcome | Diagnostic
                                                             │
-                                                            ├─ evaluator (Expr → f64, with Env + call stack)
+                                                            ├─ evaluator (Expr → Number, with Env + call stack)
                                                             └─ render (Stmt → Segments) for the echo
 ```
 
@@ -83,25 +89,29 @@ line ─▶ lexer ─▶ tokens ─▶ parser ─▶ Stmt (AST, spans) ─▶ Se
 pub struct Session { /* env, config, rng */ }
 
 pub struct Config {
-    pub precision: u8,      // 1..=17, default 10
-    pub max_depth: u32,     // default 256
+    pub precision: u16,         // display digits, 1..=1000, default 10
+    pub display: Display,       // Decimal | Fraction
+    pub compare: Compare,       // Tolerant | Strict
+    pub compare_digits: u32,    // default 100
+    pub exact_bits: u32,        // default 65_536
+    pub max_depth: u32,         // default 256
     pub seed: Option<u64>,
 }
 
 impl Session {
     pub fn new(config: Config) -> Self;
     pub fn execute(&mut self, line: &str) -> Result<Outcome, Diagnostic>;
-    pub fn variables(&self) -> impl Iterator<Item = (&str, f64)>;
+    pub fn variables(&self) -> impl Iterator<Item = (&str, &Number)>;
     pub fn functions(&self) -> impl Iterator<Item = FunctionInfo<'_>>;
-    pub fn format_value(&self, value: f64) -> String;     // result format, §3.2.1
+    pub fn format_value(&self, value: &Number) -> String; // result format, §3.2.1
 }
 
 pub enum Outcome {
     Empty,
-    Value     { echo: Rendered, value: f64 },
-    Assigned  { name: String, echo: Rendered, value: f64 },
+    Value     { echo: Rendered, value: Number, note: Option<String> },
+    Assigned  { name: String, echo: Rendered, value: Number, note: Option<String> },
     Defined   { signature: Rendered, body: Rendered },
-    Variables (Vec<(String, f64)>),
+    Variables (Vec<(String, Number)>),
     Functions (Vec<(Rendered, Rendered)>),
     Message   (String),        // command output: "Removed $a", "precision = 4", …
     Quit,                      // :quit — the caller decides what that means
@@ -135,10 +145,29 @@ exactly.
 | RNG | `rand` + `rand_chacha` | seeded, reproducible |
 | Tests | `proptest`, `assert_cmd`, `predicates` | |
 
-Number formatting (§3.2) needs correct rounding to *P* significant digits. Rust's `format!("{:.*e}")`
-rounds correctly. Write `number.rs` on top of it; do not add a crate for this.
+### Numbers (decision 0003)
 
-The core's dependencies are `unicode-ident` and `rand` only.
+`Number` is opaque everywhere outside `number/`. The model is exact rationals + recognised forms +
+computed reals, following Boehm, *Towards an API for the Real Numbers* (PLDI 2020), and Android's
+open-source `CR` / `UnifiedReal` implementation.
+
+| Option | Notes |
+|---|---|
+| **`realistic`** | Implements Boehm's API in Rust (rational + computable reals). 0.x. Can abort evaluations that run forever. **Evaluate first:** API fit, the exact-form coverage of §3.1.1, determinism, stack safety on deep chains, license. |
+| Own implementation | Built on `num-bigint` + `num-rational` (MIT / Apache-2.0) or `dashu`, porting the algorithms from Android's CR / UnifiedReal Java code (check its license before porting). More work, but full control over the rules in §3.1. |
+
+Whichever is used:
+
+- **Rationals:** before each operation, estimate the result size from the operand sizes, and
+  refuse past `exact_bits` (§3.1).
+- **Computed reals:** evaluate with an explicit work stack, not native recursion, so that long
+  chains (`$x = $x + √2` repeated 10,000 times) cannot overflow the stack. Cache the best
+  approximation computed so far for each node.
+- **Decisions:** all digit limits are counted in digits, never in time (G7).
+- **Formatting:** correct rounding to *P* digits comes from the real-number engine itself, not
+  from `f64` formatting.
+
+The core's dependencies are `unicode-ident`, `rand`, and the number engine above.
 
 ## 5. Toolchain and quality gates
 

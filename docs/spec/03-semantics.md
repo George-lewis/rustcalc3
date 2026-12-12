@@ -2,47 +2,154 @@
 
 ## 3.1 Numbers
 
-- Every value is an IEEE 754 binary64 number (`f64`).
-- Arithmetic follows IEEE 754: `1 ÷ 0` is `inf`, `0 ÷ 0` is `NaN`, overflow gives `±inf`. These are
-  ordinary values. They can be stored in variables and passed to functions.
-- Builtins defined only on a discrete or bounded domain (for example factorial and `randi`)
-  report a **domain error** for inputs outside that domain. They do not return a made-up value
-  (§4).
-- The core MUST NOT panic for any input values, including `NaN`, `±inf` and `-0`.
+Every value is a **real number**. There is no `inf`, no `NaN` and no negative zero. An operation
+that has no real result is a **domain error** (§4), never a special value.
+
+A value is held internally in one of three **kinds**. The kind is not visible, except in how the
+value is displayed (§3.2):
+
+| Kind | Holds | Examples |
+|---|---|---|
+| **rational** | an exact fraction *p*/*q* of arbitrary-size integers | `14`, `0.1` (= 1/10), `2/3`, `171!` |
+| **form** | an exact rational coefficient times one **recognised constant** (§3.1.2) | `2π`, `2√2`, `π/2`, `e^2`, `3 ln(2)` |
+| **computed real** | any other real, as a procedure that produces as many correct digits as are asked for | `sin 1`, `π - 3`, `√2 + √3` |
+
+- Number literals and builtin constants are exact: a literal is a rational, and `π`, `τ` and `e`
+  are forms.
+- Every operation produces the most exact kind it can, by the rules in §3.1.1. A result is never
+  less exact than necessary.
+- **Size limit.** The numerator and denominator of a rational, and of the coefficient of a form,
+  are limited to `exact_bits` bits (default 65,536, about 19,700 decimal digits; §3.9). An
+  operation whose result could pass the limit is a *size limit* error. The check MUST happen
+  **before** the result is computed, from the sizes of the operands, so that `2^2^30` fails at
+  once instead of using all memory.
+- The core MUST NOT panic, and MUST NOT overflow the stack, for any value. That includes computed
+  reals built from long chains of operations.
+
+### 3.1.1 Exactness rules
+
+| Operation | Result |
+|---|---|
+| `+ - × ÷ %` on rationals; `^` with a rational base and an integer exponent; `!` | rational |
+| `×`, `÷` of a form by a rational | form (`2 × π` = `2π`) |
+| `÷` of two forms with the same constant | rational (`τ ÷ π` = 2) |
+| `×` of two square-root forms | rational or form (`√2 × √2` = 2, `√2 × √3` = `√6`) |
+| `sqrt` of a rational *r* ≥ 0 | rational if *r* is a perfect square; otherwise the form *a*√*n* with *n* square-free (`√8` = `2√2`, `√(9/2)` = `3√2/2`) |
+| `^` with a rational base and a rational exponent *p*/*q* | rational if the result is rational (`8^(2/3)` = 4); otherwise a form if *q* = 2; otherwise a computed real |
+| `exp` of a rational *r*; `ln` of a rational *r* > 0 | the form `e^r`; the form `ln(r)` (`exp 0` = 1 and `ln 1` = 0 are rational) |
+| `exp(ln r)`, `ln(e^r)` | rational *r* |
+| `sin cos tan` of a rational multiple of π whose denominator is 1, 2, 3, 4 or 6 | rational or form, from the exact table (`sin(π/6)` = 1/2, `cos(π/4)` = `√2/2`, `tan(π/3)` = `√3`) |
+| `asin acos atan` of a value in that table | a form *c*π (`asin(1/2)` = `π/6`) |
+| `floor ceil trunc round abs sign max min` and comparisons on exact kinds | exact (rational, or one of the arguments) |
+| anything else | computed real |
+
+`+` and `-` between a form and a rational, or between forms with different constants, give a
+computed real (`π - 3`, `√2 + √3`). The table can be extended in later versions. An extension
+makes results more exact, but never changes their value.
+
+### 3.1.2 Recognised constants
+
+| Constant | Conditions | Shown as |
+|---|---|---|
+| π | — | `π` |
+| √*n* | integer *n* ≥ 2, square-free | `√n` |
+| *e*<sup>*r*</sup> | rational *r* ≠ 0 | `e` for *r* = 1; otherwise `e^r` (`e^2`, `e^0.5`, `e^(1/3)`) |
+| ln *n* | integer *n* ≥ 2 that is not a perfect power | `ln(n)`; `ln(r)` for other rationals is reduced where possible (`ln 4` = `2 ln(2)`, `ln(1/2)` = `-ln(2)`), otherwise it is a computed real |
+
+`τ` is the form `2π`. `φ` = (1 + √5)/2 is a computed real, because it is a sum.
+
+### 3.1.3 Decisions and tolerance
+
+Some operations must **decide** something about a value:
+
+- comparisons (`<`, `==`, …);
+- the truth of a value in `if`, `and`, `or` and `not` (is it zero?);
+- `floor ceil trunc round sign %`, `max` and `min`;
+- domain checks (is the divisor zero? is the argument of `sqrt` negative?);
+- rounding for display (§3.2).
+
+For rationals and forms the decision is exact. For a computed real, digits are computed until the
+decision is certain. **If the two sides still agree to `compare_digits` significant digits
+(default 100), the decision cannot be made by computing digits.** This happens when two
+expressions are equal but the exact rules (§3.1.1) cannot show it, as in
+`√2 + √3 == √(5 + 2√6)`. "Agree to *N* digits" means
+|*a* − *b*| ≤ 10<sup>−*N*</sup> · max(1, |*a*|, |*b*|). Then the setting `compare` (§3.9)
+decides what happens:
+
+- **`tolerant`** (default): the two sides are treated as **equal**, and the result is marked
+  **approximately decided**:
+  - `==` gives 1, `<` gives 0, `≤` gives 1, and `floor(√2^2)` gives 2;
+  - a divisor that agrees with 0 is a *domain* error (division by zero), so dividing by a tiny,
+    unproven value never produces a huge meaningless result;
+  - the mark is **contagious**. Any value computed from a marked value is also marked, and so is
+    the result of an `if`, `and` or `or` whose choice depended on one;
+  - a marked result is shown with `≈`, followed by a note (§6.4).
+- **`strict`**: the operation is an *undecidable* error (§6.1).
+
+The limit is counted in digits, not time, so results are deterministic (G7). `compare_digits` is
+independent of the display precision.
 
 ## 3.2 Number formatting
 
 ### 3.2.1 Result format
 
 Results, variable values and list output use the **result format**. It depends on the setting
-`precision` *P*: significant digits, from 1 to 17, default 10.
+`precision` *P*: significant digits, from 1 to 1000, default 10. A value is shown in one of
+these shapes:
 
-1. `NaN` is shown as `NaN`, and the infinities as `inf` and `-inf`.
-2. Zero, including `-0`, is shown as `0`.
-3. Otherwise, round the value to *P* significant digits (exact decimal value, ties to even). Call
-   the result *r*.
-4. If 1e-6 ≤ |*r*| < 1e15, show *r* in fixed notation. Otherwise show it in scientific notation:
-   `<mantissa>e<exponent>`, where the mantissa has one digit before the point and the exponent
-   has a `-` if it is negative, no `+` and no leading zeros.
-5. Remove trailing zeros after the decimal point, then remove a trailing `.`.
+| Shape | When | Example |
+|---|---|---|
+| `<decimal>` | a rational whose exact decimal value has at most *P* significant digits, and that is not marked approximately decided (§3.1.3) | `14`, `0.25`, `0.3`, `-2` |
+| `≈ <decimal>` | any other rational, any computed real, or any marked value | `≈ 0.6666666667`, `≈ 0.8414709848` |
+| `<form> ≈ <decimal>` | a form | `2√2 ≈ 2.828427125`, `π/2 ≈ 1.570796327` |
 
-| Value | Shown (*P* = 10) |
+So **a value shown without `≈` is exactly the value shown.**
+
+`<decimal>` is built as follows:
+
+1. Round the value to *P* significant digits, rounding to nearest with ties to even. For a computed
+   real, compute enough digits to round correctly. If that cannot be decided within
+   `compare_digits` (the value is extremely close to a rounding boundary), round as if it were
+   on the boundary, and mark the value.
+2. If 1e-6 ≤ |*r*| < 1e15, show the rounded value *r* in fixed notation. Otherwise use
+   scientific notation `<mantissa>e<exponent>`. The mantissa has one digit before the point. The
+   exponent has a `-` when it is negative, and no `+` or leading zeros.
+3. Remove trailing zeros after the decimal point, then a trailing `.`.
+
+`<form>` is the coefficient *c* = *p*/*q* followed by the constant *K* (§3.1.2):
+
+- if *c* = 1, just `K`; if *c* = −1, `-K`;
+- if *c* is an integer or a decimal with at most *P* significant digits, then `cK` (`2π`, `6.25π`,
+  `-3√2`), with a space before `K` when *K* starts with a letter (`3 e^2`, `2 ln(2)`);
+- otherwise `pK/q`, leaving out *p* when it is 1 (`π/3`, `2π/3`, `√2/2`, `-√3/2`).
+
+A form shown this way is valid input, and it reads back as the same value.
+
+**Fraction display.** With `:set display fraction` (§3.9), a rational that is not an integer is
+shown as `p/q`, and an integer is shown in full, without `≈`: `1/3`, `-7/2`, all 310 digits of
+`171!`. Forms then use fractional coefficients too. Computed reals are unchanged.
+
+| Value | Shown (*P* = 10, `display decimal`) |
 |---|---|
 | 14 | `14` |
 | 0.1 + 0.2 | `0.3` |
-| 2/3 | `0.6666666667` |
+| 2/3 | `≈ 0.6666666667` |
 | 1e-5 | `0.00001` |
 | 1.5e-7 | `1.5e-7` |
-| 2^60 | `1.152921505e18` |
+| 2^60 | `≈ 1.152921505e18` |
 | 1234567890 | `1234567890` |
-| 123456789012 | `123456789000` |
-| -0 | `0` |
+| 123456789012 | `≈ 123456789000` |
+| 171! | `≈ 1.24101807e309` |
+| √8 | `2√2 ≈ 2.828427125` |
+| π/2 | `π/2 ≈ 1.570796327` |
+| sin 1 | `≈ 0.8414709848` |
 
 ### 3.2.2 Literal format
 
-The echo (§2.7) shows number literals in the **literal format**: the shortest decimal string that
-parses back to the same binary64 value. It uses the same fixed/scientific thresholds and the same
-exponent style as §3.2.1, with no precision limit. Examples: `0.1`, `1000`, `1e20`, `1.5e-7`.
+Number literals are exact decimals. The echo (§2.7) shows them in the **literal format**: the exact
+value, using the fixed/scientific thresholds and exponent style of §3.2.1, with no rounding, no
+`_`, and no leading or trailing zeros that carry no value. Examples: `10.` → `10`,
+`1_000` → `1000`, `1e3` → `1000`, `0.50` → `0.5`, `1e20` → `1e20`, `1.5e-7` → `1.5e-7`.
 
 ## 3.3 Evaluation
 
@@ -80,7 +187,7 @@ exponent style as §3.2.1, with no precision limit. Examples: `0.1`, `1000`, `1e
 > $pi = 3
 [ $pi = 3 ] => 3
 > pi - $pi
-[ π - $pi ] => 0.1415926536
+[ π - $pi ] => ≈ 0.1415926536
 ```
 
 ## 3.5 `$ans`
@@ -194,7 +301,7 @@ The session holds:
 |---|---|
 | variables | map from name to value, including `$ans` once it is set |
 | functions | map from name to (parameters, body tree, body source) |
-| settings | `precision`, `max_depth` |
+| settings | `precision`, `display`, `compare`, `compare_digits`, `exact_bits`, `max_depth` |
 | rng | the random number generator (§3.8) |
 
 The list commands print entries **sorted by name**, in Unicode code point order:
@@ -235,11 +342,15 @@ every other statement, a command is atomic: if it fails, nothing changes.
 | `:unset` | one or more `$var` / `#func` | removes each one. All must exist; otherwise the error is *unknown variable* / *unknown function* and nothing is removed | `Removed $x, #f` |
 | `:clear` | none | removes all variables (including `$ans`) and all functions | `Cleared` |
 | `:set` | none | — | one `name = value` line per setting |
-| `:set` | `precision N` | sets *P* (1–17) | `precision = N` |
+| `:set` | `precision N` | sets the display precision *P* (1–1000, §3.2.1) | `precision = N` |
+| `:set` | `display decimal` / `display fraction` | how rationals are shown (§3.2.1) | `display = fraction` |
+| `:set` | `compare tolerant` / `compare strict` | what happens when a decision cannot be made (§3.1.3) | `compare = strict` |
+| `:set` | `compare_digits N` | digits computed before a decision counts as undecidable (10–10000, §3.1.3) | `compare_digits = N` |
+| `:set` | `exact_bits N` | size limit for exact numbers (1024–16777216, §3.1) | `exact_bits = N` |
 | `:set` | `max_depth N` | sets the recursion limit (1–10000) | `max_depth = N` |
 | `:set` | `seed N` | seeds the random number generator again (§3.8) | `seed = N` |
 
-`:set` with no arguments lists `precision`, `max_depth` and `seed`. The `seed` line shows
+`:set` with no arguments lists every setting, in the order of the table above. The `seed` line shows
 `seed = random` if no seed was set.
 
 Problems with commands are reported as *unknown command* (with a "did you mean" hint) and
@@ -253,7 +364,7 @@ Removed $a
 > :set precision 4
 precision = 4
 > pi
-[ π ] => 3.142
+[ π ] => π ≈ 3.142
 > :frobnicate
 error: unknown command `:frobnicate`
   :frobnicate

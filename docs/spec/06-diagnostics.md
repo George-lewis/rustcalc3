@@ -15,7 +15,7 @@ Every failure in the core is a **diagnostic**, never a panic. A diagnostic has:
 |---|---|---|---|---|
 | `unexpected-character` | lexer | the character | ``unexpected character `@` `` | |
 | `malformed-number` | lexer | the whole run | ``malformed number `1.2.3` `` | |
-| `number-out-of-range` | lexer | the literal | ``number `1e400` is too large`` | |
+| `size-limit` | lexer or evaluator | the literal or operation | ``result would exceed 65536 bits`` | ``:set exact_bits to raise the limit`` |
 | `unknown-name` | parser | the word | ``unknown name `pie` `` | `did you mean `pi`?` (edit distance ≤ 2) |
 | `unexpected-token` | parser | the token | ``unexpected `)` `` | expected tokens, if few |
 | `expected-expression` | parser | the token where an expression was expected, or end of line | `expected an expression` | |
@@ -31,7 +31,8 @@ Every failure in the core is a **diagnostic**, never a panic. A diagnostic has:
 | `arity` | parser (builtins), evaluator (user functions) | the call | ``#hyp takes 2 arguments, got 1`` | ``write `#hyp(a, b)` `` when a paren-less form was used |
 | `unknown-variable` | evaluator | the variable | ``unknown variable `$y` `` | `no result yet` (for `$ans`); a close variable name |
 | `unknown-function` | evaluator | the function name | ``unknown function `#tx` `` | a close function name |
-| `domain` | evaluator | the call or operator | ``factorial needs a non-negative integer, got 2.5`` | |
+| `domain` | evaluator | the call or operator | ``division by zero``, ``sqrt needs a non-negative argument, got -4``, ``factorial needs a non-negative integer, got 2.5`` | when the divisor only agrees with 0 to `compare_digits` digits: `the divisor agrees with 0 to 100 digits` |
+| `undecidable` | evaluator, only with `compare strict` | the comparison or call | ``cannot decide whether the two sides are equal (they agree to 100 digits)`` | ``:set compare tolerant to accept an approximate decision`` |
 | `recursion-limit` | evaluator | the call that passed the limit | `recursion limit reached (256 calls deep)` | |
 
 Builtin arity is known in advance, so arity errors for builtins MUST be reported before
@@ -116,3 +117,19 @@ error: unknown variable `$ans`
   ^^^^
   hint: no result yet
 ```
+
+## 6.4 Notes
+
+A **note** is not an error. It is printed after a successful result, to stderr, when the result
+is marked approximately decided (§3.1.3):
+
+```
+> sqrt 2 + sqrt 3 == sqrt(5 + 2 sqrt 6)
+[ √(2) + √(3) == √(5 + 2 × √(6)) ] => ≈ 1
+  note: decided by comparing 100 digits
+```
+
+- Only one note is printed per statement, even if several decisions were approximate.
+- In script and RC mode, the `FILE:LINE: ` prefix comes before `note:`. The RC file is silent, so
+  its notes are not shown.
+- In one-shot mode the note goes to stderr, and the exit code is still 0.
