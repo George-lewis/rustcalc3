@@ -26,7 +26,7 @@ review. The spec text has been updated to match.
 | Q12 | Builtin set | Core set plus inverse and hyperbolic trig, `exp`/`ln`/`log`/`log2`, rounding and sign, `cbrt`, `hypot`, `atan2`, and `φ` | Each one is cheap and none of the names conflict. |
 | Q13 | `max` / `min` | Variadic, one argument or more | Natural to use. `max 3` is valid as a side effect. |
 | Q14 | Default RC file | Never created automatically. `--init-rc` writes a template | Running the program has no surprise side effects on the file system. |
-| Q15 | Case of builtin names | Case-insensitive. User names stay case-sensitive | Forgiving input. User names keep exact identity. |
+| Q15 | Case of builtin names | Case-insensitive. User names stay case-sensitive (extended by [0004](0004-units.md): unit symbols are case-sensitive) | Forgiving input. User names keep exact identity. |
 
 ## Consequences
 

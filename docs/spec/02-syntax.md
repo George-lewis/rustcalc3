@@ -75,18 +75,20 @@ word      = ident ;
 
 ### 2.2.4 Words
 
-A bare `word` is classified **when it is lexed**, from fixed tables, without regard to case
-(`SIN`, `Sin` and `sin` are the same word):
+A bare `word` is classified **when it is lexed**, from fixed tables. Steps 1–3 ignore case
+(`SIN`, `Sin` and `sin` are the same word). Unit symbols (step 4) match case exactly (§7.2.3):
 
 1. a **word operator** (§4.1), for example `plus` or `times` — an infix or postfix operator token;
 2. a **builtin function** name (§4.2), for example `sin` or `max` — a function-name token;
 3. a **constant** name (§4.3), for example `pi`, `π` or `e` — a constant token;
-4. anything else — an **unknown word** token. The lexer does not reject it. The parser reports
+4. a **unit** symbol, prefixed unit or long unit name (§7.2) — a unit token. Exception: the word
+   `min`, spelled exactly so and not followed by `(`, is the minute unit, not the function;
+5. anything else — an **unknown word** token. The lexer does not reject it. The parser reports
    *unknown name* (with a "did you mean" suggestion if a builtin name is within edit distance 2,
    §6) when the word is used as an operand. In a parameter list, it reports *invalid parameter*
    instead (§2.5).
 
-The tables MUST NOT share any name. The whole word is always matched, never part of it: `pie` is
+The tables MUST NOT share any name, apart from the `min` rule above. The whole word is always matched, never part of it: `pie` is
 an unknown name, not `pi` followed by `e`.
 
 ### 2.2.5 Symbols
@@ -111,6 +113,7 @@ an unknown name, not `pi` followed by `e`.
 | comma | `,` | |
 | assign | `=` | only valid as described in §2.5 |
 | colon | `:` | only valid as the first token of a line (§2.5.1) |
+| degree, temperature scale, superscript power, arrow, middle dot | `°` `°C` `°F` `⁻²` `->` `·` | units (§7.4) |
 
 Longest match applies to symbols too: `**` is power, not two `*`, and `!=` is not-equal, not `!`
 followed by `=`. So `5!=120` means `5 ≠ 120`. To compare a factorial, write `(5!) == 120`.
@@ -120,7 +123,8 @@ Any other character is an *unexpected character* error that marks that character
 ## 2.3 Expression grammar
 
 ```
-expr        = comparison ;
+expr        = conversion ;
+conversion  = comparison [ ( "to" | "->" ) target ] ;   (* §7.7 *)
 comparison  = sum [ cmp_op sum ] ;             (* not chainable *)
 sum         = product { add_op product } ;
 product     = signed { mul_op signed | juxtaposed } ;
@@ -128,9 +132,11 @@ juxtaposed  = application ;                    (* implicit ×; see §2.4.1 *)
 signed      = { "+" | "-" } application ;
 application = fn_name signed                   (* paren-less call; see §2.4.2 *)
             | power ;
-power       = postfix [ "^" signed ] ;
+power       = postfix [ "^" signed | superscript_power ] ;   (* §7.3.3 *)
 postfix     = primary { "!" } ;
 primary     = number
+            | quantity_literal                 (* number followed by units; §7.3.2 *)
+            | unit                             (* §7.3.1 *)
             | constant
             | variable
             | "(" expr ")"
@@ -167,6 +173,10 @@ From tightest to loosest:
 | 6 | `×` `÷` `%` and juxtaposition | left | `8 ÷ 2 × 2` | `(8 ÷ 2) × 2` |
 | 7 | infix `+` `-` | left | `1 - 2 - 3` | `(1 - 2) - 3` |
 | 8 | comparisons `<` `≤` `>` `≥` `==` `≠` | none | `1 + 1 == 2` | `(1 + 1) == 2` |
+| 9 | conversion `to`, `->` (§7.7) | none | `1 km + 1 m to m` | `(1 km + 1 m) to m` |
+
+A quantity literal (`5 km/h`) is a single primary (§7.3.2), so `5 m / 2 s` is
+`(5 m) ÷ (2 s)`.
 
 Comparisons do not chain: `1 < 2 < 3` is an *unexpected token* error at the second `<`. Write
 `(1 < 2) < 3` if that is really what you mean.
@@ -197,7 +207,7 @@ These follow from the table:
 
 Two operands next to each other, with no operator between, are multiplied. The tokens that **can
 start an operand** are: number, constant, variable, function name (builtin or `#user`), `√`, `(`,
-and an unknown word (so that it is reported as *unknown name*).
+unit word or `°` (§7.3), and an unknown word (so that it is reported as *unknown name*).
 
 Juxtaposition has the same precedence as `×` and associates to the left with it:
 

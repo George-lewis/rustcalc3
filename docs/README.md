@@ -6,7 +6,7 @@ operators, and a startup script.
 
 These documents are the source of truth for how rustcalc3 behaves; the code follows them.
 
-**Status: DRAFT.** Q1–Q17 are settled (see [decisions/](decisions/)). Open: Q18 (units), Q19 (number bases), Q20 (multi-step function bodies).
+**Status: DRAFT.** Q1–Q18 are settled (see [decisions/](decisions/)). Open: Q19 (number bases), Q20 (multi-step function bodies).
 
 ## Contents
 
@@ -18,6 +18,7 @@ These documents are the source of truth for how rustcalc3 behaves; the code foll
 | [spec/04-builtins.md](spec/04-builtins.md) | Reference for operators, functions and constants |
 | [spec/05-cli.md](spec/05-cli.md) | REPL, one-shot mode, script mode, RC file, history, output format, exit codes |
 | [spec/06-diagnostics.md](spec/06-diagnostics.md) | Error kinds and how errors are shown |
+| [spec/07-units.md](spec/07-units.md) | Quantities, the unit table, conversion with `to`, temperature and angles |
 | [design/architecture.md](design/architecture.md) | Crate layout, pipeline, core API, dependencies |
 | [design/testing.md](design/testing.md) | How the spec becomes tests |
 | [open-questions.md](open-questions.md) | Decisions still to make, each with a recommendation |

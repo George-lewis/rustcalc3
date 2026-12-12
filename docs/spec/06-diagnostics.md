@@ -27,12 +27,17 @@ Every failure in the core is a **diagnostic**, never a panic. A diagnostic has:
 | `too-deep` | parser | the token at which the limit was passed | `expression is nested too deeply (limit 256)` | |
 | `input-too-long` | lexer | the whole line | `input is longer than 64 KiB` | |
 | `unknown-command` | parser | the command name | ``unknown command `:frobnicate` `` | a close command name |
-| `invalid-argument` | parser or session | the argument, or the end of the line if one is missing | ``precision must be between 1 and 17, got 0`` | |
+| `invalid-argument` | parser or session | the argument, or the end of the line if one is missing | ``precision must be between 1 and 1000, got 0`` | |
 | `arity` | parser (builtins), evaluator (user functions) | the call | ``#hyp takes 2 arguments, got 1`` | ``write `#hyp(a, b)` `` when a paren-less form was used |
 | `unknown-variable` | evaluator | the variable | ``unknown variable `$y` `` | `no result yet` (for `$ans`); a close variable name |
 | `unknown-function` | evaluator | the function name | ``unknown function `#tx` `` | a close function name |
 | `domain` | evaluator | the call or operator | ``division by zero``, ``sqrt needs a non-negative argument, got -4``, ``factorial needs a non-negative integer, got 2.5`` | when the divisor only agrees with 0 to `compare_digits` digits: `the divisor agrees with 0 to 100 digits` |
 | `undecidable` | evaluator, only with `compare strict` | the comparison or call | ``cannot decide whether the two sides are equal (they agree to 100 digits)`` | ``:set compare tolerant to accept an approximate decision`` |
+| `dimension-mismatch` | evaluator | the operator or call | ``cannot add length and time`` | |
+| `needs-dimensionless` | evaluator | the call | ``sin needs a dimensionless argument, got length`` | |
+| `invalid-power` | evaluator | the operator or call | ``sqrt needs even powers, got m¹`` | |
+| `invalid-conversion` | parser or evaluator | the whole conversion | ``cannot convert length to time`` | |
+| `temperature-context` | parser | the temperature literal | ``°C can only be converted with `to` `` | ``write (20 °C to K) to use it in a calculation`` |
 | `recursion-limit` | evaluator | the call that passed the limit | `recursion limit reached (256 calls deep)` | |
 
 Builtin arity is known in advance, so arity errors for builtins MUST be reported before

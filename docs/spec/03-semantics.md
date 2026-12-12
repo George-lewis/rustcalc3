@@ -2,7 +2,8 @@
 
 ## 3.1 Numbers
 
-Every value is a **real number**. There is no `inf`, no `NaN` and no negative zero. An operation
+Every value is a **real number**, which can carry a physical unit (a *quantity*, chapter 7). The
+rest of this chapter describes the number part. There is no `inf`, no `NaN` and no negative zero. An operation
 that has no real result is a **domain error** (§4), never a special value.
 
 A value is held internally in one of three **kinds**. The kind is not visible, except in how the
@@ -301,7 +302,7 @@ The session holds:
 |---|---|
 | variables | map from name to value, including `$ans` once it is set |
 | functions | map from name to (parameters, body tree, body source) |
-| settings | `precision`, `display`, `compare`, `compare_digits`, `exact_bits`, `max_depth` |
+| settings | `precision`, `display`, `units`, `compare`, `compare_digits`, `exact_bits`, `max_depth` |
 | rng | the random number generator (§3.8) |
 
 The list commands print entries **sorted by name**, in Unicode code point order:
@@ -339,11 +340,13 @@ every other statement, a command is atomic: if it fails, nothing changes.
 | `:quit`, `:q` | none | REPL: exit with code 0. Script or RC file: stop reading that file | none |
 | `:vars` | none | same as `$` | the variable list |
 | `:funcs` | none | same as `#` | the function list |
+| `:unit`, `:units` | — | reserved for user-defined units (§7.11); currently an *unknown command* error | — |
 | `:unset` | one or more `$var` / `#func` | removes each one. All must exist; otherwise the error is *unknown variable* / *unknown function* and nothing is removed | `Removed $x, #f` |
 | `:clear` | none | removes all variables (including `$ans`) and all functions | `Cleared` |
 | `:set` | none | — | one `name = value` line per setting |
 | `:set` | `precision N` | sets the display precision *P* (1–1000, §3.2.1) | `precision = N` |
 | `:set` | `display decimal` / `display fraction` | how rationals are shown (§3.2.1) | `display = fraction` |
+| `:set` | `units written` / `units best` / `units base` | default display unit of quantities (§7.5.2) | `units = best` |
 | `:set` | `compare tolerant` / `compare strict` | what happens when a decision cannot be made (§3.1.3) | `compare = strict` |
 | `:set` | `compare_digits N` | digits computed before a decision counts as undecidable (10–10000, §3.1.3) | `compare_digits = N` |
 | `:set` | `exact_bits N` | size limit for exact numbers (1024–16777216, §3.1) | `exact_bits = N` |

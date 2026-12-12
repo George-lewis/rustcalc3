@@ -42,6 +42,9 @@ Rules:
 - **Digit correctness:** for each function, compare displayed digits with reference values
   generated offline at high precision (for example with mpmath), and stored as fixtures.
 - **Builtins:** every row in §4, including every domain error.
+- **Units (chapter 7):** the ambiguity test over every prefix × unit pair (§7.2.3); every unit
+  factor against a reference table; the merge rules of `written` display; `best` prefix choice at
+  the 1 and 1000 boundaries; spelled-out names reading back as the same value; each unit error.
 
 ## 3. Property tests (proptest)
 

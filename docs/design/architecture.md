@@ -27,8 +27,12 @@ src/
     functions.rs      fact, randf, randi, … (domain checks)
   eval/
     mod.rs            tree-walking evaluator
-    env.rs            Variables (BTreeMap<String, Number>), Functions (BTreeMap<String, Rc<FuncDef>>)
+    env.rs            Variables (BTreeMap<String, Quantity>), Functions (BTreeMap<String, Rc<FuncDef>>)
     scope.rs          parameter frame + session-variable lookup (§3.6.3)
+  units/
+    table.rs          the unit and prefix tables (§7.2), with the build-time ambiguity test
+    quantity.rs       Quantity = Number + dimension + display unit; arithmetic rules (§7.5)
+    display.rs        written / best / base display and unit formatting (§7.5.2–7.5.3)
   number/
     mod.rs            Number: opaque value type (§3.1) + the "approximately decided" mark
     rational.rs       exact rationals, with the size limit checked before each operation
@@ -57,7 +61,7 @@ tests/
 ```
 line ─▶ lexer ─▶ tokens ─▶ parser ─▶ Stmt (AST, spans) ─▶ Session::execute ─▶ Outcome | Diagnostic
                                                             │
-                                                            ├─ evaluator (Expr → Number, with Env + call stack)
+                                                            ├─ evaluator (Expr → Quantity, with Env + call stack)
                                                             └─ render (Stmt → Segments) for the echo
 ```
 
@@ -91,6 +95,7 @@ pub struct Session { /* env, config, rng */ }
 pub struct Config {
     pub precision: u16,         // display digits, 1..=1000, default 10
     pub display: Display,       // Decimal | Fraction
+    pub units: UnitDisplay,     // Written | Best | Base
     pub compare: Compare,       // Tolerant | Strict
     pub compare_digits: u32,    // default 100
     pub exact_bits: u32,        // default 65_536
@@ -101,17 +106,17 @@ pub struct Config {
 impl Session {
     pub fn new(config: Config) -> Self;
     pub fn execute(&mut self, line: &str) -> Result<Outcome, Diagnostic>;
-    pub fn variables(&self) -> impl Iterator<Item = (&str, &Number)>;
+    pub fn variables(&self) -> impl Iterator<Item = (&str, &Quantity)>;
     pub fn functions(&self) -> impl Iterator<Item = FunctionInfo<'_>>;
-    pub fn format_value(&self, value: &Number) -> String; // result format, §3.2.1
+    pub fn format_value(&self, value: &Quantity) -> String; // result format, §3.2.1, §7.5
 }
 
 pub enum Outcome {
     Empty,
-    Value     { echo: Rendered, value: Number, note: Option<String> },
-    Assigned  { name: String, echo: Rendered, value: Number, note: Option<String> },
+    Value     { echo: Rendered, value: Quantity, note: Option<String> },
+    Assigned  { name: String, echo: Rendered, value: Quantity, note: Option<String> },
     Defined   { signature: Rendered, body: Rendered },
-    Variables (Vec<(String, Number)>),
+    Variables (Vec<(String, Quantity)>),
     Functions (Vec<(Rendered, Rendered)>),
     Message   (String),        // command output: "Removed $a", "precision = 4", …
     Quit,                      // :quit — the caller decides what that means
