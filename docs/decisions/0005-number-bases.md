@@ -22,7 +22,7 @@ natural place for output conversion.
 | Echo | Based literals are shown as written (minus `_`) |
 | Negatives | Sign and magnitude: `-0xff`. No two's complement |
 | Units | Base output needs a dimensionless value |
-| Bitwise operators | Not decided here: new open question Q21 |
+| Bitwise operators | Not decided here: open question Q21, settled by [0007](0007-bitwise-functions.md) |
 
 ## Consequences
 

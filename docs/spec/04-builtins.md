@@ -93,6 +93,50 @@ A value is **true** when it is non-zero. For a computed real, "is it zero?" is a
 
 `max 3` (paren-less, one argument) is valid and equals 3.
 
+### 4.2.6 Bitwise
+
+These work on **integers of any size**. A negative integer acts as if it had infinitely many `1`
+bits on the left (two's complement of unlimited width), so every result is again an exact integer.
+Results are shown in the normal way; use `to hex` or `to bin` (§3.2.3) to see the bits.
+
+| Names | Parameters | Definition |
+|---|---|---|
+| `band` | 2 or more | bitwise AND of all arguments |
+| `bor` | 2 or more | bitwise OR of all arguments |
+| `bxor` | 2 or more | bitwise XOR of all arguments |
+| `bnot` | 1 | bitwise NOT: −*a* − 1 |
+| `shl` | 2 | `shl(a, n)`: *a* × 2<sup>*n*</sup> |
+| `shr` | 2 | `shr(a, n)`: ⌊*a* ÷ 2<sup>*n*</sup>⌋ (arithmetic shift; rounds toward −∞) |
+
+- Every argument MUST be an integer. Any other value is a **domain error**
+  (``band needs integers, got 2.5``). Whether a computed real is an integer is a decision (§3.1.3).
+- The shift count *n* MUST be ≥ 0; otherwise **domain error**. A result past the size limit is a
+  *size limit* error (§3.1).
+- Arguments MUST be dimensionless (§7.6).
+- `and`, `or` and `not` stay the **logical** functions (§4.2.1). Symbol operators for bitwise
+  operations (`&`, `|`, `<<`, `>>`) are not part of this version.
+
+```
+> band(0xff, 0x0f)
+[ band(0xff, 0x0f) ] => 15
+> bor(0xf0, 0x0f) to hex
+[ bor(0xf0, 0x0f) to hex ] => 0xff
+> bxor(0b1100, 0b1010) to bin
+[ bxor(0b1100, 0b1010) to bin ] => 0b110
+> bnot 5
+[ bnot(5) ] => -6
+> band(-1, 0xff)
+[ band(-1, 0xff) ] => 255
+> shl(1, 64) to hex
+[ shl(1, 64) to hex ] => 0x10000000000000000
+> shr(-5, 1)
+[ shr(-5, 1) ] => -3
+> band(2.5, 1)
+error: band needs integers, got 2.5
+  band(2.5, 1)
+  ^^^^^^^^^^^^
+```
+
 ## 4.3 Constants
 
 | Names | Value |
