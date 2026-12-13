@@ -285,3 +285,23 @@ fn colour_spec_5_7() {
         assert_eq!(output(env.cmd().args(args)).0, "1\n");
     }
 }
+
+/// Every script in `examples/` runs without an error.
+#[test]
+fn examples_run_cleanly() {
+    let env = Env::new();
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    let mut count = 0;
+    for entry in std::fs::read_dir(&dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_none_or(|e| e != "calc") {
+            continue;
+        }
+        count += 1;
+        let (out, err, code) = output(env.cmd().args(["--no-rc", "--echo", "-f"]).arg(&path));
+        assert_eq!(code, 0, "{}: {err}", path.display());
+        assert!(!err.contains("error"), "{}: {err}", path.display());
+        assert_ne!(out, "");
+    }
+    assert!(count >= 4, "found {count} examples");
+}

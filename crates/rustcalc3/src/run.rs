@@ -80,6 +80,8 @@ pub(crate) fn run(
                     continue;
                 };
                 let text = match &outcome {
+                    // With --echo, comment lines and blank lines are copied, for context.
+                    Outcome::Empty if echo => Some(statement.text.clone()),
                     Outcome::Empty => None,
                     Outcome::Value { value, .. } if !echo => Some(painter.value(value)),
                     Outcome::Defined { .. } if !echo => None,
@@ -159,6 +161,13 @@ mod tests {
             script("$r = 2\n#f $x = $x\n", true).0,
             "[ $r = 2 ] => 2\n[ #f($x) = $x ]\n"
         );
+        // With --echo, comment lines and blank lines are copied; without, they print nothing.
+        let source = "// Area of a circle.\n  // radius in m\n\n$r = 2 // trailing\n";
+        assert_eq!(
+            script(source, true).0,
+            "// Area of a circle.\n  // radius in m\n\n[ $r = 2 ] => 2\n"
+        );
+        assert_eq!(script(source, false).0, "2\n");
     }
 
     #[test]

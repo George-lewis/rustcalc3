@@ -28,7 +28,7 @@ rustcalc3 [OPTIONS] [EXPRESSION…]
 | `--seed N` | Seed the random number generator (§3.8). `N` is an unsigned 64-bit integer. |
 | `--color WHEN` | `auto` (default), `always` or `never` (§5.7). |
 | `--init-rc` | Write a commented template to the RC file path (after `--rc` / `RUSTCALC3_RC`), print the path, and exit 0. If the file already exists, it is not changed: a message on stderr, then exit 2. |
-| `--echo` / `--no-echo` | Script mode only: print the full echo line, or only the value (default `--no-echo`). |
+| `--echo` / `--no-echo` | Script mode only: print the full echo line and copy comment lines, or print only the value (default `--no-echo`). |
 | `-h, --help` | Print help and exit 0. |
 | `-V, --version` | Print the version and exit 0. |
 
@@ -76,6 +76,10 @@ An invalid option or value is a usage error: a message on stderr, then exit code
 - Successful statements print as in the REPL (§5.6). With `--no-echo` (the default), only the
   value is printed for expressions and assignments, and definitions print nothing. List commands
   always print their list.
+- With `--echo`, an empty statement (§2.1: a blank line or a line with only a comment) is copied
+  to stdout as it is written, so that the output keeps the script's comments and sections. A
+  comment after a statement is not copied: the echo is the canonical rendering (§2.7). With
+  `--no-echo`, empty statements print nothing.
 - Errors print a diagnostic on stderr, with `FILE:LINE:` in front (lines count from 1), and
   **execution continues** with the next statement.
 - For a statement that spans several lines (a block), `LINE` is the line that holds the start of

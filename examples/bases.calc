@@ -1,0 +1,29 @@
+// Number bases and bitwise functions.
+// Run with: rustcalc3 -f examples/bases.calc --echo
+
+// Literals in any base, and results that stay in that base.
+0xff + 1
+0b1010 × 3
+255 to hex
+255 to bin
+36'zz
+1/3 to radix 3
+
+// Unix permissions: combine and test bits.
+$read = 0o4
+$write = 0o2
+$exec = 0o1
+$mode = 0o755
+band(shr($mode, 6), $write) != 0
+bor(shl($read, 3), $read)
+
+// Bit tricks.
+band(0x1234, 0xff) to hex
+bxor(0b1100, 0b1010)
+shl(1, 20) == 2^20
+
+// A colour as RGB components.
+$colour = 0x336699
+shr($colour, 16) to dec
+band(shr($colour, 8), 0xff) to dec
+band($colour, 0xff) to dec

@@ -1,0 +1,29 @@
+// Exact arithmetic: rustcalc3 keeps fractions, roots and π exact, and only
+// rounds when it prints. Run with: rustcalc3 -f examples/exact.calc --echo
+
+// Decimal fractions are exact, so the classic floating-point trap is not one.
+0.1 + 0.2 == 0.3
+1/3 + 1/6
+
+// Roots and π stay symbolic until the end.
+sqrt(2)^2 == 2
+sqrt 8 + sqrt 18
+sin(π/6)
+cos(π/4)^2
+tan(π/3)^2
+ln(e^5)
+
+// Big integers have every digit: raise the precision to see them all.
+:set precision 40
+2^128
+30!
+:set precision 10
+
+// Comparisons of irrational numbers are decided to as many digits as needed.
+sqrt 2 + sqrt 3 == sqrt(5 + 2 sqrt 6)
+e^π > π^e
+
+// Rationals can be shown as fractions instead of decimals.
+1/7 + 1/11
+:set display fraction
+1/7 + 1/11
