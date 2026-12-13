@@ -42,6 +42,8 @@ Every failure in the core is a **diagnostic**, never a panic. A diagnostic has:
 | `block-needs-result` | parser | the block | `a block must end with an expression` | |
 | `duplicate-binding` | parser | the second binding's name | ```$s` is bound twice``, ``` `$x` is already a parameter``` | |
 | `used-before-bound` | parser | the use | ``local `$b` is used before it is bound`` | `move the binding of $b earlier` |
+| `too-complex` | evaluator | the operation | `this value is too complex to compute (more than 10000 levels deep)` | `simplify the expression, or use fewer nested steps` |
+| `interrupted` | evaluator, REPL only | the whole statement | `interrupted` | |
 | `recursion-limit` | evaluator | the call that passed the limit | `recursion limit reached (256 calls deep)` | |
 
 Builtin arity is known in advance, so arity errors for builtins MUST be reported before

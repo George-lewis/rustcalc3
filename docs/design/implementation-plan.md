@@ -5,7 +5,7 @@ in `spec/` is normative, and [architecture.md](architecture.md) and [testing.md]
 describe the target structure and the tests. Where this plan and the spec disagree, the spec wins
 and this plan is corrected.
 
-**Status:** draft, written 2026-12-13. Two decisions are needed before stage 3 starts (§2.3, §6).
+**Status:** draft, written 2026-12-13. No decisions are pending.
 
 ## 1. Principles
 
@@ -63,9 +63,9 @@ repo.
 - **Forms and exactness rules:** our own code, written directly from §3.1.1–§3.1.2.
 - **Computed reals:** port the approximation algorithms from `realistic`'s `Computable` (itself a
   port of Boehm's `CR`), and change two things: evaluate with an explicit work stack instead of
-  recursion, and count work against a limit (§6, G1). `realistic` is Apache-2.0, so the port
-  keeps its copyright and license notice and states what was changed. This needs the project's
-  own license to be chosen first (§6, G2).
+  recursion, and count work against the limits of §3.1 (decision 0008). `realistic` is
+  Apache-2.0, so the port keeps its copyright and license notice and states what was
+  changed. The project is MIT OR Apache-2.0, which is compatible.
 - Keep `realistic` as a **test oracle**: a dev-dependency whose results the property tests
   compare against for values where both should agree.
 
@@ -128,7 +128,7 @@ expected value is ignored.
 - `number/rational.rs`: exact rationals, size limit checked first.
 - `number/form.rs`: the recognised constants and every row of §3.1.1.
 - `number/real.rs`: computed reals ported from `realistic` (§2.3), iterative, with caching and
-  the work limit of §6 G1.
+  the work limits of §3.1 (decision 0008).
 - `number/decide.rs`: comparisons, truth, rounding functions, integer checks, domain checks, all
   bounded by `compare_digits`; tolerant marking and strict errors (§3.1.3).
 - `number/format.rs`: result format, forms, fraction display, literal format.
@@ -136,7 +136,8 @@ expected value is ignored.
 
 **Done when:** the §3.1 and §3.2 tables pass as unit tests; digits for each function match
 reference fixtures to 1000 digits (testing.md §2); `realistic` agrees as an oracle on random
-values; chains of 100,000 operations and nesting 10,000 deep neither overflow nor hang.
+values; values at the work limits of §3.1 (100,000 nodes, depth 10,000) neither overflow nor
+hang, and one step past them gives *too complex*.
 
 ### Stage 4 — Evaluator and session (L)
 
@@ -218,17 +219,16 @@ when its stage starts.
 
 ## 6. Gaps found while planning
 
-These need a decision before the stage named. They are recorded in
-[open-questions.md](../open-questions.md) when they become questions.
+All six were settled on 2026-12-13.
 
-| # | Gap | Needed by | Proposal |
-|---|---|---|---|
-| G1 | **No work limit for computed reals.** The spec limits decisions by digits (§3.1.3) but not the work needed to get those digits. Deep nesting (`sin` 400 deep) can run for minutes, which breaks G5 | Stage 3 | Open question Q22 |
-| G2 | **The project has no license.** Porting Apache-2.0 code needs one that is compatible, and the notice must be kept | Stage 3 | MIT OR Apache-2.0, the Rust convention; it is compatible with the port |
-| G3 | **`best` near a prefix boundary.** `999.9996 m` with *P* = 4 rounds to `1000 m`; §7.5.2 should say whether to choose the prefix after rounding (`1 km`) | Stage 5 | Choose the prefix after rounding; add one sentence and an example to §7.5.2 |
-| G4 | **History file format for multi-line statements** (§5.3.1) is not specified, and line editors store one line per entry | Stage 7 | Store a block as one entry with its newlines escaped; the format is internal and not part of the spec |
-| G5 | **Transcript format for blocks.** testing.md shows only one-line inputs; the spec examples use `… ` lines | Stage 0 | Treat `… ` lines after a `> ` line as more input for the same statement; add this to testing.md |
-| G6 | testing.md §1 still shows `2 pi` → `6.283185307`, from before decision 0003 | Stage 0 | Fix to `2π ≈ 6.283185307` (done with this plan) |
+| # | Gap | Outcome |
+|---|---|---|
+| G1 | No work limit for computed reals; deep nesting could run for minutes (G5) | Decision [0008](../decisions/0008-work-limit.md): node, depth and precision limits; *too complex* error; Ctrl-C in the REPL. Stage 3 must confirm the limits bound the slow cases |
+| G2 | The project had no license; porting Apache-2.0 code needs one | MIT OR Apache-2.0 (`LICENSE-MIT`, `LICENSE-APACHE`, `Cargo.toml`). Ported files keep `realistic`'s notice and say what changed |
+| G3 | `best` near a prefix boundary (`999.9996 m`, *P* = 4) | Prefix chosen after rounding: `1 km` (§7.5.2) |
+| G4 | History file format for multi-line statements | Internal and unspecified (§5.3.1); may be specified later |
+| G5 | Transcript format for blocks | `… ` lines after a `> ` line are more input (testing.md §1) |
+| G6 | testing.md showed a pre-0003 result | Fixed |
 
 ## 7. Not in this plan
 

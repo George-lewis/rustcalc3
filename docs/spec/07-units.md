@@ -286,7 +286,8 @@ The session setting `units` (§3.9) chooses the default display, one of `written
    in `base`.
 2. For a single prefixable unit, the SI prefix with an exponent divisible by 3 is chosen so that
    1 ≤ |number| < 1000. For mass the prefix goes on `g`. If no prefix gives that range, the
-   nearest one is used.
+   nearest one is used. The prefix is chosen **after** rounding to *P* digits, so the number shown
+   is always in range: `999.9996 m to best` with *P* = 4 is `1 km`, not `1000 m`.
 
 **`base`.** The SI base units, in the order `kg m s A K mol cd bit`; a dimensionless value has
 no unit: `5 km/h to base` gives

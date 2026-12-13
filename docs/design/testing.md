@@ -18,7 +18,8 @@ as files in `tests/spec/`. Each file starts with a comment that names its spec s
 Rules:
 
 - Each file runs in a **new session**: default config, no RC file, seed 0, no colour.
-- A line that starts with `> ` is input. The lines after it, up to the next `> ` or the end of the
+- A line that starts with `> ` is input. Lines right after it that start with `… ` are more input
+  for the same statement (a block, §2.5.2), as the REPL shows them. The lines after that, up to the next `> ` or the end of the
   file, are the expected output: stdout and stderr together, in the order they were written.
 - Comparison is exact, character for character.
 - A test (`spec_doc_sync`) extracts the transcripts from the Markdown and checks that each one

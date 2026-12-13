@@ -47,7 +47,10 @@ An invalid option or value is a usage error: a message on stderr, then exit code
   each line is added to the same statement. The statement runs when the block is closed.
   **Ctrl-C** discards the whole statement. **Ctrl-D** in an open block discards it and shows `> `
   again; it does not exit.
-- **Ctrl-C** discards the current line and shows a new prompt. It does not exit.
+- **Ctrl-C** discards the current line and shows a new prompt. It does not exit. While a statement
+  is running, Ctrl-C cancels it: the statement fails with the message `interrupted`, and the
+  session is unchanged (§3.3). This is an escape for the user, not part of the semantics: the
+  limits of §3.1 already make every statement finish.
 - **Ctrl-D** on an empty line, or `:quit`, exits with code 0.
 - Commands (§3.9) are available in every mode. In a script or the RC file, `:quit` stops reading
   that file.
@@ -57,8 +60,9 @@ An invalid option or value is a usage error: a message on stderr, then exit code
 
 - The location is `$XDG_STATE_HOME/rustcalc3/history`, or the platform equivalent. If the
   location cannot be found, history is kept for the session only.
-- A statement with a block is one history entry, with its lines joined by newlines; recalling it
-  brings back all its lines.
+- A statement with a block is one history entry; recalling it brings back all its lines.
+- The format of the history file is internal and not specified. It can change between
+  versions.
 - Each accepted statement (successful or not, but not empty) is **appended at once**, so that
   history is not lost if the program ends abnormally. A statement that is the same as the one
   before it is not added again.

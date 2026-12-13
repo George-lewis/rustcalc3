@@ -24,8 +24,22 @@ value is displayed (§3.2):
   operation whose result could pass the limit is a *size limit* error. The check MUST happen
   **before** the result is computed, from the sizes of the operands, so that `2^2^30` fails at
   once instead of using all memory.
+- **Work limit.** Computing digits of a computed real can take very long even when few digits are
+  needed (deep nesting such as `sin(sin(…))`). So the work is limited, in units of work, never
+  time (G7):
+
+  | Limit | Value |
+  |---|---|
+  | operations a computed real is built from (nodes, counting shared parts once) | 100,000 |
+  | nesting depth of a computed real | 10,000 |
+  | working precision of any single step | 262,144 bits |
+
+  An operation whose result would pass the first two limits, or a computation that would need a
+  step past the third, is a *too complex* error (§6.1). The statement fails and nothing changes
+  (§3.3). The limits are fixed within a version, so the same input always gives the same result;
+  later versions MAY raise them.
 - The core MUST NOT panic, and MUST NOT overflow the stack, for any value. That includes computed
-  reals built from long chains of operations.
+  reals built from long chains of operations, up to the limits above.
 
 ### 3.1.1 Exactness rules
 

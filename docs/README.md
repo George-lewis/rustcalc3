@@ -6,7 +6,7 @@ operators, and a startup script.
 
 These documents are the source of truth for how rustcalc3 behaves; the code follows them.
 
-**Status: DRAFT.** Q1–Q21 are settled (see [decisions/](decisions/)). Open: Q22 (work limit for computed reals).
+**Status: DRAFT.** Q1–Q22 are settled (see [decisions/](decisions/)). No questions are open.
 
 ## Contents
 
@@ -37,3 +37,8 @@ These documents are the source of truth for how rustcalc3 behaves; the code foll
    consequences.
 5. **Markers.** `(Q7)` in spec text means the behaviour depends on open question 7. The text
    describes the recommended option until the question is settled.
+
+## License
+
+rustcalc3 is licensed under either of [Apache License, Version 2.0](../LICENSE-APACHE) or
+[MIT license](../LICENSE-MIT), at your option.
