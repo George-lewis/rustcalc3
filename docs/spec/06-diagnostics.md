@@ -38,6 +38,10 @@ Every failure in the core is a **diagnostic**, never a panic. A diagnostic has:
 | `invalid-power` | evaluator | the operator or call | ``sqrt needs even powers, got m¹`` | |
 | `invalid-conversion` | parser or evaluator | the whole conversion | ``cannot convert length to time`` | |
 | `temperature-context` | parser | the temperature literal | ``°C can only be converted with `to` `` | ``write (20 °C to K) to use it in a calculation`` |
+| `unclosed-block` | parser | the `{` that is never closed | ``this `{` is never closed`` | |
+| `block-needs-result` | parser | the block | `a block must end with an expression` | |
+| `duplicate-binding` | parser | the second binding's name | ```$s` is bound twice``, ``` `$x` is already a parameter``` | |
+| `used-before-bound` | parser | the use | ``local `$b` is used before it is bound`` | `move the binding of $b earlier` |
 | `recursion-limit` | evaluator | the call that passed the limit | `recursion limit reached (256 calls deep)` | |
 
 Builtin arity is known in advance, so arity errors for builtins MUST be reported before

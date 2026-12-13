@@ -8,6 +8,10 @@ in the session (goal G2). Names are resolved later, during evaluation (§3).
 
 - A statement is one line of Unicode text. Input from any source (REPL, one-shot arguments, script
   file, RC file) is split into lines first. Each line is one statement.
+- **Exception: blocks.** If a line has a `{` that is not closed (outside comments), the following
+  lines belong to the same statement until the block is closed (§2.5.2). Inside a block, a
+  newline separates items like `;`. If the input ends while a block is still open, the error is
+  *unclosed block*. No other construct continues onto another line.
 - Positions are counted in Unicode scalar values (`char`s), from 0. Diagnostics show positions in
   this unit. Implementations MAY store byte offsets internally.
 - A line that has only whitespace, or only a comment, is an **empty statement**. It does nothing
@@ -106,7 +110,10 @@ word      = ident ;
 
 ### 2.2.4 Words
 
-A bare `word` is classified **when it is lexed**, from fixed tables. Steps 1–3 ignore case
+A bare `word` is classified **when it is lexed**, from fixed tables. The **keywords** `to` (§7.7)
+and `where` (§2.5.2) come first: they are always keyword tokens, and no other table may use them.
+The words after `to` that name a target (`written`, `best`, `base`, `hex`, `oct`, `bin`, `dec`,
+`radix`) have that meaning only directly after `to`. Steps 1–3 ignore case
 (`SIN`, `Sin` and `sin` are the same word). Unit symbols (step 4) match case exactly (§7.2.3):
 
 1. a **word operator** (§4.1), for example `plus` or `times` — an infix or postfix operator token;
@@ -144,6 +151,8 @@ an unknown name, not `pi` followed by `e`.
 | comma | `,` | |
 | assign | `=` | only valid as described in §2.5 |
 | colon | `:` | only valid as the first token of a line (§2.5.1) |
+| lbrace, rbrace | `{` `}` | blocks (§2.5.2) |
+| semicolon | `;` | separates items in a block (§2.5.2); anywhere else it is an *unexpected token* |
 | degree, temperature scale, superscript power, arrow, middle dot | `°` `°C` `°F` `⁻²` `->` `·` | units (§7.4) |
 
 Longest match applies to symbols too: `**` is power, not two `*`, and `!=` is not-equal, not `!`
@@ -308,9 +317,12 @@ statement   = command | list_vars | list_funcs | var_assign | func_def | expr ;
 command     = ":" name { argument } ;          (* see §2.5.1 *)
 list_vars   = DOLLAR ;
 list_funcs  = HASH ;
-var_assign  = variable "=" expr ;
-func_def    = function { variable } "=" expr ;
+var_assign  = variable "=" body ;
+func_def    = function { variable } "=" body ;
+body        = block | expr [ where_clause ] ;     (* §2.5.2 *)
 ```
+
+An expression statement is also a `body`: `statement = … | body`.
 
 The statement kind is decided from the first tokens:
 
@@ -332,6 +344,50 @@ Rules:
   that suggests `$x`. Parameter names MUST be distinct (error: *duplicate parameter*).
 - The body of a function definition is parsed **when it is defined**, so syntax errors are found
   at once. Names in the body are resolved when the function is called (§3.5).
+
+### 2.5.2 Local bindings: `where` and blocks
+
+A statement body can name intermediate values. There are two spellings with the same meaning:
+
+```
+where_clause = "where" binding { "," binding } ;
+block        = "{" [ sep ] { binding sep } expr [ sep ] "}" ;
+sep          = ( ";" | NEWLINE ) { ";" | NEWLINE } ;
+binding      = variable "=" expr ;
+```
+
+```
+#hyp $a $b = sqrt($s) / $s where $s = $a^2 + $b^2
+
+#range $v $th = {
+    $vx = $v cos $th          // horizontal speed
+    $vy = $v sin $th
+    $t  = 2 $vy / (9.81 m/s²) // time of flight
+    $vx × $t
+}
+```
+
+- A `where` clause comes **last** in the statement: `expr where b1, b2, …`. `where` binds looser
+  than everything, including `to`: `$d to km where $d = 5000 m` converts `$d`. A top-level `,`
+  after `where` separates bindings.
+- A block is a sequence of bindings followed by **one result expression**, which MUST be the last
+  item. A block that is empty, or whose last item is a binding, is a *block needs a result* error.
+- Bindings and blocks are allowed **only** as the whole body of a statement: a function body, the
+  right side of an assignment, or an expression statement. A block inside an expression
+  (`2 × { … }`), a `where` inside a binding or a block, and `{ … } where …` are *unexpected token*
+  errors.
+- Each binding names a **local**:
+  - its name MUST NOT be bound twice in one statement (*duplicate binding*);
+  - its name MUST NOT be a parameter of the function being defined (*duplicate binding*);
+  - its name MUST NOT be `$ans` (*reserved name*);
+  - a local MUST NOT be used before its binding, in the same `where` clause or block
+    (*used before bound*, a parse error). In `where`, "before" means in an earlier binding:
+    `$a where $a = $b, $b = 1` is an error at `$b` in the first binding. The result expression
+    of a `where` may use every binding.
+- These checks use only the text of the statement, so G2 holds.
+- **Echo** (§2.7): a block is shown on one line, with items separated by `; `:
+  `{ $vx = $v × cos($th); $vy = $v × sin($th); $t = 2 × $vy ÷ (9.81 m/s²); $vx × $t }`. A
+  `where` clause is shown as `… where $s = $a^2 + $b^2, …`. Comments are not shown.
 ### 2.5.1 Commands
 
 A line whose first non-whitespace character is `:` is a **command**. Commands do not use the
@@ -370,6 +426,8 @@ from the parsed structure, not from the source text, using these rules:
    - no space around `^`, before `!`, after a prefix sign, or between a function name and `(`;
    - in argument lists, `", "` between arguments and no space inside the parentheses.
 7. Variables and functions keep their sigils and exact spelling: `$rate`, `#area`.
+8. Blocks are shown on one line, `{ item; item; result }`, and `where` clauses as
+   ` where $a = …, $b = …` (§2.5.2). Quantities follow §7.5.4.
 
 **Round trip.** For every statement *s* that parses, parsing `render(s)` MUST give the same tree
 as *s*, apart from two things: how calls were written (paren-less, bare or parenthesized), and

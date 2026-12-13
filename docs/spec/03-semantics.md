@@ -343,7 +343,8 @@ long as they exist when the call happens:
 The body of a function sees:
 
 1. its own parameters;
-2. session variables, with their values at the moment of the call.
+2. its own locals (§3.6.5);
+3. session variables, with their values at the moment of the call.
 
 It does **not** see the parameters of the function that called it. A parameter hides a session
 variable with the same name.
@@ -383,6 +384,58 @@ To end, recursion needs `if` (§4.2), which evaluates only the branch it chooses
 [ #fact2($n) = if($n ≤ 1, 1, $n × #fact2($n - 1)) ]
 > #fact2 5
 [ #fact2(5) ] => 120
+```
+
+### 3.6.5 Local bindings
+
+A `where` clause or a block (§2.5.2) names intermediate values. The two forms mean the same thing;
+`body where b1, …, bn` is the same as `{ b1; …; bn; body }`.
+
+- **When.** The bindings are evaluated **in order, all of them, before the result expression**,
+  each exactly once per evaluation of the body. In a function, that is once per call. In an
+  assignment or expression statement, once.
+- **Scope.** A binding's expression sees the parameters, the locals bound before it, and session
+  variables. The result expression also sees every local. A local hides a session variable with
+  the same name. Locals are not visible in functions that are called from the body (§3.6.3 still
+  applies).
+- **Lifetime.** Locals disappear when the evaluation ends. They are never stored in the session,
+  never listed by `$`, and never set `$ans`. Only the statement's result sets `$ans`.
+- **Immutability.** A local is bound once and never changes. There are no loops.
+- **Atomicity.** As for any statement (§3.3): if a binding or the result fails, nothing changes.
+- **Errors** inside a binding are reported at the binding's expression, with the call trace (§6.2).
+
+```
+> #hyp $a $b = sqrt($s) / $s where $s = $a^2 + $b^2
+[ #hyp($a, $b) = √($s) ÷ $s where $s = $a^2 + $b^2 ]
+> #hyp 3 4
+[ #hyp(3, 4) ] => 0.2
+> #roll = $r + $r where $r = randi(1, 6)
+[ #roll() = $r + $r where $r = randi(1, 6) ]
+> $area = π $r^2 where $r = 2.5
+[ $area = π × $r^2 where $r = 2.5 ] => 6.25π ≈ 19.63495408
+> $r
+error: unknown variable `$r`
+  $r
+  ^^
+> (3 + sqrt $d) / 4 where $d = (-3)^2 - 4 × 2 × (-5)
+[ (3 + √($d)) ÷ 4 where $d = (-3)^2 - 4 × 2 × (-5) ] => 2.5
+> #range $v $th = {
+…     $vx = $v cos $th
+…     $vy = $v sin $th
+…     $t  = 2 $vy / (9.81 m/s²)
+…     $vx × $t
+… }
+[ #range($v, $th) = { $vx = $v × cos($th); $vy = $v × sin($th); $t = 2 × $vy ÷ (9.81 m/s²); $vx × $t } ]
+> #range(20 m/s, 30°)
+[ #range(20 m/s, 30°) ] => ≈ 35.31194307 m
+> $a where $a = $b, $b = 1
+error: local `$b` is used before it is bound
+  $a where $a = $b, $b = 1
+                ^^
+> #f $x = $x where $x = 1
+error: `$x` is already a parameter
+  #f $x = $x where $x = 1
+                   ^^
 ```
 
 ## 3.7 Session state

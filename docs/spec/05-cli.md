@@ -43,6 +43,10 @@ An invalid option or value is a usage error: a message on stderr, then exit code
   diagnostic (§6) goes to **stderr**. Both are followed by a newline. Then the prompt is shown
   again.
 - Empty statements (§2.1) print nothing and are not added to history.
+- **Blocks.** While a block is open (§2.1, §2.5.2), the prompt is `… ` (U+2026 and a space), and
+  each line is added to the same statement. The statement runs when the block is closed.
+  **Ctrl-C** discards the whole statement. **Ctrl-D** in an open block discards it and shows `> `
+  again; it does not exit.
 - **Ctrl-C** discards the current line and shows a new prompt. It does not exit.
 - **Ctrl-D** on an empty line, or `:quit`, exits with code 0.
 - Commands (§3.9) are available in every mode. In a script or the RC file, `:quit` stops reading
@@ -53,6 +57,8 @@ An invalid option or value is a usage error: a message on stderr, then exit code
 
 - The location is `$XDG_STATE_HOME/rustcalc3/history`, or the platform equivalent. If the
   location cannot be found, history is kept for the session only.
+- A statement with a block is one history entry, with its lines joined by newlines; recalling it
+  brings back all its lines.
 - Each accepted line (successful or not, but not empty) is **appended at once**, so that history
   is not lost if the program ends abnormally. A line that is the same as the line before it is
   not added again.
@@ -67,7 +73,10 @@ An invalid option or value is a usage error: a message on stderr, then exit code
   value is printed for expressions and assignments, and definitions print nothing. List commands
   always print their list.
 - Errors print a diagnostic on stderr, with `FILE:LINE:` in front (lines count from 1), and
-  **execution continues** with the next line.
+  **execution continues** with the next statement.
+- For a statement that spans several lines (a block), `LINE` is the line that holds the start of
+  the error's span, and the diagnostic shows that line. A block still open at the end of the file
+  is an *unclosed block* error at the line of its `{`.
 - The exit code is 0 if every statement succeeded, otherwise 1.
 
 ```
@@ -109,6 +118,9 @@ $g = 9.80665          // standard gravity
 | `#` | one `[ #<name>(<$params, …>) = <echo of body> ]` line per function, sorted, or `No functions` |
 
 `<value>` uses the result format (§3.2.1). `<echo>` uses the canonical rendering (§2.7).
+
+A one-shot argument can hold a whole block, written with `;` or with newlines inside the
+argument: `rustcalc3 '{ $s = 2; $s^2 }'`.
 
 In **one-shot** mode only the value is printed, in the result format, with no brackets. A
 one-shot definition or list prints the same as in the REPL. Exit codes are in §5.8.

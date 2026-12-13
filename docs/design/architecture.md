@@ -19,7 +19,8 @@ src/
     token.rs          Token, TokenKind
     lexer.rs          &str → Vec<Token>; context-free (§2.2)
     command.rs        `:` command line parsing (§2.5.1)
-    ast.rs            Stmt, Expr, CallStyle, MulStyle; every node carries a Span
+    ast.rs            Stmt, Body { bindings, result, style: Where | Block }, Expr, CallStyle, MulStyle;
+                      every node carries a Span
     parser.rs         recursive descent / Pratt (§2.3–2.5), depth-limited
     render.rs         AST → Vec<Segment { role, text }> (§2.7)
   builtins/
@@ -28,7 +29,7 @@ src/
   eval/
     mod.rs            tree-walking evaluator
     env.rs            Variables (BTreeMap<String, Quantity>), Functions (BTreeMap<String, Rc<FuncDef>>)
-    scope.rs          parameter frame + session-variable lookup (§3.6.3)
+    scope.rs          parameter + local frame, then session-variable lookup (§3.6.3, §3.6.5)
   units/
     table.rs          the unit and prefix tables (§7.2), with the build-time ambiguity test
     quantity.rs       Quantity = Number + dimension + display unit; arithmetic rules (§7.5)
@@ -106,7 +107,8 @@ pub struct Config {
 
 impl Session {
     pub fn new(config: Config) -> Self;
-    pub fn execute(&mut self, line: &str) -> Result<Outcome, Diagnostic>;
+    pub fn execute(&mut self, statement: &str) -> Result<Outcome, Diagnostic>; // may hold newlines (a block)
+    pub fn is_incomplete(input: &str) -> bool;  // true while a `{` is open: the CLI reads another line (§2.1)
     pub fn variables(&self) -> impl Iterator<Item = (&str, &Quantity)>;
     pub fn functions(&self) -> impl Iterator<Item = FunctionInfo<'_>>;
     pub fn format_value(&self, value: &Quantity) -> String; // result format, §3.2.1, §7.5

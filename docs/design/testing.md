@@ -45,6 +45,9 @@ Rules:
 - **Bases (§2.2.2, §3.2.3):** every malformed-number example; digits for every base 2–36;
   terminating and non-terminating fractions; rounding at *P* digits in base *N*; read-back of every
   output form.
+- **Local bindings (§2.5.2, §3.6.5):** `where` and the equivalent block give the same tree; every
+  binding error; bindings evaluated once and in order (checked with a seeded `randi`); multi-line
+  blocks in the REPL, scripts (line numbers), the RC file and history.
 - **Units (chapter 7):** the ambiguity test over every prefix × unit pair (§7.2.3); every unit
   factor against a reference table; the merge rules of `written` display; `best` prefix choice at
   the 1 and 1000 boundaries; spelled-out names reading back as the same value; each unit error.
