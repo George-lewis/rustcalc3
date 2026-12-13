@@ -182,6 +182,7 @@ impl State {
             ctx: self.ctx(),
             style: self.style(),
             mode: self.config.units,
+            base: u32::from(self.config.base),
         }
     }
 

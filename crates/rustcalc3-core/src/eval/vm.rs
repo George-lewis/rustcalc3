@@ -205,7 +205,12 @@ impl Machine<'_> {
         };
         match instr {
             Instr::Literal(lit, span) => {
-                stack.push(Quantity::plain(num(literal(&lit, &ctx), span)?));
+                let mut q = Quantity::plain(num(literal(&lit, &ctx), span)?);
+                // A based literal sets the output base (spec §3.2.3).
+                if let NumberLit::Based { radix, .. } = lit {
+                    q.base = Some(radix);
+                }
+                stack.push(q);
             }
             Instr::Constant(c) => stack.push(Quantity::plain(match c {
                 Const::Pi => Number::pi(),
@@ -252,6 +257,19 @@ impl Machine<'_> {
                     target.value = num(target.value.mul(n, &ctx), span)?;
                 }
                 stack.push(qty(v.convert(target, multiple), span)?);
+            }
+            Instr::ConvertBase(radix, span) => {
+                let mut v = pop(stack);
+                if !v.is_dimensionless() || !v.display.list.is_empty() {
+                    return Err(Diagnostic::new(
+                        Kind::InvalidConversion,
+                        "cannot show a value with units in another base",
+                        span,
+                    )
+                    .into());
+                }
+                v.base = Some(radix);
+                stack.push(v);
             }
             Instr::ConvertTemperature(scale, span) => {
                 let v = pop(stack);
@@ -306,12 +324,17 @@ impl Machine<'_> {
                     BinOp::Mod => a.rem(&b, &uc),
                     BinOp::Pow => a.pow(&b, &uc),
                 };
-                stack.push(qty(r, span)?);
+                // The base of the first operand that has one (spec §3.2.3).
+                let mut r = qty(r, span)?;
+                r.base = a.base.or(b.base);
+                stack.push(r);
             }
             Instr::Factorial(span) => {
                 let v = pop(stack);
                 let n = qty(v.needs_dimensionless("fact"), span)?;
-                stack.push(Quantity::plain(num(n.factorial(&ctx), span)?));
+                let mut r = Quantity::plain(num(n.factorial(&ctx), span)?);
+                r.base = v.base;
+                stack.push(r);
             }
             Instr::Compare(op, span) => {
                 let b = pop(stack);
@@ -328,7 +351,32 @@ impl Machine<'_> {
             }
             Instr::Builtin(f, argc, span) => {
                 let arguments = stack.split_off(stack.len().saturating_sub(argc));
-                let v = self.builtin(f, &arguments, span)?;
+                let mut v = self.builtin(f, &arguments, span)?;
+                // These keep the base of the first argument that has one; the others give a
+                // plain number (spec §3.2.3).
+                if matches!(
+                    f,
+                    Func::Abs
+                        | Func::Max
+                        | Func::Min
+                        | Func::Hypot
+                        | Func::Floor
+                        | Func::Ceil
+                        | Func::Trunc
+                        | Func::Round
+                        | Func::Randi
+                        | Func::Randf
+                        | Func::Band
+                        | Func::Bor
+                        | Func::Bxor
+                        | Func::Bnot
+                        | Func::Shl
+                        | Func::Shr
+                ) {
+                    v.base = arguments.iter().find_map(|a| a.base);
+                } else {
+                    v.base = None;
+                }
                 stack.push(v);
             }
             Instr::Call {

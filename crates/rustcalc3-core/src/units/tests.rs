@@ -254,7 +254,13 @@ fn conversion_spec_7_7() {
         error(&["1 to m"]).1,
         "cannot convert dimensionless to length"
     );
-    assert_eq!(error(&["1 to hex"]).0, Kind::NotImplemented);
+    assert_eq!(
+        error(&["3 m to hex"]),
+        (
+            Kind::InvalidConversion,
+            "cannot show a value with units in another base".into()
+        )
+    );
 }
 
 #[test]

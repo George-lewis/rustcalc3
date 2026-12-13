@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 397aa4c598510b1987e0c48fe8e25d5ae0429865def31df9a0bc20bd4607490b # shrinks to (expr, radix) = ("(-1 / 10^0) × π", 10), precision = 1

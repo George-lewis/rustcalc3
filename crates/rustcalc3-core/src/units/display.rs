@@ -85,6 +85,19 @@ pub(crate) fn show(q: &Quantity, uc: &UnitCtx) -> Result<(String, bool), Error> 
         // Choosing a display unit only fails on number errors.
         super::quantity::Error::Unit(..) => Error::domain("cannot choose a display unit"),
     })?;
+    // A dimensionless value without units is shown in its own base, or the `base` setting
+    // (spec §3.2.3). Values with units are always decimal.
+    let radix = q.base.unwrap_or(uc.base);
+    if radix != 10 && q.is_dimensionless() && matches!(&shown, Shown::List(list) if list.is_empty())
+    {
+        let r = q.value.in_radix(radix, uc.style.precision, &uc.ctx)?;
+        let text = if r.rounded || q.value.is_marked() {
+            format!("≈ {}", r.text)
+        } else {
+            r.text
+        };
+        return Ok((text, r.marked));
+    }
     let n = q.in_shown(&shown, &uc.ctx)?.marked_if(q.value.is_marked());
     let mut parts = n.parts(uc.style, &uc.ctx)?;
     let plural = !n.is_exactly_one();

@@ -274,6 +274,8 @@ pub(crate) struct Quantity {
     pub value: Number,
     pub dim: Dim,
     pub display: Display,
+    /// The output base of a dimensionless value (spec §3.2.3), if it has one.
+    pub base: Option<u32>,
 }
 
 /// What the evaluator and display need besides the numbers' context.
@@ -282,6 +284,8 @@ pub(crate) struct UnitCtx {
     pub ctx: Ctx,
     pub style: Style,
     pub mode: UnitDisplay,
+    /// The `base` setting: the output base of values without one of their own.
+    pub base: u32,
 }
 
 /// An error from quantity arithmetic: a number error or a unit error (spec §7.10).
@@ -426,6 +430,7 @@ impl Quantity {
             value,
             dim: DIMENSIONLESS,
             display: Display::default(),
+            base: None,
         }
     }
 
@@ -438,6 +443,7 @@ impl Quantity {
                 list: vec![(u, 1)],
                 pin: None,
             },
+            base: None,
         }
     }
 
@@ -454,6 +460,7 @@ impl Quantity {
             value,
             dim,
             display: Display { list, pin: None },
+            base: None,
         })
     }
 
@@ -466,6 +473,7 @@ impl Quantity {
             value,
             dim: self.dim,
             display: self.display.clone(),
+            base: self.base,
         }
     }
 
@@ -625,6 +633,7 @@ impl Quantity {
             value,
             dim,
             display: Display { list, pin: None },
+            base: None,
         })
     }
 
@@ -698,6 +707,7 @@ impl Quantity {
             value,
             dim,
             display: Display { list, pin: None },
+            base: None,
         }
     }
 
@@ -792,6 +802,7 @@ impl Quantity {
                 list: target.display.list,
                 pin: Some(pin),
             },
+            base: None,
         })
     }
 
@@ -815,6 +826,7 @@ impl Quantity {
                 list: vec![(unit("K"), 1)],
                 pin: Some(Pin::Temperature(scale)),
             },
+            base: None,
         })
     }
 

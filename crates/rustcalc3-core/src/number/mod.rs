@@ -12,6 +12,9 @@ mod fixed;
 mod form;
 mod format;
 mod ops;
+mod radix;
+#[cfg(test)]
+mod radix_tests;
 mod rational;
 pub(crate) mod real;
 
@@ -202,6 +205,16 @@ impl Number {
     /// ⌊log10 |x|⌋ of the value as shown, after rounding to P digits; `None` for 0.
     pub(crate) fn shown_exponent(&self, style: Style, ctx: &Ctx) -> Result<Option<i64>, Error> {
         format::shown_exponent(self, style, ctx)
+    }
+
+    /// The value in another base (spec §3.2.3).
+    pub(crate) fn in_radix(
+        &self,
+        radix: u32,
+        precision: u32,
+        ctx: &Ctx,
+    ) -> Result<radix::Shown, Error> {
+        radix::show(self, radix, precision, ctx)
     }
 
     /// The value as shown: exact, or rounded to P digits.

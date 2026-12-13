@@ -85,6 +85,8 @@ pub(crate) enum Instr {
     },
     /// `to °C`, `to °F`.
     ConvertTemperature(UnitRef, Span),
+    /// `to hex`, `to oct`, `to bin`, `to dec`, `to radix N` (spec §3.2.3).
+    ConvertBase(u32, Span),
     /// An error found while compiling, or a feature of a later stage.
     Fail(Kind, String, Span),
 }
@@ -243,13 +245,11 @@ impl Compiler {
                     Target::Written => Instr::ConvertMode(UnitDisplay::Written),
                     Target::Best => Instr::ConvertMode(UnitDisplay::Best),
                     Target::Base => Instr::ConvertMode(UnitDisplay::Base),
-                    Target::Hex | Target::Oct | Target::Bin | Target::Dec | Target::Radix(_) => {
-                        Instr::Fail(
-                            Kind::NotImplemented,
-                            "conversion to another number base is not supported yet".to_owned(),
-                            span,
-                        )
-                    }
+                    Target::Hex => Instr::ConvertBase(16, span),
+                    Target::Oct => Instr::ConvertBase(8, span),
+                    Target::Bin => Instr::ConvertBase(2, span),
+                    Target::Dec => Instr::ConvertBase(10, span),
+                    Target::Radix(r) => Instr::ConvertBase(*r, span),
                     Target::Units { number, units } => {
                         if let [only] = units.as_slice()
                             && only.unit.unit().unit.def().temperature
