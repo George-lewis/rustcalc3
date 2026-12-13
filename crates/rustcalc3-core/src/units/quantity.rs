@@ -292,7 +292,8 @@ pub(crate) struct UnitCtx {
 #[derive(Debug)]
 pub(crate) enum Error {
     Number(number::Error),
-    Unit(Kind, String),
+    /// A unit error, with its hints.
+    Unit(Kind, String, Vec<String>),
 }
 
 impl From<number::Error> for Error {
@@ -302,7 +303,51 @@ impl From<number::Error> for Error {
 }
 
 fn unit_error<T>(kind: Kind, message: String) -> Result<T, Error> {
-    Err(Error::Unit(kind, message))
+    Err(Error::Unit(kind, message, Vec::new()))
+}
+
+/// The error for `to` between different dimensions (spec §7.10). The hints say what the units
+/// on each side mean, and point to `°F` or `°C` when a temperature is converted to the farad
+/// `F` or the coulomb `C`.
+fn conversion_error<T>(from: &Quantity, to: &[(UnitRef, i32)], to_dim: &Dim) -> Result<T, Error> {
+    let message = format!(
+        "cannot convert {} to {}",
+        dimension_text(&from.dim),
+        dimension_text(to_dim)
+    );
+    let from_units = match &from.display.pin {
+        Some(Pin::Temperature(scale)) => vec![(*scale, 1)],
+        _ => from.display.list.clone(),
+    };
+    let meanings: Vec<String> = [from_units.as_slice(), to]
+        .iter()
+        .filter(|list| !list.is_empty())
+        .filter_map(|list| {
+            let symbols = super::display::symbols_text(list);
+            let words = super::display::words_text(list);
+            (symbols != words).then(|| format!("{symbols} means {words}"))
+        })
+        .fold(Vec::new(), |mut seen: Vec<String>, m| {
+            if !seen.contains(&m) {
+                seen.push(m);
+            }
+            seen
+        });
+    let mut hints = Vec::new();
+    if !meanings.is_empty() {
+        hints.push(meanings.join("; "));
+    }
+    if from.dim == dim(&[(TH, 1)])
+        && let [(u, 1)] = to
+        && u.prefix.is_none()
+    {
+        match u.symbol().as_str() {
+            "F" => hints.push("for Fahrenheit write °F".to_owned()),
+            "C" => hints.push("for Celsius write °C".to_owned()),
+            _ => {}
+        }
+    }
+    Err(Error::Unit(Kind::InvalidConversion, message, hints))
 }
 
 type QResult = Result<Quantity, Error>;
@@ -782,14 +827,7 @@ impl Quantity {
     /// `to U`, `to 30 min` (spec §7.7).
     pub(crate) fn convert(&self, target: Self, multiple: Option<(Number, String)>) -> QResult {
         if self.dim != target.dim {
-            return unit_error(
-                Kind::InvalidConversion,
-                format!(
-                    "cannot convert {} to {}",
-                    dimension_text(&self.dim),
-                    dimension_text(&target.dim)
-                ),
-            );
+            return conversion_error(self, &target.display.list, &target.dim);
         }
         let pin = match multiple {
             Some((number, text)) => Pin::Multiple { number, text },
@@ -810,14 +848,7 @@ impl Quantity {
     pub(crate) fn convert_temperature(&self, scale: UnitRef) -> QResult {
         let kelvin = dim(&[(TH, 1)]);
         if self.dim != kelvin {
-            return unit_error(
-                Kind::InvalidConversion,
-                format!(
-                    "cannot convert {} to {}",
-                    dimension_text(&self.dim),
-                    dimension_text(&kelvin)
-                ),
-            );
+            return conversion_error(self, &[(scale, 1)], &kelvin);
         }
         Ok(Self {
             value: self.value.clone(),

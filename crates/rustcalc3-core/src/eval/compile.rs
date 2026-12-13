@@ -108,15 +108,33 @@ pub(crate) fn body(body: &Body, params: &[String], offset: usize) -> Code {
         offset,
     };
     for binding in &body.bindings {
-        c.expr(&binding.value);
+        c.whole(&binding.value);
         let slot = c.locals.len();
         c.locals.push(binding.name.clone());
         c.instrs.push(Instr::SetLocal(slot));
     }
-    c.expr(&body.result);
+    c.whole(&body.result);
     Code {
         instrs: c.instrs,
         locals: c.locals.len(),
+    }
+}
+
+impl Compiler {
+    /// An expression that is a whole value: a binding, a body's result, or the left side of
+    /// `to`. Only here may it be a temperature literal such as `20 °C` (spec §7.9).
+    fn whole(&mut self, e: &Expr) {
+        if let Some((number, negative, scale)) = temperature_literal(e) {
+            let span = self.span(e.span);
+            self.emit(Instr::Temperature {
+                number,
+                negative,
+                scale,
+                span,
+            });
+        } else {
+            self.expr(e);
+        }
     }
 }
 
@@ -230,17 +248,7 @@ impl Compiler {
                 }
             },
             ExprKind::Convert(c) => {
-                if let Some((number, negative, scale)) = temperature_literal(&c.value) {
-                    let span = self.span(c.value.span);
-                    self.emit(Instr::Temperature {
-                        number,
-                        negative,
-                        scale,
-                        span,
-                    });
-                } else {
-                    self.expr(&c.value);
-                }
+                self.whole(&c.value);
                 let instr = match &c.target {
                     Target::Written => Instr::ConvertMode(UnitDisplay::Written),
                     Target::Best => Instr::ConvertMode(UnitDisplay::Best),

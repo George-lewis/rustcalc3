@@ -381,6 +381,12 @@ temperature = "°C" | "°F" | "degC" | "degF" | "K" ;
 error: cannot convert length to time
   1 m to s
   ^^^^^^^^
+  hint: m means meter; s means second
+> 6 mi/gal to km/h
+error: cannot convert m⁻² to m/s
+  6 mi/gal to km/h
+  ^^^^^^^^^^^^^^^^
+  hint: mi/gal means mile per gallon; km/h means kilometer per hour
 ```
 
 ## 7.8 Angles
@@ -398,26 +404,39 @@ error: cannot convert length to time
 ## 7.9 Temperature
 
 - `K` is an ordinary unit.
-- `°C` and `°F` are allowed **only** in two places:
+- `°C` and `°F` are allowed **only** in three places:
   - as the **whole** left side of a `to` conversion, written as a number (or a signed number)
     followed by the scale: `20 °C to °F`, `-40 °F to °C`, `300 K to °C`;
+  - as a **whole value**, in the same form: the result of a statement or block, the body of an
+    assignment or a function, or a local binding. `20 °C` there means `20 °C to °C`: the value
+    is held in kelvin and shown in the scale. `$t = 20 °C`, then `$t + 1 K` is 21 °C, and
+    `$t × 2` is 586.3 K (§7.5.1: `×` drops the display);
   - as the target of `to`.
 - The conversions are exact: *K* = *C* + 273.15 and *F* = *C* × 9/5 + 32.
 - Any other use of `°C` or `°F` is a *temperature context* error, with a hint to convert to `K`
-  first: `20 °C + 1 K`, `$t °C`, `20 °C × 2`.
+  first: `20 °C + 1 K`, `$t °C`, `20 °C × 2`, `(20 °C)`. A scale is not a unit: `20 °C × 2`
+  could mean 40 °C or twice 293.15 K, so the user chooses by converting first.
 
 ```
 > 20 °C to °F
 [ 20 °C to °F ] => 68 °F
+> 5 celsius
+[ 5 °C ] => 5 °C
 > 300 K to °C
 [ 300 K to °C ] => 26.85 °C
 > (20 °C to K) × 2
 [ (20 °C to K) × 2 ] => 586.3 K
 > 20 °C + 1 K
-error: °C can only be converted with `to`
+error: °C is a temperature scale, not a unit, so it cannot be used in a calculation
   20 °C + 1 K
   ^^^^^
-  hint: write (20 °C to K) to use it in a calculation
+  hint: convert it to kelvin first: (20 °C to K)
+> 20 °C to F
+error: cannot convert temperature to s⁴·A²/(kg·m²)
+  20 °C to F
+  ^^^^^^^^^^
+  hint: °C means celsius; F means farad
+  hint: for Fahrenheit write °F
 ```
 
 Temperature differences (`Δ°C`, `Δ°F`) are not part of this version. They can be added later
@@ -431,10 +450,15 @@ without changing any result above.
 | `needs-dimensionless` | a function in the last rows of §7.6 gets a dimensioned value | `sin needs a dimensionless argument, got length` |
 | `invalid-power` | `sqrt`/`cbrt`/`^` would give a non-integer power | `sqrt needs even powers, got m¹` |
 | `invalid-conversion` | `to` with a different dimension, or a target that is not a unit | `cannot convert length to time` |
-| `temperature-context` | `°C`/`°F` outside the forms in §7.9 | `°C can only be converted with `to`` |
+| `temperature-context` | `°C`/`°F` outside the forms in §7.9 | `°C is a temperature scale, not a unit, so it cannot be used in a calculation` |
 
 Dimensions in messages are named with the names in §7.1 for single base dimensions, and with
 their SI base units otherwise (`cannot add m/s and m`).
+
+An *invalid conversion* between dimensions has a hint that names the units on each side, in
+words: `mi/gal means mile per gallon; km/h means kilometer per hour`. A side with no units, or
+whose units have no long name, is left out. When a temperature is converted to `F` (the farad)
+or `C` (the coulomb), a second hint points to `°F` or `°C`.
 
 ## 7.11 Reserved for later
 

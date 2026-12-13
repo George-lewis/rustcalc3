@@ -1222,7 +1222,8 @@ fn is_temperature(u: &UnitUse) -> bool {
     u.unit().unit.def().temperature
 }
 
-/// `20 °C` or `-40 °F`: the only left side a temperature scale may have (spec §7.9).
+/// `20 °C` or `-40 °F`: a temperature scale may be used only in this form, as a whole value
+/// or as the left side of `to` (spec §7.9).
 fn is_temperature_literal(expr: &Expr) -> bool {
     match &expr.kind {
         ExprKind::Quantity(q) => {
@@ -1237,14 +1238,16 @@ fn temperature_error(unit: &UnitUse, span: Span, literal: Option<&Expr>) -> Diag
     let symbol = unit.unit().symbol();
     let hint = match literal {
         Some(e) => format!(
-            "write ({} to K) to use it in a calculation",
+            "convert it to kelvin first: ({} to K)",
             render::expr_text(e)
         ),
         None => format!("write a number with the scale, such as (20 {symbol} to K)"),
     };
     Diagnostic::new(
         Kind::TemperatureContext,
-        format!("{symbol} can only be converted with `to`"),
+        format!(
+            "{symbol} is a temperature scale, not a unit, so it cannot be used in a calculation"
+        ),
         span,
     )
     .with_hint(hint)
@@ -1253,6 +1256,7 @@ fn temperature_error(unit: &UnitUse, span: Span, literal: Option<&Expr>) -> Diag
 fn check_temperature(body: &Body) -> Option<Diagnostic> {
     body_exprs(body)
         .into_iter()
+        .filter(|e| !is_temperature_literal(e))
         .find_map(check_temperature_expr)
 }
 
@@ -1264,6 +1268,15 @@ fn check_temperature_expr(expr: &Expr) -> Option<Diagnostic> {
             return false;
         }
         match &e.kind {
+            // `-40 °F` inside a calculation: the error and its hint keep the sign.
+            ExprKind::Prefix { operand, .. } if is_temperature_literal(e) => {
+                if let ExprKind::Quantity(q) = &operand.kind
+                    && let [u] = q.units.as_slice()
+                {
+                    found = Some(temperature_error(&u.unit, e.span, Some(e)));
+                }
+                return false;
+            }
             ExprKind::Quantity(q) => {
                 if let Some(u) = q.units.iter().find(|u| is_temperature(&u.unit)) {
                     found = Some(temperature_error(&u.unit, e.span, Some(e)));

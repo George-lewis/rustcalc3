@@ -36,8 +36,8 @@ Every failure in the core is a **diagnostic**, never a panic. A diagnostic has:
 | `dimension-mismatch` | evaluator | the operator or call | ``cannot add length and time`` | |
 | `needs-dimensionless` | evaluator | the call | ``sin needs a dimensionless argument, got length`` | |
 | `invalid-power` | evaluator | the operator or call | ``sqrt needs even powers, got m¹`` | |
-| `invalid-conversion` | parser or evaluator | the whole conversion | ``cannot convert length to time``, ``cannot show a value with units in another base`` | |
-| `temperature-context` | parser | the temperature literal | ``°C can only be converted with `to` `` | ``write (20 °C to K) to use it in a calculation`` |
+| `invalid-conversion` | parser or evaluator | the whole conversion | ``cannot convert length to time``, ``cannot show a value with units in another base`` | ``m means meter; s means second`` (§7.10) |
+| `temperature-context` | parser | the temperature literal | ``°C is a temperature scale, not a unit, so it cannot be used in a calculation`` | ``convert it to kelvin first: (20 °C to K)`` |
 | `unclosed-block` | parser | the `{` that is never closed | ``this `{` is never closed`` | |
 | `block-needs-result` | parser | the block | `a block must end with an expression` | |
 | `duplicate-binding` | parser | the second binding's name | ```$s` is bound twice``, ``` `$x` is already a parameter``` | |

@@ -25,6 +25,52 @@ fn name(u: UnitRef, plural: bool) -> String {
 /// A unit list as text: `kg·m²/(s³·A)`, `m⁻¹` (spec §7.5.3). Spelled-out names in the numerator
 /// are plural if `plural`.
 pub(crate) fn units_text(list: &[(UnitRef, i32)], plural: bool) -> String {
+    list_text(list, &|u, plural| name(u, plural), plural)
+}
+
+/// A unit list written with symbols only, for messages: `mi/gal`, `km/h`.
+pub(crate) fn symbols_text(list: &[(UnitRef, i32)]) -> String {
+    list_text(list, &|u, _| u.symbol(), false)
+}
+
+/// A unit list in words, for messages: `mile per gallon`, `meter per second squared`. A unit
+/// without a long name keeps its symbol.
+pub(crate) fn words_text(list: &[(UnitRef, i32)]) -> String {
+    let word = |u: UnitRef, p: i32| {
+        let name = u.long_name(false).unwrap_or_else(|| u.symbol());
+        match p.unsigned_abs() {
+            1 => name,
+            2 => format!("{name} squared"),
+            3 => format!("{name} cubed"),
+            n => format!("{name} to the power {n}"),
+        }
+    };
+    let above: Vec<String> = list
+        .iter()
+        .filter(|(_, p)| *p > 0)
+        .map(|&(u, p)| word(u, p))
+        .collect();
+    let below: Vec<String> = list
+        .iter()
+        .filter(|(_, p)| *p < 0)
+        .map(|&(u, p)| word(u, p))
+        .collect();
+    let mut text = above.join(" ");
+    if !below.is_empty() {
+        if !text.is_empty() {
+            text.push(' ');
+        }
+        text.push_str("per ");
+        text.push_str(&below.join(" "));
+    }
+    text
+}
+
+fn list_text(
+    list: &[(UnitRef, i32)],
+    name: &dyn Fn(UnitRef, bool) -> String,
+    plural: bool,
+) -> String {
     let positive: Vec<String> = list
         .iter()
         .filter(|(_, p)| *p > 0)

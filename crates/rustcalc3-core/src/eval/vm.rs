@@ -60,8 +60,10 @@ fn num<T>(result: Result<T, number::Error>, span: Span) -> Step<T> {
 fn qty<T>(result: Result<T, quantity::Error>, span: Span) -> Step<T> {
     result.map_err(|e| match e {
         quantity::Error::Number(e) => Failure::Number(e, span),
-        quantity::Error::Unit(kind, message) => {
-            Failure::Plain(Diagnostic::new(kind, message, span))
+        quantity::Error::Unit(kind, message, hints) => {
+            let mut d = Diagnostic::new(kind, message, span);
+            d.hints = hints;
+            Failure::Plain(d)
         }
     })
 }

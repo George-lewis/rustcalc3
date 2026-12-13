@@ -503,6 +503,12 @@ fn temperature_rules_spec_7_9() {
         "(20 °C to K) × 2",
         "20 degC to degF",
         "1 celsius to K",
+        // A temperature literal as a whole value: a statement, a binding, a function body.
+        "5 celsius",
+        "-40 °F",
+        "$t = 20 °C",
+        "#body = 37 °C",
+        "$a where $a = 20 °F",
     ] {
         parsed(ok);
     }
@@ -510,9 +516,9 @@ fn temperature_rules_spec_7_9() {
         error("20 °C + 1 K"),
         (
             Kind::TemperatureContext,
-            "°C can only be converted with `to`".into(),
+            "°C is a temperature scale, not a unit, so it cannot be used in a calculation".into(),
             (0, 5),
-            vec!["write (20 °C to K) to use it in a calculation".into()]
+            vec!["convert it to kelvin first: (20 °C to K)".into()]
         )
     );
     assert_eq!(error("$t °C").2, (3, 5));
@@ -520,7 +526,16 @@ fn temperature_rules_spec_7_9() {
     assert_eq!(error("20 °C/h to K").0, Kind::TemperatureContext);
     assert_eq!(error("1 K to °C/h").0, Kind::TemperatureContext);
     assert_eq!(error("(20 °C) to K").0, Kind::TemperatureContext);
-    assert_eq!(error("$a where $a = 20 °F").0, Kind::TemperatureContext);
+    // The error and the hint keep the sign.
+    assert_eq!(
+        error("1 + -40 °F"),
+        (
+            Kind::TemperatureContext,
+            "°F is a temperature scale, not a unit, so it cannot be used in a calculation".into(),
+            (4, 10),
+            vec!["convert it to kelvin first: (-40 °F to K)".into()]
+        )
+    );
 }
 
 #[test]
