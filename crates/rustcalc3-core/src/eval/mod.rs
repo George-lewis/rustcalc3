@@ -1,1 +1,415 @@
-//! The evaluator, scopes and session environment (spec chapter 3). Built in stage 4.
+//! The evaluator and the session environment (spec §3.3–§3.9).
+//!
+//! Each statement is parsed, compiled (`compile.rs`) and run (`vm.rs`). The session changes only
+//! after the statement has succeeded, so a failed statement leaves it exactly as it was
+//! (spec §3.3).
+
+mod compile;
+mod vm;
+
+#[cfg(test)]
+mod tests;
+
+use crate::diag::{Diagnostic, Kind, Span};
+use crate::number::{Ctx, Number, Style};
+use crate::settings::Setting;
+use crate::syntax::ast::{Command, NameArg, Stmt};
+use crate::syntax::{parser, render};
+use crate::{Compare, Config, Display, Outcome, Rendered, UnitDisplay};
+use compile::Code;
+use rand::SeedableRng as _;
+use rand_chacha::ChaCha8Rng;
+use std::collections::BTreeMap;
+use std::rc::Rc;
+use std::sync::mpsc;
+use std::thread;
+
+/// The stack of the evaluation thread. Parsing, rendering and compiling recurse once per level
+/// of nesting (at most 256, spec §2.6); unoptimized builds need several MiB for that. Only the
+/// pages that are used take memory.
+const STACK_SIZE: usize = 64 * 1024 * 1024;
+
+type Reply = (Result<Outcome, Diagnostic>, Config);
+
+/// Runs statements on a thread of its own with a big stack. The session state is created on
+/// that thread and never leaves it; statements go in and results come out as plain data.
+#[derive(Debug)]
+pub(crate) enum Runner {
+    Thread {
+        requests: Option<mpsc::Sender<String>>,
+        replies: mpsc::Receiver<Reply>,
+        thread: Option<thread::JoinHandle<()>>,
+    },
+    /// If the thread cannot be started, statements run on the caller's stack.
+    Here(Box<State>),
+}
+
+impl Runner {
+    pub(crate) fn new(config: Config) -> Self {
+        let (requests, inbox) = mpsc::channel::<String>();
+        let (outbox, replies) = mpsc::channel::<Reply>();
+        let thread_config = config.clone();
+        let spawned = thread::Builder::new()
+            .name("rustcalc3-eval".to_owned())
+            .stack_size(STACK_SIZE)
+            .spawn(move || {
+                let mut state = State::new(thread_config);
+                while let Ok(statement) = inbox.recv() {
+                    let result = state.execute(&statement);
+                    if outbox.send((result, state.config.clone())).is_err() {
+                        break;
+                    }
+                }
+            });
+        match spawned {
+            Ok(thread) => Runner::Thread {
+                requests: Some(requests),
+                replies,
+                thread: Some(thread),
+            },
+            Err(_) => Runner::Here(Box::new(State::new(config))),
+        }
+    }
+
+    /// Runs a statement; returns its result and the settings after it.
+    pub(crate) fn execute(&mut self, statement: &str) -> Reply {
+        match self {
+            Runner::Here(state) => {
+                let result = state.execute(statement);
+                (result, state.config.clone())
+            }
+            Runner::Thread {
+                requests,
+                replies,
+                thread,
+            } => {
+                if let Some(requests) = requests
+                    && requests.send(statement.to_owned()).is_ok()
+                    && let Ok(reply) = replies.recv()
+                {
+                    return reply;
+                }
+                // The thread has stopped, so it panicked: pass the panic on.
+                if let Some(thread) = thread.take()
+                    && let Err(payload) = thread.join()
+                {
+                    std::panic::resume_unwind(payload);
+                }
+                unreachable!("the evaluation thread stopped without a panic")
+            }
+        }
+    }
+}
+
+impl Drop for Runner {
+    fn drop(&mut self) {
+        if let Runner::Thread {
+            requests, thread, ..
+        } = self
+        {
+            // Closing the channel ends the thread's loop.
+            requests.take();
+            if let Some(thread) = thread.take() {
+                let _ = thread.join();
+            }
+        }
+    }
+}
+
+/// A user function (spec §3.6.1).
+#[derive(Debug)]
+pub(crate) struct Function {
+    pub name: String,
+    pub params: Vec<String>,
+    pub code: Code,
+    /// The body as written, for traces (spec §6.2).
+    pub source: String,
+    /// The echo of the definition, for the function list (spec §5.6).
+    pub echo: Rendered,
+}
+
+/// Variables and functions. Maps keep names sorted in code point order (spec §3.7).
+#[derive(Debug, Default, Clone)]
+pub(crate) struct Env {
+    pub vars: BTreeMap<String, Number>,
+    pub funcs: BTreeMap<String, Rc<Function>>,
+}
+
+/// The session's state (spec §3.7).
+#[derive(Debug)]
+pub(crate) struct State {
+    pub config: Config,
+    pub env: Env,
+    pub rng: ChaCha8Rng,
+}
+
+fn new_rng(seed: Option<u64>) -> ChaCha8Rng {
+    match seed {
+        Some(s) => ChaCha8Rng::seed_from_u64(s),
+        None => rand::make_rng(),
+    }
+}
+
+impl State {
+    pub(crate) fn new(config: Config) -> Self {
+        let rng = new_rng(config.seed);
+        Self {
+            config,
+            env: Env::default(),
+            rng,
+        }
+    }
+
+    fn ctx(&self) -> Ctx {
+        Ctx {
+            exact_bits: u64::from(self.config.exact_bits),
+            compare_digits: self.config.compare_digits,
+            strict: self.config.compare == Compare::Strict,
+        }
+    }
+
+    fn style(&self) -> Style {
+        Style {
+            precision: u32::from(self.config.precision),
+            fraction: self.config.display == Display::Fraction,
+        }
+    }
+
+    /// The value in the result format, and the note for an approximately decided value
+    /// (spec §3.2.1, §6.4).
+    fn show(&self, value: &Number, span: Span) -> Result<(String, Option<String>), Diagnostic> {
+        let ctx = self.ctx();
+        let (text, display_mark) = value
+            .show(self.style(), &ctx)
+            .map_err(|e| vm::number_diagnostic(e, span))?;
+        let note = (value.is_marked() || display_mark)
+            .then(|| format!("decided by comparing {} digits", ctx.compare_digits));
+        Ok((text, note))
+    }
+
+    pub(crate) fn execute(&mut self, statement: &str) -> Result<Outcome, Diagnostic> {
+        let stmt = parser::parse(statement)?;
+        let echo = render::statement(&stmt);
+        let whole = Span::new(0, statement.chars().count());
+        match stmt {
+            Stmt::Empty => Ok(Outcome::Empty),
+            Stmt::Command(command) => self.command(command),
+            Stmt::ListVars => self.list_vars(),
+            Stmt::ListFuncs => Ok(self.list_funcs()),
+            Stmt::Expr(body) => {
+                let code = compile::body(&body, &[], 0);
+                let value = self.run(&code, statement)?;
+                let (text, note) = self.show(&value, whole)?;
+                self.env.vars.insert("ans".to_owned(), value);
+                Ok(Outcome::Value {
+                    echo: echo.unwrap_or_default(),
+                    value: text,
+                    note,
+                })
+            }
+            Stmt::Assign { name, body, .. } => {
+                let code = compile::body(&body, &[], 0);
+                let value = self.run(&code, statement)?;
+                let (text, note) = self.show(&value, whole)?;
+                self.env.vars.insert(name, value.clone());
+                self.env.vars.insert("ans".to_owned(), value);
+                Ok(Outcome::Value {
+                    echo: echo.unwrap_or_default(),
+                    value: text,
+                    note,
+                })
+            }
+            Stmt::Define {
+                name, params, body, ..
+            } => {
+                let params: Vec<String> = params.into_iter().map(|(p, _)| p).collect();
+                let source: String = statement
+                    .chars()
+                    .skip(body.span.start)
+                    .take(body.span.end - body.span.start)
+                    .collect();
+                let code = compile::body(&body, &params, body.span.start);
+                let echo = echo.unwrap_or_default();
+                self.env.funcs.insert(
+                    name.clone(),
+                    Rc::new(Function {
+                        name,
+                        params,
+                        code,
+                        source,
+                        echo: echo.clone(),
+                    }),
+                );
+                Ok(Outcome::Defined { echo })
+            }
+        }
+    }
+
+    fn run(&mut self, code: &Code, source: &str) -> Result<Number, Diagnostic> {
+        let mut machine = vm::Machine {
+            env: &self.env,
+            ctx: self.ctx(),
+            max_depth: self.config.max_depth,
+            rng: &mut self.rng,
+            input: code,
+            input_source: source,
+        };
+        machine.run()
+    }
+
+    fn list_vars(&self) -> Result<Outcome, Diagnostic> {
+        let mut list = Vec::new();
+        for (name, value) in &self.env.vars {
+            let (text, _) = self.show(value, Span::new(0, 0))?;
+            list.push((name.clone(), text));
+        }
+        Ok(Outcome::Variables(list))
+    }
+
+    fn list_funcs(&self) -> Outcome {
+        Outcome::Functions(self.env.funcs.values().map(|f| f.echo.clone()).collect())
+    }
+
+    fn command(&mut self, command: Command) -> Result<Outcome, Diagnostic> {
+        Ok(match command {
+            Command::Help => Outcome::Message(HELP.trim_end().to_owned()),
+            Command::Quit => Outcome::Quit,
+            Command::Vars => self.list_vars()?,
+            Command::Funcs => self.list_funcs(),
+            Command::Clear => {
+                self.env = Env::default();
+                Outcome::Message("Cleared".to_owned())
+            }
+            Command::Unset(names) => {
+                // Every name must exist; otherwise nothing is removed (spec §3.9).
+                for (name, span) in &names {
+                    let missing = match name {
+                        NameArg::Variable(n) if !self.env.vars.contains_key(n) => {
+                            Some((Kind::UnknownVariable, format!("unknown variable `${n}`")))
+                        }
+                        NameArg::Function(n) if !self.env.funcs.contains_key(n) => {
+                            Some((Kind::UnknownFunction, format!("unknown function `#{n}`")))
+                        }
+                        _ => None,
+                    };
+                    if let Some((kind, message)) = missing {
+                        return Err(Diagnostic::new(kind, message, *span));
+                    }
+                }
+                let mut removed = Vec::new();
+                for (name, _) in names {
+                    match name {
+                        NameArg::Variable(n) => {
+                            self.env.vars.remove(&n);
+                            removed.push(format!("${n}"));
+                        }
+                        NameArg::Function(n) => {
+                            self.env.funcs.remove(&n);
+                            removed.push(format!("#{n}"));
+                        }
+                    }
+                }
+                Outcome::Message(format!("Removed {}", removed.join(", ")))
+            }
+            Command::ShowSettings => Outcome::Message(
+                crate::settings::NAMES
+                    .iter()
+                    .map(|name| self.setting_line(name))
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+            ),
+            Command::Set(setting) => {
+                let name = self.apply(setting);
+                Outcome::Message(self.setting_line(name))
+            }
+        })
+    }
+
+    /// Applies a setting and returns its name.
+    fn apply(&mut self, setting: Setting) -> &'static str {
+        let c = &mut self.config;
+        match setting {
+            Setting::Precision(p) => {
+                c.precision = p;
+                "precision"
+            }
+            Setting::Display(d) => {
+                c.display = d;
+                "display"
+            }
+            Setting::Base(b) => {
+                c.base = b;
+                "base"
+            }
+            Setting::Units(u) => {
+                c.units = u;
+                "units"
+            }
+            Setting::Compare(m) => {
+                c.compare = m;
+                "compare"
+            }
+            Setting::CompareDigits(n) => {
+                c.compare_digits = n;
+                "compare_digits"
+            }
+            Setting::ExactBits(n) => {
+                c.exact_bits = n;
+                "exact_bits"
+            }
+            Setting::MaxDepth(n) => {
+                c.max_depth = n;
+                "max_depth"
+            }
+            Setting::Seed(s) => {
+                c.seed = Some(s);
+                self.rng = new_rng(Some(s));
+                "seed"
+            }
+        }
+    }
+
+    /// `name = value` for `:set` (spec §3.9).
+    fn setting_line(&self, name: &str) -> String {
+        let c = &self.config;
+        let value = match name {
+            "precision" => c.precision.to_string(),
+            "display" => match c.display {
+                Display::Decimal => "decimal".to_owned(),
+                Display::Fraction => "fraction".to_owned(),
+            },
+            "base" => match c.base {
+                10 => "dec".to_owned(),
+                16 => "hex".to_owned(),
+                8 => "oct".to_owned(),
+                2 => "bin".to_owned(),
+                n => n.to_string(),
+            },
+            "units" => match c.units {
+                UnitDisplay::Written => "written".to_owned(),
+                UnitDisplay::Best => "best".to_owned(),
+                UnitDisplay::Base => "base".to_owned(),
+            },
+            "compare" => match c.compare {
+                Compare::Tolerant => "tolerant".to_owned(),
+                Compare::Strict => "strict".to_owned(),
+            },
+            "compare_digits" => c.compare_digits.to_string(),
+            "exact_bits" => c.exact_bits.to_string(),
+            "max_depth" => c.max_depth.to_string(),
+            _ => c
+                .seed
+                .map_or_else(|| "random".to_owned(), |s| s.to_string()),
+        };
+        format!("{name} = {value}")
+    }
+}
+
+const HELP: &str = "\
+Type an expression to evaluate it: 2 + 3 × 4, sqrt 2, sin(pi/6).
+  $name = expr          set a variable ($ans is the last result)
+  #name $a $b = expr    define a function; call it as #name(1, 2)
+  expr where $x = …     name intermediate values; or { $x = …; expr }
+  $   #                 list variables and functions
+Commands: :set, :set NAME VALUE, :unset $x #f, :clear, :vars, :funcs, :help, :quit
+";

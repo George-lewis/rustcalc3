@@ -16,11 +16,12 @@ mod rational;
 pub(crate) mod real;
 
 pub(crate) use form::Constant;
+pub(crate) use format::Style;
 pub(crate) use real::TooComplex;
 
 use num_bigint::BigInt;
 use num_rational::BigRational;
-use num_traits::{One, Zero};
+use num_traits::{One, Signed, ToPrimitive, Zero};
 use real::Real;
 
 /// The settings the number engine reads (spec §3.9).
@@ -191,6 +192,63 @@ impl Number {
             Value::Rational(q) => Some(q),
             _ => None,
         }
+    }
+
+    /// The value shown in the result format (spec §3.2.1), and whether rounding it for display
+    /// could not be decided.
+    pub(crate) fn show(&self, style: Style, ctx: &Ctx) -> Result<(String, bool), Error> {
+        format::result(self, style, ctx)
+    }
+
+    /// A short rendering for messages (`got -4`).
+    pub(crate) fn brief(&self, ctx: &Ctx) -> String {
+        format::brief(self, ctx)
+    }
+
+    /// The integer this is equal to, if it is one, and whether that was decided approximately.
+    pub(crate) fn to_integer(&self, ctx: &Ctx) -> Result<Option<(BigInt, bool)>, Error> {
+        decide::integer(self, ctx)
+    }
+
+    /// The value of a decimal literal: `digits` × 10^`exponent` (spec §2.2.2), checked against
+    /// the size limit before it is computed.
+    pub(crate) fn decimal(digits: &str, exponent: &BigInt, limit: u64) -> Outcome {
+        let digits = digits.trim_start_matches('0');
+        let significant = digits.trim_end_matches('0');
+        if significant.is_empty() {
+            return Ok(Self::zero());
+        }
+        let exponent = exponent + (digits.len() - significant.len());
+        let mantissa: BigInt = significant.parse().unwrap_or_default();
+        // 10^k has more than 3.32·k bits; refuse before building it.
+        let k = exponent.magnitude().to_u64().unwrap_or(u64::MAX);
+        let mantissa_bits = mantissa.bits();
+        #[allow(clippy::cast_precision_loss)]
+        let power_bits = k as f64 * std::f64::consts::LOG2_10;
+        #[allow(clippy::cast_precision_loss)]
+        let room = (limit + mantissa_bits) as f64;
+        if power_bits > room + 1.0 {
+            return Err(Error::SizeLimit(limit));
+        }
+        let power = num_traits::pow(BigInt::from(10), usize::try_from(k).unwrap_or(0));
+        let q = if exponent.is_negative() {
+            BigRational::new(mantissa, power)
+        } else {
+            BigRational::from_integer(mantissa * power)
+        };
+        rational::check_size(limit, &q)?;
+        Ok(Self::rational(q))
+    }
+
+    /// The value of a based literal (spec §2.2.2): `int.frac` in base `radix`, lowercase digits.
+    pub(crate) fn based(radix: u32, int: &str, frac: &str, limit: u64) -> Outcome {
+        let digits = format!("{int}{frac}");
+        let digits = if digits.is_empty() { "0" } else { &digits };
+        let n = BigInt::parse_bytes(digits.as_bytes(), radix).unwrap_or_default();
+        let scale = num_traits::pow(BigInt::from(radix), frac.len());
+        let q = BigRational::new(n, scale);
+        rational::check_size(limit, &q)?;
+        Ok(Self::rational(q))
     }
 
     /// The value as a computed real.

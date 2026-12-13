@@ -1,0 +1,279 @@
+//! Evaluator and session tests for what the spec transcripts do not show.
+
+use crate::text::{format_diagnostic, format_outcome};
+use crate::{Config, Kind, Session};
+
+fn session() -> Session {
+    Session::new(Config {
+        seed: Some(0),
+        ..Config::default()
+    })
+}
+
+/// Runs each statement; all but the last must succeed. Returns the last one's output.
+fn run(s: &mut Session, statements: &[&str]) -> String {
+    let (last, setup) = statements.split_last().unwrap();
+    for statement in setup {
+        s.execute(statement)
+            .unwrap_or_else(|d| panic!("{statement}: {}", format_diagnostic(&d, statement)));
+    }
+    match s.execute(last) {
+        Ok(outcome) => format_outcome(&outcome),
+        Err(d) => format_diagnostic(&d, last),
+    }
+}
+
+fn eval(statements: &[&str]) -> String {
+    run(&mut session(), statements)
+}
+
+/// The value of the last statement, without the echo.
+fn value(statements: &[&str]) -> String {
+    let out = eval(statements);
+    out.split_once(" => ")
+        .unwrap_or_else(|| panic!("no value: {out}"))
+        .1
+        .to_owned()
+}
+
+#[test]
+fn ans_before_any_result() {
+    let d = session().execute("$ans").unwrap_err();
+    assert_eq!(d.kind, Kind::UnknownVariable);
+    assert_eq!(d.hints, ["no result yet"]);
+}
+
+#[test]
+fn ans_follows_expressions_and_assignments_only() {
+    assert_eq!(value(&["5", "#f = 2", "$ans"]), "5");
+    assert_eq!(value(&["5", "$x = 7", "$ans"]), "7");
+    assert_eq!(value(&["5", "$", ":set precision 4", "$ans"]), "5");
+    // A failed statement does not change it either.
+    let mut s = session();
+    assert!(run(&mut s, &["5", "1/0"]).starts_with("error: division by zero"));
+    assert_eq!(run(&mut s, &["$ans"]), "[ $ans ] => 5");
+}
+
+#[test]
+fn failed_statement_changes_nothing() {
+    let mut s = session();
+    run(&mut s, &["$x = 1", "$x = $x + 1/0"]);
+    assert_eq!(run(&mut s, &["$"]), "[ $ans => 1 ]\n[ $x => 1 ]");
+}
+
+#[test]
+fn if_and_or_are_lazy() {
+    assert_eq!(value(&["if(1, 2, 1/0)"]), "2");
+    assert_eq!(value(&["if(0, 1/0, 3)"]), "3");
+    assert_eq!(value(&["and(0, 1/0)"]), "0");
+    assert_eq!(value(&["or(1, 1/0)"]), "1");
+    assert_eq!(value(&["and(2, 3)"]), "1");
+    assert_eq!(value(&["or(0, 0)"]), "0");
+    assert_eq!(value(&["not 0"]), "1");
+    // A recursive function stops because the untaken branch is never evaluated.
+    assert_eq!(
+        value(&[
+            "#fact $n = if($n <= 1, 1, $n × #fact($n - 1))",
+            "#fact(20) == 2432902008176640000"
+        ]),
+        "1"
+    );
+}
+
+#[test]
+fn branch_decided_approximately_is_marked() {
+    let out = session()
+        .execute("if(sin(1)^2 + cos(1)^2 == 1, 1, 2)")
+        .unwrap();
+    match out {
+        crate::Outcome::Value { value, note, .. } => {
+            assert_eq!(value, "≈ 1");
+            assert_eq!(note.as_deref(), Some("decided by comparing 100 digits"));
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn user_function_arity() {
+    let out = eval(&["#hyp $a $b = $a + $b", "#hyp 3"]);
+    assert_eq!(
+        out,
+        "error: #hyp takes 2 arguments, got 1\n  #hyp 3\n  ^^^^^^\n  hint: write `#hyp(a, b)`"
+    );
+    let out = eval(&["#hyp $a $b = $a + $b", "#hyp(3)"]);
+    assert_eq!(
+        out,
+        "error: #hyp takes 2 arguments, got 1\n  #hyp(3)\n  ^^^^^^^"
+    );
+    let out = eval(&["#two = 2", "#two 5"]);
+    assert!(out.ends_with("hint: write `#two()`"), "{out}");
+}
+
+#[test]
+fn unknown_names_suggest_close_ones() {
+    let out = eval(&["$radius = 2", "$radus"]);
+    assert!(out.ends_with("hint: did you mean `$radius`?"), "{out}");
+    let out = eval(&["#area $r = $r", "#aera(1)"]);
+    assert!(out.starts_with("error: unknown function `#aera`"), "{out}");
+    assert!(out.ends_with("hint: did you mean `#area`?"), "{out}");
+}
+
+#[test]
+fn functions_are_late_bound() {
+    assert_eq!(value(&["#g = $k × 2", "$k = 3", "#g"]), "6");
+    assert_eq!(value(&["#g = #h + 1", "#h = 10", "#g"]), "11");
+    // Redefining a function changes its callers.
+    assert_eq!(value(&["#h = 1", "#g = #h + 1", "#h = 5", "#g"]), "6");
+}
+
+#[test]
+fn parameters_hide_session_variables() {
+    assert_eq!(value(&["$a = 100", "#p $a = $a + 1", "#p(1)"]), "2");
+    assert_eq!(value(&["$a = 100", "#p $b = $a + $b", "#p(1)"]), "101");
+}
+
+#[test]
+fn locals_are_not_kept() {
+    let mut s = session();
+    assert_eq!(
+        run(&mut s, &["{ $s = 2; $s^2 }"]),
+        "[ { $s = 2; $s^2 } ] => 4"
+    );
+    assert_eq!(run(&mut s, &["$"]), "[ $ans => 4 ]");
+    assert_eq!(value(&["$t^2 where $t = 3"]), "9");
+    // A later local sees an earlier one.
+    assert_eq!(value(&["{ $a = 2; $b = $a + 1; $a × $b }"]), "6");
+}
+
+#[test]
+fn recursion_limit_and_shortened_trace() {
+    let out = eval(&["#f $n = #f($n + 1)", "#f(0)"]);
+    let lines: Vec<&str> = out.lines().collect();
+    assert_eq!(lines[0], "error: recursion limit reached (256 calls deep)");
+    assert_eq!(lines[1], "  in #f: #f($n + 1)");
+    assert_eq!(lines[3], "  called from #f: #f($n + 1)");
+    // 256 calls and the input: the first 3 frames, a count, the last 3.
+    assert_eq!(lines[7], "  … 251 more calls …");
+    assert_eq!(lines[12], "  called from input: #f(0)");
+    assert_eq!(lines[13], format!("{}^^^^^", " ".repeat(21)));
+    assert_eq!(lines.len(), 14);
+}
+
+#[test]
+fn trace_points_at_each_call() {
+    let out = eval(&[
+        "#inner $x = 1/$x",
+        "#outer $y = 2 + #inner($y - 1)",
+        "#outer(1)",
+    ]);
+    assert_eq!(
+        out,
+        "error: division by zero
+  in #inner: 1/$x
+             ^^^^
+  called from #outer: 2 + #inner($y - 1)
+                          ^^^^^^^^^^^^^^
+  called from input: #outer(1)
+                     ^^^^^^^^^"
+    );
+}
+
+#[test]
+fn deep_recursion_does_not_use_the_native_stack() {
+    let mut s = session();
+    let out = run(
+        &mut s,
+        &[
+            ":set max_depth 10000",
+            "#count $n = if($n == 0, 0, 1 + #count($n - 1))",
+            "#count(9999)",
+        ],
+    );
+    assert_eq!(out, "[ #count(9999) ] => 9999");
+    let out = run(&mut s, &["#count(10000)"]);
+    assert!(out.starts_with("error: recursion limit reached (10000 calls deep)"));
+}
+
+#[test]
+fn deep_expression_does_not_use_the_native_stack() {
+    // 256 levels of nesting (spec §2.6), each a call to a function.
+    let source = format!("{}0{}", "#id(".repeat(255), ")".repeat(255));
+    assert_eq!(value(&["#id $x = $x", &source]), "0");
+}
+
+#[test]
+fn random_numbers_follow_the_seed() {
+    let a = value(&["randi(1, 1000000)"]);
+    let b = value(&["randi(1, 1000000)"]);
+    assert_eq!(a, b);
+    let mut s = session();
+    let first = run(&mut s, &["randi(1, 1000000)"]);
+    let second = run(&mut s, &["randi(1, 1000000)"]);
+    assert_ne!(first, second);
+    // `:set seed` restarts the sequence.
+    assert_eq!(run(&mut s, &[":set seed 0", "randi(1, 1000000)"]), first);
+
+    assert_eq!(value(&["randi(2.5, 3.5)"]), "3");
+    assert_eq!(value(&["randf(2, 2)"]), "2");
+    for _ in 0..20 {
+        let x = value(&["randf(-1, 1)"]);
+        let x: f64 = x.trim_start_matches("≈ ").parse().unwrap();
+        assert!((-1.0..=1.0).contains(&x));
+    }
+    assert!(eval(&["randi(5, 1)"]).starts_with("error: randi needs a non-empty range, got [5, 1]"));
+    assert!(eval(&["randi(1.2, 1.8)"]).starts_with("error: randi needs a non-empty range"));
+    assert!(eval(&["randf(1, 0)"]).starts_with("error: randf needs a non-empty range"));
+}
+
+#[test]
+fn bitwise_functions() {
+    assert_eq!(value(&["band(12, 10)"]), "8");
+    assert_eq!(value(&["bor(12, 10)"]), "14");
+    assert_eq!(value(&["bxor(12, 10)"]), "6");
+    assert_eq!(value(&["bnot 0"]), "-1");
+    assert_eq!(value(&["band(-1, 255)"]), "255");
+    assert_eq!(value(&["shl(1, 100) == 2^100"]), "1");
+    assert_eq!(value(&["shr(-1, 5)"]), "-1");
+    assert_eq!(value(&["shr(-16, 2)"]), "-4");
+    assert_eq!(value(&["shr(5, 1000)"]), "0");
+    assert_eq!(value(&["band(sqrt(4), 3)"]), "2");
+    assert!(eval(&["band(1.5, 1)"]).starts_with("error: band needs integers, got 1.5"));
+    assert!(eval(&["shl(1, -1)"]).starts_with("error: shl needs a non-negative shift"));
+    assert!(eval(&["shl(1, 10^9)"]).starts_with("error: result would exceed 65536 bits"));
+}
+
+#[test]
+fn unset_is_all_or_nothing() {
+    let mut s = session();
+    let out = run(&mut s, &["$a = 1", "#f = 2", ":unset $a $nope"]);
+    assert!(out.starts_with("error: unknown variable `$nope`"), "{out}");
+    assert_eq!(run(&mut s, &["$a"]), "[ $a ] => 1");
+    assert_eq!(run(&mut s, &[":unset $a #f"]), "Removed $a, #f");
+    assert_eq!(run(&mut s, &["#"]), "No functions");
+    assert_eq!(run(&mut s, &[":clear"]), "Cleared");
+    assert_eq!(run(&mut s, &["$"]), "No variables");
+}
+
+#[test]
+fn settings_change_results() {
+    let mut s = session();
+    assert_eq!(run(&mut s, &[":set precision 4"]), "precision = 4");
+    assert_eq!(run(&mut s, &["pi"]), "[ π ] => π ≈ 3.142");
+    assert_eq!(
+        run(&mut s, &[":set display fraction", "0.75"]),
+        "[ 0.75 ] => 3/4"
+    );
+    assert_eq!(run(&mut s, &[":set exact_bits 1024"]), "exact_bits = 1024");
+    assert!(run(&mut s, &["2^1024"]).starts_with("error: result would exceed 1024 bits"));
+    let d = s.execute("2^1024").unwrap_err();
+    assert_eq!(d.hints, [":set exact_bits to raise the limit"]);
+}
+
+#[test]
+fn strict_mode_refuses_close_decisions() {
+    let mut s = session();
+    let d = run(&mut s, &[":set compare strict", "sin(1)^2 + cos(1)^2 == 1"]);
+    assert!(d.starts_with("error: cannot decide"), "{d}");
+    assert!(d.ends_with("hint: :set compare tolerant to accept an approximate decision"));
+}

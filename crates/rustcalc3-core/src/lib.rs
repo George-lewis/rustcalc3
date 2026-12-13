@@ -7,15 +7,13 @@
 mod builtins;
 mod diag;
 mod eval;
-// The evaluator (stage 4) is the number engine's first user; until then only its tests use it.
-#[allow(dead_code)]
 mod number;
 mod settings;
 mod syntax;
 pub mod text;
 mod units;
 
-pub use diag::{Diagnostic, Kind, Span};
+pub use diag::{Diagnostic, Frame, Kind, Span};
 pub use syntax::render::{Rendered, Role, Segment};
 
 /// The version of this library.
@@ -96,14 +94,25 @@ impl Default for Config {
     }
 }
 
-/// The result of a successful statement.
-///
-/// More variants (values, assignments, definitions, lists) are added in stage 4.
+/// The result of a successful statement (spec §5.6).
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Outcome {
     /// An empty statement (spec §2.1): nothing is printed.
     Empty,
+    /// An expression or a variable assignment: the echo, the value in the result format
+    /// (spec §3.2.1), and a note if the value was decided approximately (spec §6.4).
+    Value {
+        echo: Rendered,
+        value: String,
+        note: Option<String>,
+    },
+    /// A function definition: its echo.
+    Defined { echo: Rendered },
+    /// The variable list (`$`, `:vars`): names without `$`, and values, sorted by name.
+    Variables(Vec<(String, String)>),
+    /// The function list (`#`, `:funcs`): the echo of each definition, sorted by name.
+    Functions(Vec<Rendered>),
     /// Command output, such as `precision = 4` (spec §3.9).
     Message(String),
     /// `:quit`. The caller decides what that means (spec §5.3).
@@ -112,17 +121,25 @@ pub enum Outcome {
 
 /// A calculator session: variables, functions, settings and the random number generator
 /// (spec §3.7).
+///
+/// Statements run on a thread that the session owns, with a stack big enough for the deepest
+/// input the spec allows (§2.6, §3.6.4). The caller's stack size does not matter.
 #[derive(Debug)]
 pub struct Session {
     config: Config,
+    runner: eval::Runner,
 }
 
 impl Session {
     #[must_use]
     pub fn new(config: Config) -> Self {
-        Self { config }
+        Self {
+            runner: eval::Runner::new(config.clone()),
+            config,
+        }
     }
 
+    /// The current settings, including changes made with `:set`.
     #[must_use]
     pub fn config(&self) -> &Config {
         &self.config
@@ -132,15 +149,12 @@ impl Session {
     ///
     /// # Errors
     ///
-    /// Returns a [`Diagnostic`] if the statement fails. The session is then unchanged
-    /// (spec §3.3).
-    #[allow(clippy::unused_self, reason = "stub until stage 4")]
+    /// Returns a [`Diagnostic`] if the statement fails. The session is then unchanged, except
+    /// that the random number generator may have advanced (spec §3.3).
     pub fn execute(&mut self, statement: &str) -> Result<Outcome, Diagnostic> {
-        Err(Diagnostic::new(
-            Kind::NotImplemented,
-            "not implemented yet",
-            Span::new(0, statement.chars().count()),
-        ))
+        let (result, config) = self.runner.execute(statement);
+        self.config = config;
+        result
     }
 
     /// True while `input` has a `{` that is not closed, so the caller should read another line

@@ -3,29 +3,97 @@
 //! The CLI and the transcript tests both use these functions, so the spec examples test the
 //! same text that users see.
 
-use crate::{Diagnostic, Outcome};
+use crate::{Diagnostic, Outcome, Span};
+use std::fmt::Write as _;
 
-/// The text printed for a successful statement. Empty for [`Outcome::Empty`] and
-/// [`Outcome::Quit`].
+/// The text printed for a successful statement (spec §5.6), without a trailing newline. Empty
+/// for [`Outcome::Empty`] and [`Outcome::Quit`]. A note goes elsewhere: see [`format_note`].
 #[must_use]
 pub fn format_outcome(outcome: &Outcome) -> String {
     match outcome {
-        Outcome::Empty | Outcome::Quit => String::new(),
+        Outcome::Value { echo, value, .. } => format!("[ {echo} ] => {value}"),
+        Outcome::Defined { echo } => format!("[ {echo} ]"),
+        Outcome::Variables(list) if list.is_empty() => "No variables".to_owned(),
+        Outcome::Variables(list) => list
+            .iter()
+            .map(|(name, value)| format!("[ ${name} => {value} ]"))
+            .collect::<Vec<_>>()
+            .join("\n"),
+        Outcome::Functions(list) if list.is_empty() => "No functions".to_owned(),
+        Outcome::Functions(list) => list
+            .iter()
+            .map(|echo| format!("[ {echo} ]"))
+            .collect::<Vec<_>>()
+            .join("\n"),
         Outcome::Message(text) => text.clone(),
+        _ => String::new(),
+    }
+}
+
+/// The note printed after an approximately decided result (spec §6.4), such as
+/// `  note: decided by comparing 100 digits`; the CLI prints it on stderr.
+#[must_use]
+pub fn format_note(outcome: &Outcome) -> Option<String> {
+    match outcome {
+        Outcome::Value {
+            note: Some(note), ..
+        } => Some(format!("  note: {note}")),
+        _ => None,
     }
 }
 
 /// The text printed for a failed statement (spec §6.3), without a trailing newline.
 ///
-/// If `source` has several lines, only the line that holds the start of the span is shown, and
-/// the carets stop at the end of that line. Tabs are shown as one space each.
+/// If a source has several lines, only the line that holds the start of the span is shown, and
+/// the carets stop at the end of that line. Tabs are shown as one space each. For an error in a
+/// user function, the call trace follows (spec §6.2).
 ///
 /// Carets use one column per `char`. Display width (wide characters count as 2) is added in
 /// stage 7.
 #[must_use]
 pub fn format_diagnostic(diagnostic: &Diagnostic, source: &str) -> String {
     let mut out = format!("error: {}", diagnostic.message);
+    if diagnostic.trace.is_empty() {
+        push_source(&mut out, "", source, diagnostic.span);
+    } else {
+        // At most 8 frames: otherwise the first 3, a count, and the last 3 (spec §6.2).
+        let frames = &diagnostic.trace;
+        let shown: Vec<Option<usize>> = if frames.len() > 8 {
+            (0..3)
+                .map(Some)
+                .chain(std::iter::once(None))
+                .chain((frames.len() - 3..frames.len()).map(Some))
+                .collect()
+        } else {
+            (0..frames.len()).map(Some).collect()
+        };
+        for entry in shown {
+            let Some(i) = entry else {
+                let _ = write!(out, "\n  … {} more calls …", frames.len() - 6);
+                continue;
+            };
+            let frame = &frames[i];
+            let place = frame
+                .function
+                .as_ref()
+                .map_or_else(|| "input".to_owned(), |name| format!("#{name}"));
+            let label = if i == 0 {
+                format!("in {place}: ")
+            } else {
+                format!("called from {place}: ")
+            };
+            push_source(&mut out, &label, &frame.source, frame.span);
+        }
+    }
+    for hint in &diagnostic.hints {
+        out.push_str("\n  hint: ");
+        out.push_str(hint);
+    }
+    out
+}
 
+/// Adds `  <label><line>` and the caret line under `span`.
+fn push_source(out: &mut String, label: &str, source: &str, span: Span) {
     // Find the line that holds the start of the span, and the column within it.
     let mut line_start = 0;
     let mut line = "";
@@ -34,34 +102,22 @@ pub fn format_diagnostic(diagnostic: &Diagnostic, source: &str) -> String {
         let len = text.chars().count();
         line = text;
         line_start = position;
-        if diagnostic.span.start <= position + len {
+        if span.start <= position + len {
             break;
         }
         position += len + 1;
     }
     let line_len = line.chars().count();
-    let column = diagnostic
-        .span
-        .start
-        .saturating_sub(line_start)
-        .min(line_len);
-    let end = diagnostic
-        .span
-        .end
-        .saturating_sub(line_start)
-        .clamp(column, line_len);
+    let column = span.start.saturating_sub(line_start).min(line_len);
+    let end = span.end.saturating_sub(line_start).clamp(column, line_len);
     let width = (end - column).max(1);
 
     out.push_str("\n  ");
+    out.push_str(label);
     out.extend(line.chars().map(|c| if c == '\t' { ' ' } else { c }));
     out.push_str("\n  ");
-    out.push_str(&" ".repeat(column));
+    out.push_str(&" ".repeat(label.chars().count() + column));
     out.push_str(&"^".repeat(width));
-    for hint in &diagnostic.hints {
-        out.push_str("\n  hint: ");
-        out.push_str(hint);
-    }
-    out
 }
 
 #[cfg(test)]

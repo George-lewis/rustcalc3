@@ -641,6 +641,7 @@ pub(crate) fn enclose(x: &Real, w: u64) -> Result<Option<(BigInt, BigInt, i64)>,
 }
 
 /// m with |x − m·2^p| < 2^p.
+#[cfg(test)]
 pub(crate) fn approx(x: &Real, p: i64) -> Result<BigInt, TooComplex> {
     if p < -MAX_STEP_BITS {
         return Err(TooComplex::Precision);

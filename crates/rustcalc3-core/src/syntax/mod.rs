@@ -5,7 +5,7 @@ pub(crate) mod command;
 pub(crate) mod lexer;
 pub(crate) mod parser;
 pub(crate) mod render;
-mod suggest;
+pub(crate) mod suggest;
 #[cfg(test)]
 mod tests;
 pub(crate) mod token;

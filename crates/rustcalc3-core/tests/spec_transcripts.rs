@@ -12,7 +12,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use rustcalc3_core::text::{format_diagnostic, format_outcome};
+use rustcalc3_core::text::{format_diagnostic, format_note, format_outcome};
 use rustcalc3_core::{Config, Session, echo};
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -135,8 +135,12 @@ fn run(transcript: &Transcript) -> Option<String> {
         ..Config::default()
     });
     for step in &transcript.steps {
+        // stdout, then the note that the CLI prints on stderr (spec §6.4).
         let actual = match session.execute(&step.input) {
-            Ok(outcome) => format_outcome(&outcome),
+            Ok(outcome) => match format_note(&outcome) {
+                Some(note) => format!("{}\n{note}", format_outcome(&outcome)),
+                None => format_outcome(&outcome),
+            },
             Err(diagnostic) => format_diagnostic(&diagnostic, &step.input),
         };
         if actual != step.expected {

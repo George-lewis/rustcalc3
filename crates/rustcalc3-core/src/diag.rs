@@ -144,17 +144,30 @@ impl fmt::Display for Kind {
     }
 }
 
+/// One place in the call trace of a diagnostic (spec §6.2).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Frame {
+    /// The user function, without `#`; `None` for the input statement.
+    pub function: Option<String>,
+    /// The function's body source, or the input statement.
+    pub source: String,
+    /// In `source`: where the error is (first frame), or the call to the next inner frame.
+    pub span: Span,
+}
+
 /// A structured error (spec chapter 6).
-///
-/// The call trace (§6.2) is added in stage 4.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Diagnostic {
     pub kind: Kind,
     /// One line of text for people. Its wording is not stable.
     pub message: String,
-    /// Where the problem is, in the input statement.
+    /// Where the problem is: in the input statement, or, when `trace` is not empty, in the
+    /// source of `trace[0]`.
     pub span: Span,
     pub hints: Vec<String>,
+    /// For an error inside a user function: the error's place, then each call that led to it,
+    /// innermost first, ending with the input statement (spec §6.2). Empty otherwise.
+    pub trace: Vec<Frame>,
 }
 
 impl Diagnostic {
@@ -165,6 +178,7 @@ impl Diagnostic {
             message: message.into(),
             span,
             hints: Vec::new(),
+            trace: Vec::new(),
         }
     }
 
