@@ -11,7 +11,7 @@ rustcalc3 [OPTIONS] [EXPRESSION…]
 | Mode | Selected when | Behaviour |
 |---|---|---|
 | **One-shot** | one or more `EXPRESSION` arguments | Joins the arguments with single spaces and runs the result as **one** statement. Prints only the value. |
-| **Script** | `-f FILE`, or stdin is not a terminal | Runs each line of the file or stdin as a statement (§5.4). |
+| **Script** | `-f FILE`, or stdin is not a terminal | Runs each statement of the file or stdin: one per line, except blocks (§5.4). |
 | **REPL** | no arguments, and stdin is a terminal | Interactive session (§5.3). |
 
 `-f` together with `EXPRESSION` arguments is a usage error.
@@ -39,7 +39,7 @@ An invalid option or value is a usage error: a message on stderr, then exit code
 - Before the first prompt, the RC file runs (§5.5).
 - The prompt is `> `. Line editing, history navigation and history search come from the line
   editor.
-- Each line is one statement. On success, the output (§5.6) goes to **stdout**. On error, the
+- Each line is one statement, except while a block is open (below). On success, the output (§5.6) goes to **stdout**. On error, the
   diagnostic (§6) goes to **stderr**. Both are followed by a newline. Then the prompt is shown
   again.
 - Empty statements (§2.1) print nothing and are not added to history.
@@ -59,16 +59,16 @@ An invalid option or value is a usage error: a message on stderr, then exit code
   location cannot be found, history is kept for the session only.
 - A statement with a block is one history entry, with its lines joined by newlines; recalling it
   brings back all its lines.
-- Each accepted line (successful or not, but not empty) is **appended at once**, so that history
-  is not lost if the program ends abnormally. A line that is the same as the line before it is
-  not added again.
+- Each accepted statement (successful or not, but not empty) is **appended at once**, so that
+  history is not lost if the program ends abnormally. A statement that is the same as the one
+  before it is not added again.
 - At most 1000 entries are kept.
 - A history file that cannot be read or written gives one warning on stderr. The REPL still
   starts. History problems MUST NOT stop the REPL.
 
 ## 5.4 Script mode
 
-- Runs each line in order, in one session, after the RC file.
+- Runs each statement in order, in one session, after the RC file.
 - Successful statements print as in the REPL (§5.6). With `--no-echo` (the default), only the
   value is printed for expressions and assignments, and definitions print nothing. List commands
   always print their list.
@@ -92,8 +92,8 @@ $ printf '$r = 2\npi $r^2\n' | rustcalc3 --no-rc
 - It runs in REPL, script **and one-shot** mode, so that user functions and variables can be used
   everywhere. `--no-rc` turns it off.
 - Its statements run like script lines, but **silently**: a successful statement prints nothing.
-- An error prints `rc:LINE:` (lines count from 1), then the diagnostic, on stderr. Execution
-  continues with the next line. RC errors do not change the exit code of a one-shot or script
+- An error prints `rc:LINE:` (lines count from 1, chosen as in §5.4), then the diagnostic, on
+  stderr. Execution continues with the next statement. RC errors do not change the exit code of a one-shot or script
   run.
 - If the default RC file does not exist, nothing happens: no file is created and nothing is
   printed. `--init-rc` creates a template on request. If a file named with `--rc` or `RUSTCALC3_RC` does not exist, that is an error
@@ -112,10 +112,13 @@ $g = 9.80665          // standard gravity
 | Statement | REPL output (stdout) |
 |---|---|
 | expression | `[ <echo> ] => <value>` |
-| variable assignment | `[ $<name> = <echo of expr> ] => <value>` |
+| variable assignment | `[ $<name> = <echo of body> ] => <value>` |
 | function definition | `[ #<name>(<$params, …>) = <echo of body> ]` |
 | `$` | one `[ $<name> => <value> ]` line per variable, sorted, or `No variables` |
 | `#` | one `[ #<name>(<$params, …>) = <echo of body> ]` line per function, sorted, or `No functions` |
+| command | the output in §3.9 |
+
+A result that is marked approximately decided is followed by a note on **stderr** (§6.4).
 
 `<value>` uses the result format (§3.2.1). `<echo>` uses the canonical rendering (§2.7).
 
@@ -132,8 +135,10 @@ $ rustcalc3 2 + 3 '*' 4
 14
 ```
 
-Shells give special meaning to `*`, `!`, `$`, `#`, `(` and `)`. Users SHOULD quote the expression
-in single quotes. The help text MUST say so.
+Shells give special meaning to `*`, `!`, `$`, `#`, `(`, `)`, `{`, `}`, `;` and `'`. Users SHOULD
+quote the expression in single quotes. The help text MUST say so. A radix literal (`16'ff`)
+contains `'`, so inside single quotes it must be written as `16'\''ff`; the `0x`, `0o` and `0b`
+prefixes avoid this.
 
 ## 5.7 Colour
 
@@ -151,6 +156,8 @@ Colours for each role (§2.7). These values are a SHOULD, not a MUST:
 | function (user) | magenta, bold, `#` not bold |
 | variable | green, bold, `$` not bold |
 | constant | yellow |
+| unit | yellow |
+| keyword (`to`, `where`, target words) | cyan |
 | paren | red |
 | result value | blue |
 | `=` in definitions | cyan |

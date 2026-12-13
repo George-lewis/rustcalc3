@@ -2,7 +2,8 @@
 
 The first symbol or name in each row is the **primary** form. The echo uses it (§2.7). Builtin
 words are matched without regard to case: `SIN`, `Pi` and `MOD` work. No name appears in two
-tables.
+tables, and no builtin word is also a unit word, except `min` (§2.2.4). Quantities with units
+follow the extra rules in §7.5 and §7.6.
 
 ## 4.1 Operators
 
@@ -33,7 +34,7 @@ treated as equal and the result is marked approximately decided (`≈ 1`, with a
 
 ## 4.2 Functions
 
-All angles are in radians. A function can be called with parentheses, paren-less or bare (§2.4).
+Angles are in radians, unless written with an angle unit such as `30°` (§7.8). A function can be called with parentheses, paren-less or bare (§2.4).
 A paren-less application always passes one argument, and a bare call passes none. Functions that
 need a different number of arguments give an *arity* error when used that way.
 
@@ -58,7 +59,7 @@ A value is **true** when it is non-zero. For a computed real, "is it zero?" is a
 | `ln` | 1 | natural logarithm. The form `ln(n)` where §3.1.2 allows it. **Domain error** for input ≤ 0 |
 | `log` | 1 | base-10 logarithm. Exact for powers of 10 (`log 1000` = 3). **Domain error** for input ≤ 0 |
 | `log2` | 1 | base-2 logarithm. Exact for powers of 2. **Domain error** for input ≤ 0 |
-| `hypot` | 2 | √(*a*² + *b*²), without intermediate overflow |
+| `hypot` | 2 | √(*a*² + *b*²) |
 
 ### 4.2.3 Trigonometry
 
@@ -91,7 +92,8 @@ A value is **true** when it is non-zero. For a computed real, "is it zero?" is a
 | `randf`, `randfloat` | 2 | a random rational *a* + (*b* − *a*)·*k*/2<sup>64</sup>, with *k* uniform in [0, 2<sup>64</sup>]. *a* ≤ *b* is required; otherwise **domain error** |
 | `randi`, `randint` | 2 | a uniformly distributed integer in [⌈*a*⌉, ⌊*b*⌋]. The range MUST NOT be empty; otherwise **domain error** |
 
-`max 3` (paren-less, one argument) is valid and equals 3.
+`max 3` (paren-less, one argument) is valid and equals 3. Lowercase `min` without `(` is the
+minute unit (§2.2.4), so `min 3` is 3 minutes; write `min(3)` or `MIN 3` for the function.
 
 ### 4.2.6 Bitwise
 

@@ -53,11 +53,11 @@ in a **session** that remembers variables and functions until it ends.
 | Term | Meaning |
 |---|---|
 | **Session** | The state that persists between statements: variables, functions, settings and the random number generator. |
-| **Statement** | One line of input: an expression, an assignment, a definition or a command. |
-| **Expression** | A combination of values and operations that evaluates to one number. |
+| **Statement** | One line of input (or several, for a block, §2.5.2): an expression, an assignment, a definition or a command. |
+| **Expression** | A combination of values and operations that evaluates to one value: a number, possibly with a unit (§7.1). |
 | **Builtin** | An operator, function or constant that rustcalc3 provides (§4). |
-| **Variable** | A named number in the session. It is written with a `$` sigil: `$rate`. |
-| **User function** | A named, parameterized expression in the session. It is written with a `#` sigil: `#area`. |
+| **Variable** | A named value in the session. It is written with a `$` sigil: `$rate`. |
+| **User function** | A named, parameterized body (an expression, with optional local bindings) in the session. It is written with a `#` sigil: `#area`. |
 | **Echo** | The canonical rendering of an accepted statement that is printed with its result. |
 | **Span** | A half-open range `[start, end)` of character positions in a source string. |
 | **Diagnostic** | A structured error: kind, message, spans and call trace. |
@@ -70,6 +70,7 @@ in a **session** that remembers variables and functions until it ends.
 - §4 Builtins — the reference table.
 - §5 CLI — the program around the engine.
 - §6 Diagnostics — every error and how it is shown.
+- §7 Units — quantities, unit names, conversion with `to`.
 
 All examples use the plain output style: no colour, default settings (§5.7). Results are
 formatted as in §3.2.

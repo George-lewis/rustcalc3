@@ -19,7 +19,7 @@ in the session (goal G2). Names are resolved later, during evaluation (§3).
 
 ## 2.2 Lexical structure
 
-The lexer turns a line into tokens. At each position it skips whitespace (Unicode `White_Space`),
+The lexer turns a statement into tokens. At each position it skips whitespace (Unicode `White_Space`),
 then reads the **longest** token that matches the rules below. Whitespace has no meaning, except
 that it separates tokens: `2 3` is two numbers and `23` is one.
 
@@ -52,7 +52,9 @@ digit     = "0" … "9" ;
 - `_` is a digit separator with no value: `1_000_000` is 1000000. It is allowed only between two
   digits. The echo leaves it out (§2.7).
 - **Malformed numbers.** The lexer first takes the longest run of digits, `.` and `_`. If that run
-  does not match `number`, the whole run is one *malformed number* error. Examples: `1.2.3`,
+  is `0` followed by a lowercase `x`, `o` or `b`, or is followed directly by `'`, it is a based
+  literal instead (see *Other bases* below). Otherwise, if the run does not match `number`, the
+  whole run is one *malformed number* error. Examples: `1.2.3`,
   `1..2`, `.`, `1__0`, `_1` (the last one is a name, not a number).
 - A number is always non-negative. `-3` is the prefix operator `-` applied to `3`.
 - The value of a literal is the **exact** decimal value, as a rational (§3.1): `0.1` is exactly
@@ -113,21 +115,25 @@ word      = ident ;
 A bare `word` is classified **when it is lexed**, from fixed tables. The **keywords** `to` (§7.7)
 and `where` (§2.5.2) come first: they are always keyword tokens, and no other table may use them.
 The words after `to` that name a target (`written`, `best`, `base`, `hex`, `oct`, `bin`, `dec`,
-`radix`) have that meaning only directly after `to`. Steps 1–3 ignore case
-(`SIN`, `Sin` and `sin` are the same word). Unit symbols (step 4) match case exactly (§7.2.3):
+`radix`) have that meaning only directly after `to`. Keywords, target words and steps 1–3 ignore
+case (`SIN`, `Sin` and `sin` are the same word). Unit symbols (step 4) match case exactly
+(§7.2.3).
+
+One rule comes before the steps: the word `min`, spelled exactly so (lowercase) and **not**
+followed by `(`, is the minute unit. Every other `min` (`min(3, 4)`, `MIN 3 4`) is the function.
+Otherwise a word is:
 
 1. a **word operator** (§4.1), for example `plus` or `times` — an infix or postfix operator token;
 2. a **builtin function** name (§4.2), for example `sin` or `max` — a function-name token;
 3. a **constant** name (§4.3), for example `pi`, `π` or `e` — a constant token;
-4. a **unit** symbol, prefixed unit or long unit name (§7.2) — a unit token. Exception: the word
-   `min`, spelled exactly so and not followed by `(`, is the minute unit, not the function;
+4. a **unit** symbol, prefixed unit or long unit name (§7.2) — a unit token;
 5. anything else — an **unknown word** token. The lexer does not reject it. The parser reports
    *unknown name* (with a "did you mean" suggestion if a builtin name is within edit distance 2,
    §6) when the word is used as an operand. In a parameter list, it reports *invalid parameter*
    instead (§2.5).
 
-The tables MUST NOT share any name, apart from the `min` rule above. The whole word is always matched, never part of it: `pie` is
-an unknown name, not `pi` followed by `e`.
+The tables MUST NOT share any name, apart from the `min` rule above. The whole word is always
+matched, never part of it: `pie` is an unknown name, not `pi` followed by `e`.
 
 ### 2.2.5 Symbols
 
@@ -151,7 +157,7 @@ an unknown name, not `pi` followed by `e`.
 | comma | `,` | |
 | assign | `=` | only valid as described in §2.5 |
 | colon | `:` | only valid as the first token of a line (§2.5.1) |
-| lbrace, rbrace | `{` `}` | blocks (§2.5.2) |
+| lbrace, rbrace | `{` `}` | blocks (§2.5.2). A `}` with no open `{` is an *unexpected token* |
 | semicolon | `;` | separates items in a block (§2.5.2); anywhere else it is an *unexpected token* |
 | degree, temperature scale, superscript power, arrow, middle dot | `°` `°C` `°F` `⁻²` `->` `·` | units (§7.4) |
 
@@ -313,7 +319,7 @@ an *arity* error.
 
 ```
 line        = [ statement ] [ comment ] ;
-statement   = command | list_vars | list_funcs | var_assign | func_def | expr ;
+statement   = command | list_vars | list_funcs | var_assign | func_def | body ;
 command     = ":" name { argument } ;          (* see §2.5.1 *)
 list_vars   = DOLLAR ;
 list_funcs  = HASH ;
@@ -322,7 +328,7 @@ func_def    = function { variable } "=" body ;
 body        = block | expr [ where_clause ] ;     (* §2.5.2 *)
 ```
 
-An expression statement is also a `body`: `statement = … | body`.
+An expression statement is a `body`, so it can have local bindings too.
 
 The statement kind is decided from the first tokens:
 
@@ -332,18 +338,21 @@ The statement kind is decided from the first tokens:
 | `$` alone | list variables |
 | `#` alone | list functions |
 | `variable "="` | variable assignment |
-| `function`, then any tokens, then `=` | function definition. Each token between the name and `=` MUST be a `variable` |
+| `function`, then any tokens, then `=`, with no `where` before that `=` | function definition. Each token between the name and `=` MUST be a `variable` |
 | anything else | expression |
 
 Rules:
 
-- `=` anywhere other than in the positions above is an *unexpected token* error at the `=`.
+- `=` anywhere other than in the positions above, or in a binding (§2.5.2), is an *unexpected
+  token* error at the `=`.
   Examples: `$x + 1 = 2`, `= 5`, `$a = $b = 1`.
-- A definition with nothing after `=` is an *expected expression* error at the end of the line.
+- A definition with nothing after `=` is an *expected expression* error at the end of the statement.
+- `#f(2) + $a where $a = 1` is an expression statement, because `where` comes before the first
+  `=`.
 - Each parameter of a function definition MUST be a `variable`. `#f x = x` is an error at `x`
   that suggests `$x`. Parameter names MUST be distinct (error: *duplicate parameter*).
 - The body of a function definition is parsed **when it is defined**, so syntax errors are found
-  at once. Names in the body are resolved when the function is called (§3.5).
+  at once. Names in the body are resolved when the function is called (§3.3, §3.6.2).
 
 ### 2.5.2 Local bindings: `where` and blocks
 
@@ -388,6 +397,7 @@ binding      = variable "=" expr ;
 - **Echo** (§2.7): a block is shown on one line, with items separated by `; `:
   `{ $vx = $v × cos($th); $vy = $v × sin($th); $t = 2 × $vy ÷ (9.81 m/s²); $vx × $t }`. A
   `where` clause is shown as `… where $s = $a^2 + $b^2, …`. Comments are not shown.
+
 ### 2.5.1 Commands
 
 A line whose first non-whitespace character is `:` is a **command**. Commands do not use the
@@ -395,8 +405,8 @@ expression lexer. After the `:`:
 
 - `name` is the longest run of ASCII letters. It is matched without regard to case.
 - The arguments are the remaining words, separated by whitespace, up to a `//` comment or the end
-  of the line. Each argument is a variable (`$x`), a function (`#f`), a setting name, or a number
-  literal (§2.2.2), depending on the command.
+  of the line. Each argument is a variable (`$x`), a function (`#f`), a setting name, a setting
+  value word (`fraction`, `hex`, `strict`, …), or a decimal integer, depending on the command.
 
 The commands and what they do are in §3.9.
 
@@ -404,8 +414,8 @@ The commands and what they do are in §3.9.
 
 - Nesting depth (parentheses, calls, applications, signs, powers) MUST be limited. The default is
   256. Going past it is an *expression too deep* error. It MUST NOT overflow the stack.
-- Line length is not limited by the spec. Implementations MAY reject lines over 64 KiB with an
-  *input too long* error.
+- Statement length is not limited by the spec. Implementations MAY reject statements over 64 KiB
+  with an *input too long* error.
 
 ## 2.7 Canonical rendering (echo)
 
@@ -413,14 +423,16 @@ Each accepted statement is printed back in canonical form (goal G3). The renderi
 from the parsed structure, not from the source text, using these rules:
 
 1. Each builtin is shown with its **primary symbol** (§4): `+ - × ÷ % ^ ! √ π τ φ e` and
-   `< ≤ > ≥ == ≠`. Builtin function names are shown in lower case.
-2. Juxtaposition is shown as an explicit ` × `.
+   `< ≤ > ≥ == ≠`. Builtin function names, keywords and target words are shown in lower case;
+   `->` is shown as `to`, with one space on each side.
+2. Juxtaposition is shown as an explicit ` × `, except before a unit (§7.5.4).
 3. Paren-less applications and bare calls are shown as calls with parentheses: `sin(π)`,
    `#two()`. `√` is followed directly by `(`: `√(2)`.
 4. Parentheses the user wrote are kept, including redundant ones: `((1))` is shown as `((1))`.
    No other parentheses are added.
-5. Numbers are shown in the literal format of §3.2.2: their exact value, normalised. `10.`
-   becomes `10`, `1_000` becomes `1000`, `1e3` becomes `1000`.
+5. Decimal numbers are shown in the literal format of §3.2.2: their exact value, normalised. `10.`
+   becomes `10`, `1_000` becomes `1000`, `1e3` becomes `1000`. Based literals are shown as
+   written, without `_` (§2.2.2).
 6. Spacing:
    - one space on each side of infix `+ - × ÷ %` and of comparisons;
    - no space around `^`, before `!`, after a prefix sign, or between a function name and `(`;
@@ -434,5 +446,5 @@ as *s*, apart from two things: how calls were written (paren-less, bare or paren
 whether a multiplication was implicit or explicit. This property is tested (see design/testing.md).
 
 The renderer gives each piece of output a **role**: number, operator, function, constant,
-variable, paren, punctuation. The CLI uses the role to choose a colour (§5.7). The core does not
+variable, unit, keyword, paren, punctuation. The CLI uses the role to choose a colour (§5.7). The core does not
 choose colours.

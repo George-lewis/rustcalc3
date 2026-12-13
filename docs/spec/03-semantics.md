@@ -36,6 +36,7 @@ value is displayed (§3.2):
 | `÷` of two forms with the same constant | rational (`τ ÷ π` = 2) |
 | `×` of two square-root forms | rational or form (`√2 × √2` = 2, `√2 × √3` = `√6`) |
 | `sqrt` of a rational *r* ≥ 0 | rational if *r* is a perfect square; otherwise the form *a*√*n* with *n* square-free (`√8` = `2√2`, `√(9/2)` = `3√2/2`) |
+| `^` of a form by an integer *n* | rational, form or computed real: `√2^2` = 2, `√2^3` = `2√2`, `(e^r)^n` = `e^(rn)`, `(2π)^1` = `2π`; other powers of π and `ln` forms (`π^2`) are computed reals |
 | `^` with a rational base and a rational exponent *p*/*q* | rational if the result is rational (`8^(2/3)` = 4); otherwise a form if *q* = 2; otherwise a computed real |
 | `exp` of a rational *r*; `ln` of a rational *r* > 0 | the form `e^r`; the form `ln(r)` (`exp 0` = 1 and `ln 1` = 0 are rational) |
 | `exp(ln r)`, `ln(e^r)` | rational *r* |
@@ -66,6 +67,7 @@ Some operations must **decide** something about a value:
 - comparisons (`<`, `==`, …);
 - the truth of a value in `if`, `and`, `or` and `not` (is it zero?);
 - `floor ceil trunc round sign %`, `max` and `min`;
+- integer checks (`fact`, the bitwise functions, `randi`);
 - domain checks (is the divisor zero? is the argument of `sqrt` negative?);
 - rounding for display (§3.2).
 
@@ -203,6 +205,9 @@ base = 7
   exactly. Otherwise it is rounded correctly to *P* significant base-*N* digits (§3.2.1), trailing
   zeros are removed, and it is marked with `≈`: `0.1 to bin` → `≈ 2'0.0001100110011`. Forms are
   shown only as digits: `π to hex` → `≈ 16'3.243f6a888`.
+- The base is **not** stored with the value. After `$x = 255 to hex`, the result is shown as
+  `0xff`, but `$x` is later shown in the session's `base`. (Unit conversions are different: the
+  display unit is part of the value, §7.1.)
 - `N` in `to radix N` MUST be an integer literal from 2 to 36. Otherwise the error is *invalid
   argument*.
 - A base conversion needs a dimensionless value (chapter 7). Otherwise the error is *invalid
@@ -245,7 +250,7 @@ error: cannot show a value with units in another base
 
 ## 3.3 Evaluation
 
-- An expression evaluates to one number. Operands and arguments are evaluated **left to right**.
+- An expression evaluates to one value (§3.1, §7.1). Operands and arguments are evaluated **left to right**.
   The order can be observed through the random builtins (§3.8).
 - The exceptions are `if`, `and` and `or` (§4.2.1). `if(c, a, b)` evaluates `c` first, then
   **only** the branch it chooses. `and` and `or` evaluate their second argument only when the
@@ -253,18 +258,19 @@ error: cannot show a value with units in another base
 - The meaning of each operator and builtin function is given in §4.
 - A name is resolved when evaluation reaches it:
   - `$name` — first a parameter of the function being evaluated, if there is one (§3.6.3); then
-    a session variable. Otherwise the error is *unknown variable*.
+    a local of the statement or function body (§3.6.5); then a session variable. Otherwise the
+    error is *unknown variable*.
   - `#name` — a session function. Otherwise the error is *unknown function*.
-  - Builtin words were already resolved by the lexer (§2.2.4).
+  - Builtin words and unit words were already resolved by the lexer (§2.2.4).
 - **Atomic statements.** If a statement fails, the session MUST be exactly as it was before the
   statement. No variable, function or `$ans` changes. The random number generator is the only
   exception: it MAY have advanced.
 
 ## 3.4 Variables
 
-- `$name = expr` evaluates `expr` in the current session, then binds `name` to the result. It
-  creates the variable or replaces its value.
-- Inside `expr`, `$name` refers to the **old** value: `$n = $n + 1` increments. If `$n` is not
+- `$name = body` evaluates the body (an expression, with optional local bindings, §3.6.5) in the
+  current session, then binds `name` to the result. It creates the variable or replaces its value.
+- Inside the body, `$name` refers to the **old** value: `$n = $n + 1` increments. If `$n` is not
   defined, this is an *unknown variable* error.
 - Variables and functions are separate namespaces: `$area` and `#area` can both exist. Builtin
   names are a third namespace: `$pi` is an ordinary variable and does not hide the constant `pi`.
@@ -427,7 +433,7 @@ error: unknown variable `$r`
 … }
 [ #range($v, $th) = { $vx = $v × cos($th); $vy = $v × sin($th); $t = 2 × $vy ÷ (9.81 m/s²); $vx × $t } ]
 > #range(20 m/s, 30°)
-[ #range(20 m/s, 30°) ] => ≈ 35.31194307 m
+[ #range(20 m/s, 30°) ] => 20000√3/981 m ≈ 35.31194307 m
 > $a where $a = $b, $b = 1
 error: local `$b` is used before it is bound
   $a where $a = $b, $b = 1

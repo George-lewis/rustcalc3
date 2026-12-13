@@ -13,8 +13,8 @@ Every value is a **quantity**. A quantity has three parts:
 - a **display unit**: the units the value is shown in (§7.5). The display unit never changes the
   value. It only changes how the value is shown, and how rounding functions round (§7.6).
 
-A quantity whose powers are all zero is **dimensionless**. It is shown and used like a plain
-number. Every value from chapters 2–6 is a dimensionless quantity, so their rules are unchanged.
+A quantity whose powers are all zero is **dimensionless**. It is used like a plain number, and
+shown like one unless it carries an angle unit (§7.8). Every value from chapters 2–6 is a dimensionless quantity, so their rules are unchanged.
 
 | Base dimension | SI base unit | Name used in messages |
 |---|---|---|
@@ -120,7 +120,7 @@ All factors are exact by definition. Factors involving π are exact forms (§3.1
 | `bit` | bit | 1 bit |
 | `B` | byte | 8 bit |
 
-**Temperature scales** (only allowed as described in §7.7): `°C` (also `degC`, long name
+**Temperature scales** (only allowed as described in §7.9): `°C` (also `degC`, long name
 `celsius`) and `°F` (also `degF`, long name `fahrenheit`).
 
 ### 7.2.2 Prefixes
@@ -161,8 +161,9 @@ Unit words are a fourth kind of builtin word (§2.2.4). A word is classified lik
 
 Fixed rules settle the clashes:
 
-- `min` is the **minute**, unless the next token is `(`. Then it is the function `min(…)`. This
-  is a syntactic rule, like the one in §2.3.
+- `min`, spelled in lowercase, is the **minute**, unless the next token is `(`. Then, and in any
+  other spelling (`MIN`), it is the function (§2.2.4). This is a syntactic rule, like the one in
+  §2.3.
 - An exact unit name wins over a prefix + unit split: `h` is hour (not hecto), `d` is day,
   `cd` is candela, `Pa` is pascal, `min` is minute (not milli-inch), `ft` is foot.
 - `C` is the coulomb. Celsius is `°C` or `degC`.
@@ -202,7 +203,7 @@ literal is a `primary` (§2.3), so it binds tighter than any operator:
 ```
 quantity_literal = number unit_seq ;
 unit_seq         = unit_factor { [ "·" | "⋅" ] unit_factor | "/" unit_factor } ;
-unit_factor      = unit_word [ unit_power ] ;
+unit_factor      = ( unit_word | "°" ) [ unit_power ] ;
 unit_power       = "^" [ "-" ] digits | superscript_power ;
 ```
 
@@ -236,7 +237,7 @@ works the same as `^` with that integer, on any operand: `m²` = `m^2`, `s⁻¹`
 | temperature scale | `°C`, `°F` | one token each |
 | superscript power | `⁻`? `⁰-⁹`+ | §7.3.3 |
 | arrow | `->` | the same as `to`. Longest match applies, so `2->3` is `2 to 3` (an *invalid conversion* error) |
-| middle dot | `·` (U+00B7), `⋅` (U+22C5) | unit product inside a quantity literal; elsewhere `⋅` is `×` (§2.2.5) |
+| middle dot | `·` (U+00B7), `⋅` (U+22C5) | unit product inside a quantity literal; elsewhere both are `×` (§2.2.5) |
 
 `µ` (U+00B5), `μ` (U+03BC) and `Ω` (U+03A9, and the ohm sign U+2126) are identifier characters,
 so `µs` and `kΩ` lex as words.
@@ -267,8 +268,11 @@ The session setting `units` (§3.9) chooses the default display, one of `written
    and powers are added. A unit whose power becomes 0 is removed. Different units with different
    dimensions are never merged: `A·V` stays `A·V`.
 3. `+`, `-`, `max`, `min` and `%` give the result in the **left operand's** display unit.
-4. Builtin functions keep their argument's display unit, or the first argument's.
-5. If every unit cancels, the result is dimensionless and shown without a unit.
+4. `abs`, `max`, `min`, `hypot`, the rounding functions and `randi`/`randf` keep the display unit
+   of their first argument. `sqrt` and `cbrt` keep its units with the powers divided by 2 or 3.
+   The functions that need a dimensionless argument (§7.6) return a plain number: `sin(30°)` is
+   `0.5`, not `0.5°`.
+5. If every unit cancels, the result is shown without a unit.
 6. Prefixes are never changed automatically: `1500 m` stays `1500 m`.
 
 **`best`.** The value is shown in one named unit where possible:
@@ -276,13 +280,15 @@ The session setting `units` (§3.9) chooses the default display, one of `written
 1. If the dimension equals that of one of these units, that unit is used: `N Pa J W C V F Ω S
    Wb T H Hz`, checked in this order (`Bq`, `Gy`, `Sv`, `lm`, `lx` and `kat` are never chosen,
    because they share dimensions with other units). A single base dimension uses its base unit
-   (`m`, `g`, `s`, `A`, `K`, `mol`, `cd`, `B` for information). Otherwise the SI base form is
-   used, as in `base`.
+   (`m`, `g`, `s`, `A`, `K`, `mol`, `cd`, `B` for information). A dimensionless value has no
+   unit (angles are shown in radians, as plain numbers). Otherwise the SI base form is used, as
+   in `base`.
 2. For a single prefixable unit, the SI prefix with an exponent divisible by 3 is chosen so that
    1 ≤ |number| < 1000. For mass the prefix goes on `g`. If no prefix gives that range, the
    nearest one is used.
 
-**`base`.** The SI base units, in the order `kg m s A K mol cd bit`: `5 km/h to base` gives
+**`base`.** The SI base units, in the order `kg m s A K mol cd bit`; a dimensionless value has
+no unit: `5 km/h to base` gives
 `≈ 1.388888889 m/s`.
 
 ### 7.5.3 How units are written in output
@@ -308,6 +314,8 @@ Quantities in the echo (§2.7) follow §7.5.3, plus these rules:
 
 - A quantity literal is shown as number, space, units: `5 km/h`, `9.81 m/s²`.
 - A unit word juxtaposed with an operand is shown with a space, not `×`: `$x m`, `(5 + 3) km`.
+  Exception: if the operand ends with a number literal, ` × ` is shown, so that the echo does not
+  read back as a quantity literal: `2^3 m` is shown as `2^3 × m`.
 - Superscript powers in the input are shown as superscripts; `^` on a unit is shown as a
   superscript too.
 - Unit symbols are shown exactly as written; long names are shown as the symbol, except where
@@ -320,9 +328,9 @@ Quantities in the echo (§2.7) follow §7.5.3, plus these rules:
 | `abs`, `max`, `min`, `sign` | any dimension; `max` and `min` need equal dimensions. `sign` returns a dimensionless value |
 | `sqrt`, `cbrt` | every power MUST be divisible by 2 (or 3); the powers are halved (or divided by 3). Otherwise *invalid power* |
 | `hypot` | equal dimensions; the result has that dimension |
-| `floor`, `ceil`, `trunc`, `round` | **round the number as shown in the display unit**: `round(2.567 km)` = 3 km, `round(2.567 km to m)` = 2567 m. This is the only place where the display unit affects a value |
-| `sin cos tan sinh cosh tanh exp ln log log2 asin acos atan atan2 fact` | dimensionless input (angles count as dimensionless); otherwise *needs dimensionless* |
-| `randi`, `randf` | equal dimensions; the result has that dimension |
+| `floor`, `ceil`, `trunc`, `round` | **round the number as shown in the display unit**: `round(2.567 km)` = 3 km, `round(2.567 km to m)` = 2567 m. These and `randi` are the only places where the display unit affects a value |
+| `sin cos tan sinh cosh tanh exp ln log log2 asin acos atan atan2 fact band bor bxor bnot shl shr` | dimensionless input (angles count as dimensionless); otherwise *needs dimensionless*. The result is a plain number |
+| `randi`, `randf` | equal dimensions; the result has that dimension. `randi` picks an integer in the display unit of its first argument: `randi(1 km, 3 km)` is 1, 2 or 3 km |
 | `if`, `and`, `or`, `not` | the condition can have any dimension (true if non-zero); the branches can be any quantities |
 | comparisons | equal dimensions; the result is dimensionless |
 | user functions | no rules of their own: quantities pass through parameters and the body unchanged |
@@ -371,8 +379,10 @@ error: cannot convert length to time
 - `rad` = 1, `°` = `deg` = π/180, `grad` = π/200, `turn` = 2π. All of these are dimensionless, so
   `sin(30°)` works, and `sin(30)` means 30 radians.
 - In `written` display, angle units are kept and merged like units of one dimension:
-  `30° + 15°` → `45°`. A plain number added to an angle keeps the angle's unit, because both are
-  dimensionless: `30° + 1` is 30° + 1 rad, shown in degrees (≈ 87.29577951°).
+  `30° + 15°` → `45°`. A plain number and an angle can be added, because both are
+  dimensionless; the result takes the left operand's unit (§7.5.2): `30° + 1` is 30° + 1 rad,
+  shown in degrees (≈ 87.29577951°), and `1 + 30°` is shown as a plain number
+  (≈ 1.523598776).
 - Exact forms carry through: `sin(30°)` is exactly 0.5 (§3.1.1), and `90° to rad` is
   `π/2 rad ≈ 1.570796327 rad`.
 
@@ -455,7 +465,7 @@ error: cannot add length and time
   1 m + 1 s
   ^^^^^^^^^
 > #ke $m $v = $m $v^2 / 2
-[ #ke($m, $v) = $m × $v² ÷ 2 ]
+[ #ke($m, $v) = $m × $v^2 ÷ 2 ]
 > #ke(1200 kg, 100 km/h)
 [ #ke(1200 kg, 100 km/h) ] => 6000000 kg·km²/h²
 > #ke(1200 kg, 100 km/h) to kJ
