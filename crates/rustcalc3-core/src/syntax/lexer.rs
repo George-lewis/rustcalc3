@@ -310,7 +310,7 @@ impl Lexer {
         // The `min` rule comes before the tables (spec §2.2.4).
         if word == "min"
             && self.next_on_line() != Some('(')
-            && let Some(unit) = table::lookup("min")
+            && let Some(unit) = table::lookup_word("min")
         {
             self.push(TokenKind::Unit(unit), start);
             return;
@@ -324,7 +324,7 @@ impl Lexer {
             TokenKind::Builtin(f)
         } else if let Some(c) = builtins::constant(&folded) {
             TokenKind::Constant(c)
-        } else if let Some(unit) = table::lookup(&word) {
+        } else if let Some(unit) = table::lookup_word(&word) {
             TokenKind::Unit(unit)
         } else {
             TokenKind::Word(word)
@@ -362,12 +362,12 @@ impl Lexer {
             ('!', Some('=')) => (TokenKind::Op(Op::NotEqual), 2),
             ('°', Some('C' | 'F')) => {
                 let symbol: String = [c, next.unwrap_or('C')].iter().collect();
-                match table::lookup(&symbol) {
+                match table::lookup_word(&symbol) {
                     Some(unit) => (TokenKind::Unit(unit), 2),
                     None => return self.unexpected(start),
                 }
             }
-            ('°', _) => match table::lookup("°") {
+            ('°', _) => match table::lookup_word("°") {
                 Some(unit) => (TokenKind::Unit(unit), 1),
                 None => return self.unexpected(start),
             },
@@ -469,13 +469,7 @@ mod tests {
             TokenKind::Op(o) => format!("op:{o:?}"),
             TokenKind::Builtin(f) => format!("fn:{}", f.names()[0]),
             TokenKind::Constant(c) => format!("const:{c:?}"),
-            TokenKind::Unit(u) => {
-                let unit = u.unit.def().symbols[0];
-                match u.prefix {
-                    Some(p) => format!("unit:{}{unit}", p.def().symbols[0]),
-                    None => format!("unit:{unit}"),
-                }
-            }
+            TokenKind::Unit(u) => format!("unit:{}", u.unit.symbol()),
             TokenKind::Word(w) => format!("word:{w}"),
             TokenKind::Superscript(s) => {
                 format!("sup:{}{}", if s.negative { "-" } else { "" }, s.digits)

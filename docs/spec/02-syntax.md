@@ -200,7 +200,10 @@ How the choices are made:
 - `fn_name` followed by `(` is **always** a parenthesized call, whatever whitespace comes between.
   `sin (1+2)^2` is `(sin 3)²`.
 - `fn_name` followed by a token that can start an operand (§2.4.1), other than `(`, is a
-  paren-less **application**.
+  paren-less **application**. After a **builtin** function name, a `+` or `-` also starts the
+  argument: `sin -x` is `sin(-x)` and `√ -4` is `√(-4)`. (Every builtin takes at least one
+  argument, so a bare builtin call could never be valid.) After a user function name, a sign is
+  the infix operator: `#two + 1` is `#two() + 1`.
 - Otherwise `fn_name` is a **bare call** with no arguments.
 - In `product`, a following token that can start an operand begins a `juxtaposed` operand. A `+`
   or `-` at that point is always the infix operator: `2 -3` is `2 − 3`.
@@ -324,7 +327,8 @@ command     = ":" name { argument } ;          (* see §2.5.1 *)
 list_vars   = DOLLAR ;
 list_funcs  = HASH ;
 var_assign  = variable "=" body ;
-func_def    = function { variable } "=" body ;
+func_def    = function params "=" body ;
+params      = { variable } | "(" [ variable { "," variable } ] ")" ;
 body        = block | expr [ where_clause ] ;     (* §2.5.2 *)
 ```
 
@@ -338,7 +342,7 @@ The statement kind is decided from the first tokens:
 | `$` alone | list variables |
 | `#` alone | list functions |
 | `variable "="` | variable assignment |
-| `function`, then any tokens, then `=`, with no `where` before that `=` | function definition. Each token between the name and `=` MUST be a `variable` |
+| `function`, then any tokens, then `=`, with no `where` before that `=` | function definition. The tokens between the name and `=` MUST be `params`: variables, or variables in parentheses separated by commas, as the echo writes them (`#hyp($a, $b) = …`, `#two() = 2`) |
 | anything else | expression |
 
 Rules:

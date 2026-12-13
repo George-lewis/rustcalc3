@@ -13,7 +13,8 @@ and this plan is corrected.
 |---|---|---|
 | 0 | done | Workspace split into `rustcalc3-core` (library) and `rustcalc3` (CLI). 23 transcripts found, all pending (stage 4: 15, stage 5: 5, stage 6: 3). Dev-dependencies (`proptest`, `assert_cmd`) are added by the first stage that uses them |
 | 1 | done | Lexer with char spans; numbers in all bases; word classification with the `min` rule; name tables for builtins (`builtins`) and units/prefixes (`units::table`). Tests: one per §2.2 table, the unit ambiguity and clash tests (§7.2.3), and proptest no-panic runs. `Session::is_incomplete` uses the lexer. `proptest` added here |
-| 2–8 | not started | |
+| 2 | done | Parser, commands and echo with roles; public `echo()`. Flat chains keep the tree shallow; the nesting limit is checked on a 64 MiB thread (debug builds need about 6 MiB for 256 levels). The round-trip proptest (2000 cases) found three echo bugs, now fixed. The spec-echo test checks 126 echoes and 14 syntax errors from the spec. Spec fixes: a sign starts a builtin's argument (§2.3); `#f($a, $b) =` is a valid definition (§2.5); every power spelling works in unit powers (§7.3.2); §3.6.5 transcript corrected. `num-bigint` and `num-traits` added here, for the literal format |
+| 3–8 | not started | |
 
 ## 1. Principles
 
@@ -222,7 +223,8 @@ when its stage starts.
 |---|---|
 | 0 | `proptest`, `assert_cmd`, `predicates` (dev) |
 | 1 | `unicode-ident` |
-| 3 | `num-bigint`, `num-rational`, `num-integer`, `num-traits`; `realistic` (dev, oracle) |
+| 2 | `num-bigint`, `num-traits` |
+| 3 | `num-rational`, `num-integer`; `realistic` (dev, oracle) |
 | 4 | `rand`, `rand_chacha` |
 | 7 | `clap`, `rustyline` or `reedline`, `directories`, `anstream` + `anstyle`, `unicode-width` |
 

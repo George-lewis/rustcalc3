@@ -1,0 +1,10 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 3fc4e9b07288905bd42251142459d144f5a0e7b9b2a18e2b73c6516dd8c8d8ba # shrinks to source = "1 + 1 + 3 m^2²"
+cc 1098de1bf9cdca8c47cf016d2164e2c24a9b2ac26a34daebfbfce6de1e3827b2 # shrinks to source = "1 + km^1e3"
+cc fb5ecc9da227264f1521808caea594dd2a9b67c6d2a58fb219406911abade408 # shrinks to source = "1 + max(1, 30°^1e3 + 1)"
+cc 450640d68d9cde81dce6a3e5eb1e0dfa1b3292b24d529b7c060e71437d7ead89 # shrinks to source = "max(30°**3 m^2 + 1, 1)"

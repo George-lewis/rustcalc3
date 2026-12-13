@@ -1,6 +1,11 @@
 //! Lexer, parser and canonical rendering (spec chapter 2).
-//!
-//! Stage 1 adds the lexer. The parser and the echo are built in stage 2.
 
+pub(crate) mod ast;
+pub(crate) mod command;
 pub(crate) mod lexer;
+pub(crate) mod parser;
+pub(crate) mod render;
+mod suggest;
+#[cfg(test)]
+mod tests;
 pub(crate) mod token;

@@ -1,0 +1,331 @@
+//! Command lines (spec §2.5.1, §3.9). Commands do not use the expression lexer.
+
+use super::ast::{Command, NameArg};
+use super::suggest::closest;
+use crate::diag::{Diagnostic, Kind, Span};
+use crate::settings::{self, Setting};
+use crate::{Compare, Display, UnitDisplay};
+
+const COMMANDS: &[&str] = &[
+    "help", "quit", "q", "vars", "funcs", "unset", "clear", "set",
+];
+
+/// A whitespace-separated word of the command line, with its char span.
+struct Arg {
+    text: String,
+    span: Span,
+}
+
+/// Parses a line whose first non-whitespace character is `:`.
+pub(crate) fn parse(source: &str) -> Result<Command, Diagnostic> {
+    let chars: Vec<char> = source.chars().collect();
+    let colon = chars.iter().position(|&c| c == ':').unwrap_or(0);
+    let name_end = chars[colon + 1..]
+        .iter()
+        .position(|c| !c.is_ascii_alphabetic())
+        .map_or(chars.len(), |n| colon + 1 + n);
+    let name: String = chars[colon + 1..name_end].iter().collect();
+    let name_span = Span::new(colon, name_end);
+
+    // The arguments run up to a `//` comment or the end of the line.
+    let line_end = (name_end..chars.len())
+        .find(|&i| chars[i] == '/' && chars.get(i + 1) == Some(&'/'))
+        .unwrap_or(chars.len());
+    let mut args = Vec::new();
+    let mut i = name_end;
+    while i < line_end {
+        if chars[i].is_whitespace() {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        while i < line_end && !chars[i].is_whitespace() {
+            i += 1;
+        }
+        args.push(Arg {
+            text: chars[start..i].iter().collect(),
+            span: Span::new(start, i),
+        });
+    }
+    let end = Span::new(line_end, line_end);
+
+    let folded = name.to_ascii_lowercase();
+    let command = match folded.as_str() {
+        "help" => Command::Help,
+        "quit" | "q" => Command::Quit,
+        "vars" => Command::Vars,
+        "funcs" => Command::Funcs,
+        "clear" => Command::Clear,
+        "unset" => return unset(&args, end),
+        "set" => return set(&args, end),
+        _ => {
+            let mut diag = Diagnostic::new(
+                Kind::UnknownCommand,
+                format!("unknown command `:{name}`"),
+                name_span,
+            );
+            if let Some(s) = closest(&folded, COMMANDS.iter().copied()) {
+                diag = diag.with_hint(format!("did you mean `:{s}`?"));
+            }
+            return Err(diag);
+        }
+    };
+    no_more(&args, 0)?;
+    Ok(command)
+}
+
+fn no_more(args: &[Arg], used: usize) -> Result<(), Diagnostic> {
+    match args.get(used) {
+        Some(extra) => Err(Diagnostic::new(
+            Kind::InvalidArgument,
+            format!("unexpected argument `{}`", extra.text),
+            extra.span,
+        )),
+        None => Ok(()),
+    }
+}
+
+fn is_ident(s: &str) -> bool {
+    let mut chars = s.chars();
+    chars
+        .next()
+        .is_some_and(|c| c == '_' || unicode_ident::is_xid_start(c))
+        && chars.all(|c| c != '·' && unicode_ident::is_xid_continue(c))
+}
+
+fn unset(args: &[Arg], end: Span) -> Result<Command, Diagnostic> {
+    if args.is_empty() {
+        return Err(Diagnostic::new(
+            Kind::InvalidArgument,
+            "`:unset` needs at least one variable or function",
+            end,
+        ));
+    }
+    let mut names = Vec::new();
+    for arg in args {
+        let name = if let Some(n) = arg.text.strip_prefix('$').filter(|n| is_ident(n)) {
+            NameArg::Variable(n.to_owned())
+        } else if let Some(n) = arg.text.strip_prefix('#').filter(|n| is_ident(n)) {
+            NameArg::Function(n.to_owned())
+        } else {
+            return Err(Diagnostic::new(
+                Kind::InvalidArgument,
+                format!("`{}` is not a variable or a function", arg.text),
+                arg.span,
+            ));
+        };
+        names.push((name, arg.span));
+    }
+    Ok(Command::Unset(names))
+}
+
+fn set(args: &[Arg], end: Span) -> Result<Command, Diagnostic> {
+    let Some(name_arg) = args.first() else {
+        return Ok(Command::ShowSettings);
+    };
+    let name = name_arg.text.to_ascii_lowercase();
+    if !settings::NAMES.contains(&name.as_str()) {
+        let mut diag = Diagnostic::new(
+            Kind::InvalidArgument,
+            format!("unknown setting `{}`", name_arg.text),
+            name_arg.span,
+        );
+        if let Some(s) = closest(&name, settings::NAMES.iter().copied()) {
+            diag = diag.with_hint(format!("did you mean `{s}`?"));
+        }
+        return Err(diag);
+    }
+    let Some(value) = args.get(1) else {
+        return Err(Diagnostic::new(
+            Kind::InvalidArgument,
+            format!("`:set {name}` needs a value"),
+            end,
+        ));
+    };
+    let word = value.text.to_ascii_lowercase();
+    let choice = |options: &[&str]| {
+        let list = options
+            .iter()
+            .map(|o| format!("`{o}`"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        Diagnostic::new(
+            Kind::InvalidArgument,
+            format!("{name} must be one of {list}, got `{}`", value.text),
+            value.span,
+        )
+    };
+    let number = |(lo, hi): (u64, u64)| -> Result<u64, Diagnostic> {
+        let out_of_range = || {
+            Diagnostic::new(
+                Kind::InvalidArgument,
+                format!("{name} must be between {lo} and {hi}, got {}", value.text),
+                value.span,
+            )
+        };
+        if value.text.is_empty() || !value.text.chars().all(|c| c.is_ascii_digit()) {
+            return Err(Diagnostic::new(
+                Kind::InvalidArgument,
+                format!("{name} must be a whole number, got `{}`", value.text),
+                value.span,
+            ));
+        }
+        let n: u64 = value.text.parse().map_err(|_| out_of_range())?;
+        if (lo..=hi).contains(&n) {
+            Ok(n)
+        } else {
+            Err(out_of_range())
+        }
+    };
+    // The ranges fit the target types, so the conversions cannot fail.
+    let narrow = |n: u64| u32::try_from(n).unwrap_or(u32::MAX);
+    let setting = match name.as_str() {
+        "precision" => {
+            Setting::Precision(u16::try_from(number(settings::PRECISION)?).unwrap_or(u16::MAX))
+        }
+        "display" => match word.as_str() {
+            "decimal" => Setting::Display(Display::Decimal),
+            "fraction" => Setting::Display(Display::Fraction),
+            _ => return Err(choice(&["decimal", "fraction"])),
+        },
+        "base" => match word.as_str() {
+            "dec" => Setting::Base(10),
+            "hex" => Setting::Base(16),
+            "oct" => Setting::Base(8),
+            "bin" => Setting::Base(2),
+            w if w.starts_with(|c: char| c.is_ascii_digit()) => {
+                Setting::Base(u8::try_from(number(settings::BASE)?).unwrap_or(10))
+            }
+            _ => return Err(choice(&["dec", "hex", "oct", "bin", "2–36"])),
+        },
+        "units" => match word.as_str() {
+            "written" => Setting::Units(UnitDisplay::Written),
+            "best" => Setting::Units(UnitDisplay::Best),
+            "base" => Setting::Units(UnitDisplay::Base),
+            _ => return Err(choice(&["written", "best", "base"])),
+        },
+        "compare" => match word.as_str() {
+            "tolerant" => Setting::Compare(Compare::Tolerant),
+            "strict" => Setting::Compare(Compare::Strict),
+            _ => return Err(choice(&["tolerant", "strict"])),
+        },
+        "compare_digits" => Setting::CompareDigits(narrow(number(settings::COMPARE_DIGITS)?)),
+        "exact_bits" => Setting::ExactBits(narrow(number(settings::EXACT_BITS)?)),
+        "max_depth" => Setting::MaxDepth(narrow(number(settings::MAX_DEPTH)?)),
+        _ => Setting::Seed(number(settings::SEED)?),
+    };
+    no_more(args, 2)?;
+    Ok(Command::Set(setting))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn err(source: &str) -> (Kind, String, (usize, usize), Vec<String>) {
+        let d = parse(source).unwrap_err();
+        (d.kind, d.message, (d.span.start, d.span.end), d.hints)
+    }
+
+    #[test]
+    fn simple_commands() {
+        assert_eq!(parse(":help"), Ok(Command::Help));
+        assert_eq!(parse("  :Q"), Ok(Command::Quit));
+        assert_eq!(parse(":quit // bye"), Ok(Command::Quit));
+        assert_eq!(parse(":VARS"), Ok(Command::Vars));
+        assert_eq!(parse(":funcs"), Ok(Command::Funcs));
+        assert_eq!(parse(":clear"), Ok(Command::Clear));
+        assert_eq!(parse(":set"), Ok(Command::ShowSettings));
+    }
+
+    #[test]
+    fn unknown_commands() {
+        assert_eq!(
+            err(":frobnicate"),
+            (
+                Kind::UnknownCommand,
+                "unknown command `:frobnicate`".into(),
+                (0, 11),
+                vec![]
+            )
+        );
+        assert_eq!(err(":sett").3, ["did you mean `:set`?"]);
+        // reserved for user-defined units (spec §3.9)
+        assert_eq!(err(":units").0, Kind::UnknownCommand);
+        assert_eq!(err(":unit").0, Kind::UnknownCommand);
+        assert_eq!(err(":").1, "unknown command `:`");
+    }
+
+    #[test]
+    fn set_commands() {
+        assert_eq!(
+            parse(":set precision 4"),
+            Ok(Command::Set(Setting::Precision(4)))
+        );
+        assert_eq!(
+            parse(":set display FRACTION"),
+            Ok(Command::Set(Setting::Display(Display::Fraction)))
+        );
+        assert_eq!(parse(":set base hex"), Ok(Command::Set(Setting::Base(16))));
+        assert_eq!(parse(":set base 36"), Ok(Command::Set(Setting::Base(36))));
+        assert_eq!(
+            parse(":set units best"),
+            Ok(Command::Set(Setting::Units(UnitDisplay::Best)))
+        );
+        assert_eq!(
+            parse(":set compare strict"),
+            Ok(Command::Set(Setting::Compare(Compare::Strict)))
+        );
+        assert_eq!(
+            parse(":set exact_bits 16777216"),
+            Ok(Command::Set(Setting::ExactBits(16_777_216)))
+        );
+        assert_eq!(parse(":set seed 0"), Ok(Command::Set(Setting::Seed(0))));
+    }
+
+    #[test]
+    fn set_errors() {
+        assert_eq!(
+            err(":set precision 0"),
+            (
+                Kind::InvalidArgument,
+                "precision must be between 1 and 1000, got 0".into(),
+                (15, 16),
+                vec![]
+            )
+        );
+        assert_eq!(err(":set precision").2, (14, 14));
+        assert_eq!(err(":set precison 4").3, ["did you mean `precision`?"]);
+        assert_eq!(
+            err(":set base 37").1,
+            "base must be between 2 and 36, got 37"
+        );
+        assert_eq!(err(":set precision 4 5").1, "unexpected argument `5`");
+        assert_eq!(
+            err(":set max_depth 99999999999999999999999").0,
+            Kind::InvalidArgument
+        );
+        assert_eq!(
+            err(":set precision -1").1,
+            "precision must be a whole number, got `-1`"
+        );
+        assert_eq!(
+            err(":set display sometimes").1,
+            "display must be one of `decimal`, `fraction`, got `sometimes`"
+        );
+        assert_eq!(err(":help me").1, "unexpected argument `me`");
+    }
+
+    #[test]
+    fn unset() {
+        assert_eq!(
+            parse(":unset $a #f"),
+            Ok(Command::Unset(vec![
+                (NameArg::Variable("a".into()), Span::new(7, 9)),
+                (NameArg::Function("f".into()), Span::new(10, 12)),
+            ]))
+        );
+        assert_eq!(err(":unset").0, Kind::InvalidArgument);
+        assert_eq!(err(":unset a").1, "`a` is not a variable or a function");
+    }
+}

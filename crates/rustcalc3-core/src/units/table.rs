@@ -209,7 +209,6 @@ impl UnitId {
 }
 
 impl PrefixId {
-    #[allow(dead_code, reason = "used by unit display in stage 5")]
     pub(crate) fn def(self) -> &'static PrefixDef {
         &PREFIXES[usize::from(self.0)]
     }
@@ -265,35 +264,159 @@ fn long_reading(folded: &str) -> Option<UnitId> {
         .map(|(id, _)| id)
 }
 
+/// A unit word as the lexer found it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct UnitWord {
+    pub unit: UnitRef,
+    /// True if it was written as a long name (`kilometers`), false for a symbol (`km`).
+    pub long: bool,
+}
+
 /// What a word means as a unit (spec §7.2.3, steps 2 and 3), or `None`.
 ///
 /// Builtin words are classified before units (spec §2.2.4), so the caller checks them first.
-pub(crate) fn lookup(word: &str) -> Option<UnitRef> {
+pub(crate) fn lookup_word(word: &str) -> Option<UnitWord> {
+    let symbol = |unit| Some(UnitWord { unit, long: false });
+    let long = |unit| Some(UnitWord { unit, long: true });
     // Step 2: a unit symbol, exactly; an exact unit name wins over a prefix split.
     if let Some((unit, _)) = ids().find(|(_, u)| u.symbols.contains(&word)) {
-        return Some(UnitRef { unit, prefix: None });
+        return symbol(UnitRef { unit, prefix: None });
     }
     // Step 2: a prefixed unit symbol. The ambiguity test checks there is at most one reading.
     if let Some(&reading) = prefixed_symbol_readings(word).first() {
-        return Some(reading);
+        return symbol(reading);
     }
     // Step 3: a long name, without regard to case, singular or plural, possibly prefixed.
     let folded = crate::builtins::fold_case(word);
     if let Some(unit) = long_reading(&folded) {
-        return Some(UnitRef { unit, prefix: None });
+        return long(UnitRef { unit, prefix: None });
     }
     for (pid, prefix) in prefix_ids() {
         if let Some(rest) = folded.strip_prefix(prefix.long)
             && let Some(unit) = long_reading(rest)
             && allows(unit.def().prefixable, prefix)
         {
-            return Some(UnitRef {
+            return long(UnitRef {
                 unit,
                 prefix: Some(pid),
             });
         }
     }
     None
+}
+
+/// Unit words for "did you mean" hints (spec §7.2.3): `(word, is_long_name)`. Unprefixed
+/// symbols and long names first, then prefixed symbols.
+pub(crate) fn suggestion_words() -> Vec<(String, bool)> {
+    let mut words = Vec::new();
+    for (_, unit) in ids() {
+        words.extend(unit.symbols.iter().map(|s| ((*s).to_owned(), false)));
+        words.extend(unit.long.iter().map(|(s, _)| ((*s).to_owned(), true)));
+    }
+    for (_, unit) in ids() {
+        for (_, prefix) in prefix_ids() {
+            if allows(unit.prefixable, prefix) {
+                for ps in prefix.symbols {
+                    words.extend(unit.symbols.iter().map(|s| (format!("{ps}{s}"), false)));
+                }
+            }
+        }
+    }
+    words
+}
+
+/// [`lookup_word`] without the spelling.
+#[cfg(test)]
+pub(crate) fn lookup(word: &str) -> Option<UnitRef> {
+    lookup_word(word).map(|w| w.unit)
+}
+
+/// Prefixed units that are shown as symbols (spec §7.5.3). Any other prefixed unit is spelled
+/// out with its long name.
+const COMMON_PREFIXED: &[&str] = &[
+    "km",
+    "cm",
+    "mm",
+    "\u{b5}m",
+    "nm",
+    "mg",
+    "kg",
+    "ms",
+    "\u{b5}s",
+    "ns",
+    "ps",
+    "kJ",
+    "MJ",
+    "GJ",
+    "kWh",
+    "MWh",
+    "kW",
+    "MW",
+    "GW",
+    "kHz",
+    "MHz",
+    "GHz",
+    "THz",
+    "hPa",
+    "kPa",
+    "MPa",
+    "mbar",
+    "mL",
+    "kN",
+    "mA",
+    "kA",
+    "mV",
+    "kV",
+    "k\u{3a9}",
+    "M\u{3a9}",
+    "\u{b5}F",
+    "nF",
+    "pF",
+    "mmol",
+    "\u{b5}mol",
+    "keV",
+    "MeV",
+    "GeV",
+    "kB",
+    "MB",
+    "GB",
+    "TB",
+    "PB",
+    "KiB",
+    "MiB",
+    "GiB",
+    "TiB",
+    "kbit",
+    "Mbit",
+    "Gbit",
+];
+
+impl UnitRef {
+    /// The primary symbol, with the primary prefix symbol: `km`, `µs`.
+    pub(crate) fn symbol(self) -> String {
+        let unit = self.unit.def().symbols[0];
+        match self.prefix {
+            Some(p) => format!("{}{unit}", p.def().symbols[0]),
+            None => unit.to_owned(),
+        }
+    }
+
+    /// The long name, singular or plural, with the long prefix: `kiloseconds`. `None` for units
+    /// without a long name (`mph`).
+    pub(crate) fn long_name(self, plural: bool) -> Option<String> {
+        let &(singular, plural_name) = self.unit.def().long.first()?;
+        let name = if plural { plural_name } else { singular };
+        Some(match self.prefix {
+            Some(p) => format!("{}{name}", p.def().long),
+            None => name.to_owned(),
+        })
+    }
+
+    /// True if this unit is shown as a symbol in output (spec §7.5.3): every unprefixed unit,
+    /// and the common prefixed units.
+    pub(crate) fn shown_as_symbol(self) -> bool {
+        self.prefix.is_none() || COMMON_PREFIXED.contains(&self.symbol().as_str())
+    }
 }
 
 #[cfg(test)]
@@ -461,5 +584,29 @@ mod tests {
         assert_eq!(sym("Celsius"), Some(("°C", None)));
         assert_eq!(sym("°"), Some(("°", None)));
         assert_eq!(sym("deg"), Some(("°", None)));
+    }
+
+    #[test]
+    fn spelling_is_recorded() {
+        assert!(!lookup_word("km").is_some_and(|w| w.long));
+        assert!(lookup_word("kilometers").is_some_and(|w| w.long));
+        assert!(!lookup_word("ohm").is_some_and(|w| w.long));
+    }
+
+    #[test]
+    fn common_prefixed_units_spec_7_5_3() {
+        for s in COMMON_PREFIXED {
+            let r = lookup(s).unwrap_or_else(|| panic!("{s} is not a unit"));
+            assert_eq!(r.symbol(), *s, "{s} must be written with primary symbols");
+            assert!(r.prefix.is_some(), "{s} is not prefixed");
+        }
+        let ks = lookup("ks").unwrap();
+        assert!(!ks.shown_as_symbol());
+        assert_eq!(ks.long_name(true).as_deref(), Some("kiloseconds"));
+        assert_eq!(
+            lookup("Mg").unwrap().long_name(false).as_deref(),
+            Some("megagram")
+        );
+        assert!(lookup("h").unwrap().shown_as_symbol());
     }
 }

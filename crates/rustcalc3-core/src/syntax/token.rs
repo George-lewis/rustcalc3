@@ -2,7 +2,7 @@
 
 use crate::builtins::{Const, Func, Keyword, Op};
 use crate::diag::{Diagnostic, Span};
-use crate::units::table::UnitRef;
+use crate::units::table::UnitWord;
 
 /// How a based literal was written (spec §2.2.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -63,7 +63,7 @@ pub(crate) enum TokenKind {
     Builtin(Func),
     Constant(Const),
     /// A unit word or unit symbol (`km`, `°`, `°C`, `hours`).
-    Unit(UnitRef),
+    Unit(UnitWord),
     /// Any other word. The parser reports it (spec §2.2.4).
     Word(String),
     LParen,

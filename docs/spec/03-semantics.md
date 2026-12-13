@@ -453,7 +453,7 @@ A `where` clause or a block (§2.5.2) names intermediate values. The two forms m
 ```
 > #hyp $a $b = sqrt($s) / $s where $s = $a^2 + $b^2
 [ #hyp($a, $b) = √($s) ÷ $s where $s = $a^2 + $b^2 ]
-> #hyp 3 4
+> #hyp(3, 4)
 [ #hyp(3, 4) ] => 0.2
 > #roll = $r + $r where $r = randi(1, 6)
 [ #roll() = $r + $r where $r = randi(1, 6) ]
@@ -478,6 +478,7 @@ error: unknown variable `$r`
 error: local `$b` is used before it is bound
   $a where $a = $b, $b = 1
                 ^^
+  hint: move the binding of $b earlier
 > #f $x = $x where $x = 1
 error: `$x` is already a parameter
   #f $x = $x where $x = 1

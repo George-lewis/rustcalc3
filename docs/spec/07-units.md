@@ -205,7 +205,8 @@ literal is a `primary` (§2.3), so it binds tighter than any operator:
 quantity_literal = number unit_seq ;
 unit_seq         = unit_factor { [ "·" | "⋅" ] unit_factor | "/" unit_factor } ;
 unit_factor      = ( unit_word | "°" ) [ unit_power ] ;
-unit_power       = "^" [ "-" ] digits | superscript_power ;
+unit_power       = ( "^" | "**" | "pow" ) [ "-" ] whole | superscript_power ;
+whole            = number ;                    (* a decimal literal with a whole value: 2, 2.0, 1e3 *)
 ```
 
 - A `/` belongs to the literal only if a unit word follows it. `5 m / 2 s` is two literals,

@@ -8,14 +8,30 @@ mod builtins;
 mod diag;
 mod eval;
 mod number;
+mod settings;
 mod syntax;
 pub mod text;
 mod units;
 
 pub use diag::{Diagnostic, Kind, Span};
+pub use syntax::render::{Rendered, Role, Segment};
 
 /// The version of this library.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// Parses a statement and returns its canonical rendering, the echo (spec §2.7), without
+/// evaluating it. Syntax errors are reported as they would be by [`Session::execute`].
+///
+/// Returns `Ok(None)` for statements that have no echo: empty lines, commands and the list
+/// commands `$` and `#`. The result does not depend on any session (spec G2), so front ends can
+/// use it, for example, to highlight input.
+///
+/// # Errors
+///
+/// The first syntax error of the statement (spec §6.1).
+pub fn echo(statement: &str) -> Result<Option<Rendered>, Diagnostic> {
+    syntax::parser::parse(statement).map(|stmt| syntax::render::statement(&stmt))
+}
 
 /// How rationals are shown (spec §3.2.1, setting `display`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

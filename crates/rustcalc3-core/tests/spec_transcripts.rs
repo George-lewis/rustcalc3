@@ -13,7 +13,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use rustcalc3_core::text::{format_diagnostic, format_outcome};
-use rustcalc3_core::{Config, Session};
+use rustcalc3_core::{Config, Session, echo};
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -219,6 +219,60 @@ fn spec_transcripts() {
         .unwrap();
     }
     assert!(problems.is_empty(), "\n{problems}");
+}
+
+/// Stage 2 of the implementation plan: every echo in the spec matches, ignoring the value; and
+/// every syntax error in the spec is reported as shown. Parsing does not depend on the session
+/// (spec G2), so each statement is checked on its own.
+#[test]
+fn spec_echoes_and_syntax_errors() {
+    let mut failures = Vec::new();
+    let mut checked = (0, 0);
+    for transcript in all_transcripts() {
+        for step in &transcript.steps {
+            let first = step.expected.lines().next().unwrap_or("");
+            match echo(&step.input) {
+                Ok(Some(rendered)) => {
+                    let Some(inside) = first.strip_prefix("[ ") else {
+                        continue; // an evaluation error, or the output of a command
+                    };
+                    let expected = inside
+                        .split_once(" ] => ")
+                        .map(|(e, _)| e)
+                        .or_else(|| inside.strip_suffix(" ]"))
+                        .unwrap_or(inside);
+                    checked.0 += 1;
+                    if rendered.to_string() != expected {
+                        failures.push(format!(
+                            "{}: `{}`\n    expected [ {expected} ]\n    got      [ {rendered} ]",
+                            transcript.id, step.input
+                        ));
+                    }
+                }
+                Ok(None) => {}
+                Err(diagnostic) => {
+                    checked.1 += 1;
+                    let got = format_diagnostic(&diagnostic, &step.input);
+                    if got != step.expected {
+                        failures.push(format!(
+                            "{}: `{}`\n    expected:\n{}\n    got:\n{got}",
+                            transcript.id, step.input, step.expected
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    eprintln!(
+        "spec echoes: {} checked; syntax errors: {} checked",
+        checked.0, checked.1
+    );
+    assert!(
+        failures.is_empty(),
+        "{} mismatches:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
 }
 
 #[test]
