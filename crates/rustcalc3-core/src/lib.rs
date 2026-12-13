@@ -126,10 +126,10 @@ impl Session {
     }
 
     /// True while `input` has a `{` that is not closed, so the caller should read another line
-    /// (spec §2.1). Built in stage 1.
+    /// (spec §2.1). Comments are skipped, so `// {` is complete.
     #[must_use]
-    pub fn is_incomplete(_input: &str) -> bool {
-        false
+    pub fn is_incomplete(input: &str) -> bool {
+        syntax::lexer::is_incomplete(input)
     }
 }
 

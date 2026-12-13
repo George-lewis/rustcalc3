@@ -10,6 +10,10 @@ repository.workspace = true
 # The core MUST NOT depend on terminal, file-system or line-editor crates
 # (docs/design/architecture.md §1).
 [dependencies]
+unicode-ident = "1.0.27"
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+proptest = "1.12.0"

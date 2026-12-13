@@ -12,7 +12,8 @@ and this plan is corrected.
 | Stage | State | Notes |
 |---|---|---|
 | 0 | done | Workspace split into `rustcalc3-core` (library) and `rustcalc3` (CLI). 23 transcripts found, all pending (stage 4: 15, stage 5: 5, stage 6: 3). Dev-dependencies (`proptest`, `assert_cmd`) are added by the first stage that uses them |
-| 1–8 | not started | |
+| 1 | done | Lexer with char spans; numbers in all bases; word classification with the `min` rule; name tables for builtins (`builtins`) and units/prefixes (`units::table`). Tests: one per §2.2 table, the unit ambiguity and clash tests (§7.2.3), and proptest no-panic runs. `Session::is_incomplete` uses the lexer. `proptest` added here |
+| 2–8 | not started | |
 
 ## 1. Principles
 
