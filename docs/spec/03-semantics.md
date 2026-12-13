@@ -156,15 +156,30 @@ value, using the fixed/scientific thresholds and exponent style of §3.2.1, with
 
 ### 3.2.3 Other bases
 
-`to hex`, `to oct`, `to bin`, `to dec` and `to radix N` (§7.7) show one result in another base.
-The value does not change.
+A dimensionless value can carry an **output base**, like a quantity carries a display unit
+(§7.1). The base never changes the number; it only changes how the value is shown.
+
+- **Set by literals.** `0x…` gives base 16, `0o…` base 8, `0b…` base 2 and `R'…` base *R*. A
+  decimal literal carries no base.
+- **Set by `to`.** `to hex`, `to oct`, `to bin` and `to radix N` (§7.7) set the base, and `to dec`
+  sets base 10. The base stays with the value: after `$m = 255 to hex`, `$m` is shown as `0xff`.
+- **Kept by arithmetic.** `+ - × ÷ %`, juxtaposition, prefix `-`, `^`, `!`, `abs`, `max`, `min`,
+  `hypot`, the rounding functions, `randi`, `randf` and the bitwise functions (§4.2.6) give their
+  result the base of the **first operand, left to right, that has one**: `0xff + 1` → `0x100`,
+  `2 × 0x10` → `0x20`, `0b1010 + 0xf` → `0b11001`.
+- **Dropped** by comparisons, `and`, `or`, `not`, `sign`, and by the functions that need a plain
+  number (§7.6, `sin`, `ln`, `sqrt`, …): their result has no base. `if` returns the chosen branch
+  with its base.
+- **Not combined with units.** A value with units has no base: `0x10 KiB` is shown as `16 KiB`.
+- **Which base is used for display:** the value's own base, otherwise the session setting `base`,
+  otherwise decimal.
 
 The session setting **`base`** (`:set base hex|oct|bin|dec|N`, default `dec`) is the default
 output base. When it is not `dec`:
 
-- every dimensionless result, and every value in the variable list, is shown as if `to <base>`
-  had been written;
-- `to dec` (or any other base target) on one statement overrides it;
+- every dimensionless result without a base of its own, and every such value in the variable
+  list, is shown in that base;
+- a value's own base (from a literal or `to`) overrides it: `255 to dec` is shown as `255`;
 - results with units are still shown in decimal, because base output needs a dimensionless value;
 - **input does not change.** `10` is always ten. Other bases are typed only with a prefix or
   radix (§2.2.2). This avoids the `bc` trap, where after `ibase=16` the input `10` means 16;
@@ -205,9 +220,6 @@ base = 7
   exactly. Otherwise it is rounded correctly to *P* significant base-*N* digits (§3.2.1), trailing
   zeros are removed, and it is marked with `≈`: `0.1 to bin` → `≈ 2'0.0001100110011`. Forms are
   shown only as digits: `π to hex` → `≈ 16'3.243f6a888`.
-- The base is **not** stored with the value. After `$x = 255 to hex`, the result is shown as
-  `0xff`, but `$x` is later shown in the session's `base`. (Unit conversions are different: the
-  display unit is part of the value, §7.1.)
 - `N` in `to radix N` MUST be an integer literal from 2 to 36. Otherwise the error is *invalid
   argument*.
 - A base conversion needs a dimensionless value (chapter 7). Otherwise the error is *invalid
@@ -215,7 +227,15 @@ base = 7
 
 ```
 > 0xff + 1
-[ 0xff + 1 ] => 256
+[ 0xff + 1 ] => 0x100
+> $m = 255 to hex
+[ $m = 255 to hex ] => 0xff
+> $m / 2
+[ $m ÷ 2 ] => 16'7f.8
+> $m == 255
+[ $m == 255 ] => 1
+> $m to dec
+[ $m to dec ] => 255
 > 255 to hex
 [ 255 to hex ] => 0xff
 > 0b1010 × 3 to bin
@@ -223,9 +243,15 @@ base = 7
 > 255 to radix 7
 [ 255 to radix 7 ] => 7'513
 > 0x1e5
-[ 0x1e5 ] => 485
+[ 0x1e5 ] => 0x1e5
+> 0x1e5 to dec
+[ 0x1e5 to dec ] => 485
 > 36'zz
-[ 36'zz ] => 1295
+[ 36'zz ] => 36'zz
+> 36'zz + 0
+[ 36'zz + 0 ] => 36'zz
+> 0 + 36'zz to dec
+[ 0 + 36'zz to dec ] => 1295
 > 0.5 to bin
 [ 0.5 to bin ] => 2'0.1
 > 1/3 to radix 3

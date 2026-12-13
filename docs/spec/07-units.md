@@ -11,7 +11,8 @@ Every value is a **quantity**. A quantity has three parts:
 - a **number** (§3.1): exact rational, form or computed real, held in SI base units;
 - a **dimension**: one integer power for each of the eight base dimensions below;
 - a **display unit**: the units the value is shown in (§7.5). The display unit never changes the
-  value. It only changes how the value is shown, and how rounding functions round (§7.6).
+  value. It only changes how the value is shown, and how rounding functions round (§7.6);
+- for a dimensionless value only, an optional **output base** (§3.2.3).
 
 A quantity whose powers are all zero is **dimensionless**. It is used like a plain number, and
 shown like one unless it carries an angle unit (§7.8). Every value from chapters 2–6 is a dimensionless quantity, so their rules are unchanged.

@@ -99,7 +99,7 @@ minute unit (§2.2.4), so `min 3` is 3 minutes; write `min(3)` or `MIN 3` for th
 
 These work on **integers of any size**. A negative integer acts as if it had infinitely many `1`
 bits on the left (two's complement of unlimited width), so every result is again an exact integer.
-Results are shown in the normal way; use `to hex` or `to bin` (§3.2.3) to see the bits.
+The result keeps the base of the first argument that has one (§3.2.3), so hex in gives hex out.
 
 | Names | Parameters | Definition |
 |---|---|---|
@@ -120,7 +120,7 @@ Results are shown in the normal way; use `to hex` or `to bin` (§3.2.3) to see t
 
 ```
 > band(0xff, 0x0f)
-[ band(0xff, 0x0f) ] => 15
+[ band(0xff, 0x0f) ] => 0xf
 > bor(0xf0, 0x0f) to hex
 [ bor(0xf0, 0x0f) to hex ] => 0xff
 > bxor(0b1100, 0b1010) to bin
@@ -128,7 +128,7 @@ Results are shown in the normal way; use `to hex` or `to bin` (§3.2.3) to see t
 > bnot 5
 [ bnot(5) ] => -6
 > band(-1, 0xff)
-[ band(-1, 0xff) ] => 255
+[ band(-1, 0xff) ] => 0xff
 > shl(1, 64) to hex
 [ shl(1, 64) to hex ] => 0x10000000000000000
 > shr(-5, 1)

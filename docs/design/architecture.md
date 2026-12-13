@@ -32,7 +32,7 @@ src/
     scope.rs          parameter + local frame, then session-variable lookup (§3.6.3, §3.6.5)
   units/
     table.rs          the unit and prefix tables (§7.2), with the build-time ambiguity test
-    quantity.rs       Quantity = Number + dimension + display unit; arithmetic rules (§7.5)
+    quantity.rs       Quantity = Number + dimension + display unit + output base; arithmetic rules (§7.5, §3.2.3)
     display.rs        written / best / base display and unit formatting (§7.5.2–7.5.3)
   number/
     mod.rs            Number: opaque value type (§3.1) + the "approximately decided" mark

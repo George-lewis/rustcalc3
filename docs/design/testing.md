@@ -44,7 +44,8 @@ Rules:
 - **Builtins:** every row in §4, including every domain error.
 - **Bases (§2.2.2, §3.2.3):** every malformed-number example; digits for every base 2–36;
   terminating and non-terminating fractions; rounding at *P* digits in base *N*; read-back of every
-  output form.
+  output form; which operations keep, set and drop a value's base, and its priority
+  over the `base` setting.
 - **Local bindings (§2.5.2, §3.6.5):** `where` and the equivalent block give the same tree; every
   binding error; bindings evaluated once and in order (checked with a seeded `randi`); multi-line
   blocks in the REPL, scripts (line numbers), the RC file and history.
