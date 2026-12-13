@@ -7,12 +7,19 @@ and this plan is corrected.
 
 **Status:** draft, written 2026-12-13. No decisions are pending.
 
+**Progress:**
+
+| Stage | State | Notes |
+|---|---|---|
+| 0 | done | Workspace split into `rustcalc3-core` (library) and `rustcalc3` (CLI). 23 transcripts found, all pending (stage 4: 15, stage 5: 5, stage 6: 3). Dev-dependencies (`proptest`, `assert_cmd`) are added by the first stage that uses them |
+| 1–8 | not started | |
+
 ## 1. Principles
 
 1. **The spec examples are the acceptance tests.** Stage 0 builds the transcript runner first.
    Every later stage is "done" when a named set of spec examples passes.
 2. **Every stage ends green.** `cargo fmt --check`, `cargo clippy -- -D warnings` and
-   `cargo test` pass at the end of each stage, and the stage is one or more commits on `main`.
+   `cargo test --workspace` pass at the end of each stage, and the stage is one or more commits on `main`.
 3. **Examples that belong to a later stage are listed as pending,** not deleted or skipped
    silently. The runner fails if a pending example **passes**, so the list cannot go stale (§4).
 4. **No behaviour without a spec line.** If the code needs a rule the spec does not give, the rule
@@ -79,16 +86,15 @@ Each stage lists its spec sections, what it delivers, and when it is done. Sizes
 
 ### Stage 0 — Project skeleton and test harness (S)
 
-- Package layout from architecture.md §1: library + binary in one package, `src/` folders as
-  listed, empty modules.
+- Workspace layout from architecture.md §1: the library crate `rustcalc3-core` and the binary
+  crate `rustcalc3`, with the module folders as listed, empty.
 - `Cargo.toml`: `rust-version`, edition 2024, lints from architecture.md §5,
   `#![forbid(unsafe_code)]`.
 - CI (GitHub Actions): fmt, clippy, test.
-- **Transcript runner** (testing.md §1): extracts every transcript from `docs/spec/*.md`
-  (generating `tests/spec/` from the Markdown, so there is one copy), runs each in a new session,
-  compares output exactly. Handles `… ` continuation lines (blocks), stderr notes, and
-  `:set` lines.
-- **Pending list** `tests/spec/pending.txt`: every transcript ID, each tagged with the stage that
+- **Transcript runner** (testing.md §1): reads every transcript straight from `docs/spec/*.md`
+  (one copy), runs each in a new session, compares output exactly. Handles `… ` continuation
+  lines (blocks), stderr notes, and `:set` lines.
+- **Pending list** `crates/rustcalc3-core/tests/spec/pending.txt`: every transcript ID, each tagged with the stage that
   will make it pass (§4).
 - `Session::execute` exists and returns a "not implemented" diagnostic.
 
@@ -199,8 +205,10 @@ after 5 and 6 so that the REPL is built once against the final output formats.
 
 ## 4. Tracking progress
 
-- `tests/spec/pending.txt` holds `<transcript id> <stage>` lines. A transcript id is the spec file
-  and the line of its first `> `.
+- `crates/rustcalc3-core/tests/spec/pending.txt` holds `<stage> <transcript id>` lines. A transcript id is
+  `<file> §<section> #<n>` (testing.md §1), which does not change when lines move.
+- A transcript is a whole fenced block, because its statements share a session. There are 23
+  blocks with 160 statements in all.
 - The runner reports, per stage: passing, pending, and failing-but-not-pending (a bug).
 - A stage's last commit removes its lines from the pending list.
 

@@ -4,29 +4,29 @@ The spec is normative, so the tests are built from it.
 
 ## 1. Transcript conformance tests
 
-Every fenced example in `spec/` that starts with `> ` is a **transcript**. Transcripts are kept
-as files in `tests/spec/`. Each file starts with a comment that names its spec section:
-
-```
-// spec: 02-syntax §2.4.1
-> 2 pi
-[ 2 × π ] => 2π ≈ 6.283185307
-> 2 -3
-[ 2 - 3 ] => -1
-```
+Every fenced block in `spec/` whose first line starts with `> ` is a **transcript**. The test
+`crates/rustcalc3-core/tests/spec_transcripts.rs` reads the transcripts **straight from the Markdown**, so there is one
+copy and the spec and the tests cannot drift apart.
 
 Rules:
 
-- Each file runs in a **new session**: default config, no RC file, seed 0, no colour.
+- A transcript's id is `<file> §<section> #<n>`: the *n*-th transcript under that section heading,
+  for example `03-semantics.md §3.6.5 #1`.
+- Each transcript runs in a **new session**: default config, no RC file, seed 0, no colour.
 - A line that starts with `> ` is input. Lines right after it that start with `… ` are more input
-  for the same statement (a block, §2.5.2), as the REPL shows them. The lines after that, up to the next `> ` or the end of the
-  file, are the expected output: stdout and stderr together, in the order they were written.
-- Comparison is exact, character for character.
-- A test (`spec_doc_sync`) extracts the transcripts from the Markdown and checks that each one
-  also exists in `tests/spec/`. Then the spec and the tests cannot drift apart. Option: generate
-  `tests/spec/` from the Markdown directly, so there is only one copy.
+  for the same statement (a block, §2.5.2), as the REPL shows them. The lines after that, up to
+  the next `> ` or the end of the block, are the expected output: stdout and stderr together, in
+  the order they were written.
+- Comparison is exact, character for character. The output text comes from `rustcalc3_core::text`,
+  the same functions the CLI uses.
+- Transcripts that a later stage of the implementation plan will make pass are listed in
+  `crates/rustcalc3-core/tests/spec/pending.txt` with that stage. The test fails if a transcript fails and is not
+  pending, if a pending transcript passes, or if the list names a transcript that does not exist.
 - Every MUST in the spec SHOULD have at least one transcript or unit test. Put the spec section in
   a comment.
+
+Other spec-derived checks are in `crates/rustcalc3-core/tests/spec_tables.rs`: for example, the diagnostic kinds in the
+code must match the table in §6.1.
 
 ## 2. Unit tests
 

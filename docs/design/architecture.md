@@ -5,56 +5,69 @@ This document describes the planned implementation. It is guidance, not normativ
 
 ## 1. Package layout
 
-There is one Cargo package, `rustcalc3`. It has a library target (the core) and a binary target
-(the CLI). The core MUST NOT depend on terminal, file system or line-editor crates. This rule is
-enforced by module boundaries and checked in review. If the boundary is hard to keep, split into
-a workspace (`rustcalc3-core`, `rustcalc3-cli`).
+The repository is a Cargo **workspace** with two crates:
+
+| Crate | Kind | Contents |
+|---|---|---|
+| `rustcalc3-core` (`rustcalc3_core` in code) | library | the whole engine: lexer, parser, numbers, units, evaluator, session, plain-text output. Reusable by other front ends |
+| `rustcalc3` | binary | the CLI (chapter 5): arguments, REPL, scripts, RC file, history, colour. `cargo install rustcalc3` installs it |
+
+The core MUST NOT depend on terminal, file-system or line-editor crates. Cargo enforces this: such
+crates are only in the binary's dependencies. Shared settings (edition, `rust-version`, license,
+lints) are in the workspace `Cargo.toml` and inherited by both crates.
 
 ```
-src/
-  lib.rs              public API: Session, Outcome, Diagnostic, Config, re-exports
-  syntax/
-    mod.rs
-    span.rs           Span { start, end } (byte offsets) + char/column conversion
-    token.rs          Token, TokenKind
-    lexer.rs          &str → Vec<Token>; context-free (§2.2)
-    command.rs        `:` command line parsing (§2.5.1)
-    ast.rs            Stmt, Body { bindings, result, style: Where | Block }, Expr, CallStyle, MulStyle;
-                      every node carries a Span
-    parser.rs         recursive descent / Pratt (§2.3–2.5), depth-limited
-    render.rs         AST → Vec<Segment { role, text }> (§2.7)
-  builtins/
-    mod.rs            one static table: names, kind, arity, level, impl fn
-    functions.rs      fact, randf, randi, … (domain checks)
-  eval/
-    mod.rs            tree-walking evaluator
-    env.rs            Variables (BTreeMap<String, Quantity>), Functions (BTreeMap<String, Rc<FuncDef>>)
-    scope.rs          parameter + local frame, then session-variable lookup (§3.6.3, §3.6.5)
-  units/
-    table.rs          the unit and prefix tables (§7.2), with the build-time ambiguity test
-    quantity.rs       Quantity = Number + dimension + display unit + output base; arithmetic rules (§7.5, §3.2.3)
-    display.rs        written / best / base display and unit formatting (§7.5.2–7.5.3)
-  number/
-    mod.rs            Number: opaque value type (§3.1) + the "approximately decided" mark
-    rational.rs       exact rationals, with the size limit checked before each operation
-    form.rs           rational × recognised constant (§3.1.2); the exactness rules (§3.1.1)
-    real.rs           computed reals: digits on demand
-    decide.rs         comparisons and other decisions, compare_digits, tolerant/strict (§3.1.3)
-    format.rs         result format, forms, fraction display, literal format (§3.2)
-  diag.rs             Diagnostic, Kind, Hint, Frame
-  main.rs             CLI entry point
-  cli/
-    args.rs           clap definitions (§5.1–5.2)
-    repl.rs           line-editor loop, Ctrl-C/Ctrl-D, history (§5.3)
-    script.rs         script and one-shot modes (§5.4, §5.6)
-    rc.rs             RC file discovery and silent run (§5.5)
-    paths.rs          XDG and platform paths (§5.9)
-    style.rs          role → colour; NO_COLOR, tty checks (§5.7)
-    report.rs         Diagnostic → text with carets (§6.3)
-tests/
-  spec/*.txt          transcript conformance tests (see testing.md)
-  spec_runner.rs
-  cli.rs              process-level tests (exit codes, files, env)
+Cargo.toml              workspace: members, [workspace.package], [workspace.lints]
+crates/
+  rustcalc3-core/
+    src/
+      lib.rs              public API: Session, Outcome, Diagnostic, Config, re-exports
+      syntax/
+        mod.rs
+        token.rs          Token, TokenKind
+        lexer.rs          &str → Vec<Token>; context-free (§2.2)
+        command.rs        `:` command line parsing (§2.5.1)
+        ast.rs            Stmt, Body { bindings, result, style: Where | Block }, Expr, CallStyle, MulStyle;
+                          every node carries a Span
+        parser.rs         recursive descent / Pratt (§2.3–2.5), depth-limited
+        render.rs         AST → Vec<Segment { role, text }> (§2.7)
+      builtins/
+        mod.rs            one static table: names, kind, arity, level, impl fn
+        functions.rs      fact, randf, randi, … (domain checks)
+      eval/
+        mod.rs            tree-walking evaluator
+        env.rs            Variables (BTreeMap<String, Quantity>), Functions (BTreeMap<String, Rc<FuncDef>>)
+        scope.rs          parameter + local frame, then session-variable lookup (§3.6.3, §3.6.5)
+      units/
+        table.rs          the unit and prefix tables (§7.2), with the build-time ambiguity test
+        quantity.rs       Quantity = Number + dimension + display unit + output base; arithmetic rules (§7.5, §3.2.3)
+        display.rs        written / best / base display and unit formatting (§7.5.2–7.5.3)
+      number/
+        mod.rs            Number: opaque value type (§3.1) + the "approximately decided" mark
+        rational.rs       exact rationals, with the size limit checked before each operation
+        form.rs           rational × recognised constant (§3.1.2); the exactness rules (§3.1.1)
+        real.rs           computed reals: digits on demand
+        decide.rs         comparisons and other decisions, compare_digits, tolerant/strict (§3.1.3)
+        format.rs         result format, forms, fraction display, literal format (§3.2)
+      diag.rs             Diagnostic, Kind, Frame; Span { start, end } in char positions (§2.1)
+      text.rs             plain-text output of outcomes and diagnostics (§5.6, §6.3); used by the CLI and the transcript tests
+    tests/
+      spec_transcripts.rs transcript conformance tests, read from docs/spec (see testing.md)
+      spec/pending.txt    transcripts that a later stage will make pass
+      spec_tables.rs      code tables checked against spec tables
+  rustcalc3/
+    src/
+      main.rs             CLI entry point
+      cli/
+        args.rs           clap definitions (§5.1–5.2)
+        repl.rs           line-editor loop, Ctrl-C/Ctrl-D, history (§5.3)
+        script.rs         script and one-shot modes (§5.4, §5.6)
+        rc.rs             RC file discovery and silent run (§5.5)
+        paths.rs          XDG and platform paths (§5.9)
+        style.rs          role → colour; NO_COLOR, tty checks (§5.7)
+        report.rs         colour for diagnostics; the text itself comes from rustcalc3_core::text (§6.3)
+    tests/
+      cli.rs              process-level tests (exit codes, files, env)
 ```
 
 ## 2. Pipeline
@@ -179,9 +192,9 @@ The core's dependencies are `unicode-ident`, `rand`, and the number engine above
 
 ## 5. Toolchain and quality gates
 
-- Rust stable (currently 1.100), edition 2024. Set `rust-version` in `Cargo.toml`.
-- `#![forbid(unsafe_code)]` in the core.
-- CI runs `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, and a
-  short `cargo fuzz` or proptest no-panic run.
+- Rust stable (currently 1.100), edition 2024. `rust-version` is set in the workspace `Cargo.toml`.
+- `unsafe_code` is forbidden in both crates (workspace lint).
+- CI runs `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`,
+  `cargo test --workspace`, and a short `cargo fuzz` or proptest no-panic run.
 - Clippy lints: `pedantic` as warnings. `unwrap_used`, `expect_used` and `panic` are denied in the
   core, outside tests.

@@ -1,0 +1,15 @@
+[package]
+name = "rustcalc3-core"
+description = "The rustcalc3 calculator engine: exact numbers, units and user functions, with no terminal I/O"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+# The core MUST NOT depend on terminal, file-system or line-editor crates
+# (docs/design/architecture.md §1).
+[dependencies]
+
+[lints]
+workspace = true

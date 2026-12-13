@@ -1,0 +1,263 @@
+//! Transcript conformance tests (docs/design/testing.md §1).
+//!
+//! Every fenced block in `docs/spec/*.md` whose first line starts with `> ` is a transcript.
+//! Transcripts are read straight from the Markdown, so the spec and the tests cannot drift
+//! apart. Each one runs in a new session (default settings, seed 0) and its output must match
+//! exactly.
+//!
+//! Transcripts that a later stage of the implementation plan will make pass are listed in
+//! `tests/spec/pending.txt`. The test fails if a transcript fails and is not pending, if a pending
+//! transcript passes (so the list cannot go stale), or if the list names a transcript that does
+//! not exist.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use rustcalc3_core::text::{format_diagnostic, format_outcome};
+use rustcalc3_core::{Config, Session};
+use std::collections::BTreeMap;
+use std::fmt::Write as _;
+use std::path::{Path, PathBuf};
+
+/// One statement of a transcript and the output expected for it.
+struct Step {
+    input: String,
+    expected: String,
+}
+
+struct Transcript {
+    /// `<file> §<section> #<n>`: the n-th transcript in that section.
+    id: String,
+    steps: Vec<Step>,
+}
+
+fn spec_dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/spec")
+}
+
+/// The section number of a Markdown heading line, such as `3.2.1` for `### 3.2.1 Result format`.
+fn heading_number(line: &str) -> Option<String> {
+    let rest = line.trim_start_matches('#');
+    if rest.len() == line.len() || !rest.starts_with(' ') {
+        return None;
+    }
+    let word = rest.split_whitespace().next()?;
+    let number = word.trim_end_matches('.');
+    if !number.is_empty() && number.chars().all(|c| c.is_ascii_digit() || c == '.') {
+        Some(number.to_owned())
+    } else {
+        None
+    }
+}
+
+fn parse_steps(lines: &[&str]) -> Vec<Step> {
+    let mut steps: Vec<Step> = Vec::new();
+    let mut in_input = false;
+    for line in lines {
+        if let Some(input) = line.strip_prefix("> ") {
+            steps.push(Step {
+                input: input.to_owned(),
+                expected: String::new(),
+            });
+            in_input = true;
+            continue;
+        }
+        let step = steps.last_mut().expect("a transcript starts with `> `");
+        if in_input && let Some(more) = line.strip_prefix("… ") {
+            // A continuation line of a block (spec §2.1, §5.3).
+            step.input.push('\n');
+            step.input.push_str(more);
+            continue;
+        }
+        in_input = false;
+        if !step.expected.is_empty() {
+            step.expected.push('\n');
+        }
+        step.expected.push_str(line);
+    }
+    steps
+}
+
+fn extract(file_name: &str, markdown: &str) -> Vec<Transcript> {
+    let mut transcripts = Vec::new();
+    let mut section = String::from("0");
+    let mut count_in_section: BTreeMap<String, usize> = BTreeMap::new();
+    let mut block: Option<Vec<&str>> = None;
+    for line in markdown.lines() {
+        if line.trim_start().starts_with("```") {
+            match block.take() {
+                None => block = Some(Vec::new()),
+                Some(lines) => {
+                    if lines.first().is_some_and(|l| l.starts_with("> ")) {
+                        let n = count_in_section.entry(section.clone()).or_default();
+                        *n += 1;
+                        transcripts.push(Transcript {
+                            id: format!("{file_name} §{section} #{n}"),
+                            steps: parse_steps(&lines),
+                        });
+                    }
+                }
+            }
+            continue;
+        }
+        match &mut block {
+            Some(lines) => lines.push(line),
+            None => {
+                if let Some(number) = heading_number(line) {
+                    section = number;
+                }
+            }
+        }
+    }
+    assert!(block.is_none(), "{file_name}: a fenced block is not closed");
+    transcripts
+}
+
+fn all_transcripts() -> Vec<Transcript> {
+    let mut files: Vec<_> = std::fs::read_dir(spec_dir())
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.extension().is_some_and(|e| e == "md"))
+        .collect();
+    files.sort();
+    files
+        .iter()
+        .flat_map(|path| {
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            extract(&name, &std::fs::read_to_string(path).unwrap())
+        })
+        .collect()
+}
+
+/// Runs a transcript. Returns `None` if it passes, or a description of the first difference.
+fn run(transcript: &Transcript) -> Option<String> {
+    let mut session = Session::new(Config {
+        seed: Some(0),
+        ..Config::default()
+    });
+    for step in &transcript.steps {
+        let actual = match session.execute(&step.input) {
+            Ok(outcome) => format_outcome(&outcome),
+            Err(diagnostic) => format_diagnostic(&diagnostic, &step.input),
+        };
+        if actual != step.expected {
+            return Some(format!(
+                "> {}\n--- expected\n{}\n--- actual\n{}",
+                step.input, step.expected, actual
+            ));
+        }
+    }
+    None
+}
+
+/// `tests/spec/pending.txt`: lines of `<stage> <transcript id>`. A line that starts with `#` is a
+/// comment (ids contain `#`, so comments cannot follow an entry).
+fn pending() -> BTreeMap<String, u32> {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spec/pending.txt");
+    let text = std::fs::read_to_string(path).unwrap();
+    let mut map = BTreeMap::new();
+    for (i, line) in text.lines().enumerate() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let (stage, id) = line
+            .split_once(' ')
+            .unwrap_or_else(|| panic!("pending.txt:{}: expected `<stage> <id>`", i + 1));
+        let stage = stage
+            .parse()
+            .unwrap_or_else(|_| panic!("pending.txt:{}: bad stage `{stage}`", i + 1));
+        assert!(
+            map.insert(id.trim().to_owned(), stage).is_none(),
+            "pending.txt:{}: `{id}` is listed twice",
+            i + 1
+        );
+    }
+    map
+}
+
+#[test]
+fn spec_transcripts() {
+    let transcripts = all_transcripts();
+    assert!(!transcripts.is_empty(), "no transcripts found in docs/spec");
+    let mut pending = pending();
+
+    let mut failures = String::new();
+    let mut unexpected_passes = Vec::new();
+    let mut passed = 0;
+    let mut pending_by_stage: BTreeMap<u32, usize> = BTreeMap::new();
+
+    for transcript in &transcripts {
+        let result = run(transcript);
+        match (pending.remove(&transcript.id), result) {
+            (None, None) => passed += 1,
+            (None, Some(diff)) => {
+                writeln!(failures, "FAIL {}\n{diff}\n", transcript.id).unwrap();
+            }
+            (Some(_), None) => unexpected_passes.push(transcript.id.clone()),
+            (Some(stage), Some(_)) => *pending_by_stage.entry(stage).or_default() += 1,
+        }
+    }
+
+    eprintln!(
+        "spec transcripts: {} total, {passed} passing, pending by stage: {pending_by_stage:?}",
+        transcripts.len()
+    );
+
+    let mut problems = failures;
+    for id in &unexpected_passes {
+        writeln!(
+            problems,
+            "PASSES BUT IS PENDING (remove it from pending.txt): {id}"
+        )
+        .unwrap();
+    }
+    for id in pending.keys() {
+        writeln!(
+            problems,
+            "PENDING BUT NOT FOUND (remove it from pending.txt): {id}"
+        )
+        .unwrap();
+    }
+    assert!(problems.is_empty(), "\n{problems}");
+}
+
+#[test]
+fn transcript_ids_are_unique() {
+    let mut seen = std::collections::BTreeSet::new();
+    for t in all_transcripts() {
+        assert!(
+            seen.insert(t.id.clone()),
+            "duplicate transcript id {}",
+            t.id
+        );
+    }
+}
+
+#[test]
+fn parse_steps_handles_continuation_and_multi_line_output() {
+    let lines = [
+        "> #f $a = {",
+        "…     $a",
+        "… }",
+        "[ #f($a) = { $a } ]",
+        "> 1/0",
+        "error: division by zero",
+        "  1/0",
+        "  ^^^",
+    ];
+    let steps = parse_steps(&lines);
+    assert_eq!(steps.len(), 2);
+    assert_eq!(steps[0].input, "#f $a = {\n    $a\n}");
+    assert_eq!(steps[0].expected, "[ #f($a) = { $a } ]");
+    assert_eq!(steps[1].expected, "error: division by zero\n  1/0\n  ^^^");
+}
+
+/// Prints every transcript id; used to build `pending.txt`.
+/// Run with `cargo test --test spec_transcripts list_ids -- --ignored --nocapture`.
+#[test]
+#[ignore = "helper, not a check"]
+fn list_ids() {
+    for t in all_transcripts() {
+        println!("{}", t.id);
+    }
+}
