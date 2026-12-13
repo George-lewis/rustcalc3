@@ -10,7 +10,9 @@ repository.workspace = true
 # The core MUST NOT depend on terminal, file-system or line-editor crates
 # (docs/design/architecture.md §1).
 [dependencies]
-num-bigint = "0.5.1"
+num-bigint = "0.4"
+num-integer = "0.1.47"
+num-rational = "0.4.2"
 num-traits = "0.2.19"
 unicode-ident = "1.0.27"
 
@@ -19,3 +21,5 @@ workspace = true
 
 [dev-dependencies]
 proptest = "1.12.0"
+# A test oracle for computed reals (docs/design/implementation-plan.md §5).
+realistic = "0.8.2"

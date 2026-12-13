@@ -14,7 +14,8 @@ and this plan is corrected.
 | 0 | done | Workspace split into `rustcalc3-core` (library) and `rustcalc3` (CLI). 23 transcripts found, all pending (stage 4: 15, stage 5: 5, stage 6: 3). Dev-dependencies (`proptest`, `assert_cmd`) are added by the first stage that uses them |
 | 1 | done | Lexer with char spans; numbers in all bases; word classification with the `min` rule; name tables for builtins (`builtins`) and units/prefixes (`units::table`). Tests: one per §2.2 table, the unit ambiguity and clash tests (§7.2.3), and proptest no-panic runs. `Session::is_incomplete` uses the lexer. `proptest` added here |
 | 2 | done | Parser, commands and echo with roles; public `echo()`. Flat chains keep the tree shallow; the nesting limit is checked on a 64 MiB thread (debug builds need about 6 MiB for 256 levels). The round-trip proptest (2000 cases) found three echo bugs, now fixed. The spec-echo test checks 126 echoes and 14 syntax errors from the spec. Spec fixes: a sign starts a builtin's argument (§2.3); `#f($a, $b) =` is a valid definition (§2.5); every power spelling works in unit powers (§7.3.2); §3.6.5 transcript corrected. `num-bigint` and `num-traits` added here, for the literal format |
-| 3–8 | not started | |
+| 3 | done | Number engine in `number/`: size-checked rationals, forms with every §3.1.1 rule, computed reals, decisions and the result format. Computed reals use **ball arithmetic** (midpoint and proven error bound, evaluated bottom-up in a loop at one working precision, doubled until the result is precise enough) instead of Boehm's top-down requests: `sin` nested 10,000 deep takes 0.06 s for 10 digits, where the request design took 354 s. With that, the limits of decision 0008 bound the time and no work budget is needed. Tests: §3.1.1, §3.1.2, §3.2.1 and the chapter 4 examples; 28 functions against mpmath to 1000 digits (`tests/fixtures`); `realistic` as an oracle on random expressions; every work limit at its boundary. Spec fixes: a form's coefficient is an integer or a fraction, never a decimal (`π/2`, not `0.5π`, §3.2.1), and so is the exponent of `e^r` (`e^(1/2)`, not `e^0.5`, §3.1.2). `num-rational` and `num-integer` added here, `realistic` as a dev-dependency |
+| 4–8 | not started | |
 
 ## 1. Principles
 
@@ -75,6 +76,11 @@ repo.
   recursion, and count work against the limits of §3.1 (decision 0008). `realistic` is
   Apache-2.0, so the port keeps its copyright and license notice and states what was
   changed. The project is MIT OR Apache-2.0, which is compatible.
+
+  *Outcome (stage 3):* nothing was ported. The top-down request design needs a few more bits at
+  every level, so deep values became very slow (`sin` nested 10,000 deep: 354 s). Stage 3 uses
+  ball arithmetic instead, with its own fixed-point kernels for π, ln 2, exp, ln, sin/cos and
+  atan; see the stage 3 row of the progress table.
 - Keep `realistic` as a **test oracle**: a dev-dependency whose results the property tests
   compare against for values where both should agree.
 
@@ -135,8 +141,8 @@ expected value is ignored.
 - Spec: §3.1 (all), §3.2.1–§3.2.2, §4 (numeric definitions), decision 0003.
 - `number/rational.rs`: exact rationals, size limit checked first.
 - `number/form.rs`: the recognised constants and every row of §3.1.1.
-- `number/real.rs`: computed reals ported from `realistic` (§2.3), iterative, with caching and
-  the work limits of §3.1 (decision 0008).
+- `number/real.rs`: computed reals, iterative, with caching and the work limits of §3.1
+  (decision 0008). Built with ball arithmetic (§2.3, outcome).
 - `number/decide.rs`: comparisons, truth, rounding functions, integer checks, domain checks, all
   bounded by `compare_digits`; tolerant marking and strict errors (§3.1.3).
 - `number/format.rs`: result format, forms, fraction display, literal format.
@@ -235,7 +241,7 @@ All six were settled on 2026-12-13.
 | # | Gap | Outcome |
 |---|---|---|
 | G1 | No work limit for computed reals; deep nesting could run for minutes (G5) | Decision [0008](../decisions/0008-work-limit.md): node, depth and precision limits; *too complex* error; Ctrl-C in the REPL. Stage 3 must confirm the limits bound the slow cases |
-| G2 | The project had no license; porting Apache-2.0 code needs one | MIT OR Apache-2.0 (`LICENSE-MIT`, `LICENSE-APACHE`, `Cargo.toml`). Ported files keep `realistic`'s notice and say what changed |
+| G2 | The project had no license; porting Apache-2.0 code needs one | MIT OR Apache-2.0 (`LICENSE-MIT`, `LICENSE-APACHE`, `Cargo.toml`). No code was ported in the end (§2.3, outcome) |
 | G3 | `best` near a prefix boundary (`999.9996 m`, *P* = 4) | Prefix chosen after rounding: `1 km` (§7.5.2) |
 | G4 | History file format for multi-line statements | Internal and unspecified (§5.3.1); may be specified later |
 | G5 | Transcript format for blocks | `… ` lines after a `> ` line are more input (testing.md §1) |

@@ -35,3 +35,27 @@ did not finish in 60 s, which breaks G5 (no hangs).
 - Stage 3 of the implementation plan must show that these limits bound the time of the slow
   cases. If a case is still slow within the limits (for example many re-evaluations at small
   precision), a limit on the number of evaluation steps is the next candidate, as a spec change.
+
+## Outcome (stage 3)
+
+The engine first followed the planned top-down design, where each operation asks its argument
+for a few more bits than it was asked for. Within these limits a value could still take minutes:
+`sin` nested 9,999 deep needed about 20,000 bits at the innermost level and took 354 s for 10
+digits. Faster kernels brought that to 30 s, but the time still grew with the cube of the depth.
+
+The engine now uses **ball arithmetic**: every intermediate result is a midpoint with a proven
+error bound, the whole value is evaluated bottom-up at one working precision, and the precision
+is doubled until the result is precise enough. Errors are measured as they spread instead of
+being budgeted in advance, so a deep chain needs only a few more bits than its result. Measured
+at depth 10,000 (release build):
+
+| Chain | 10 digits | 1000 digits |
+|---|---|---|
+| `sin`, `cos` | 0.06 s | 2.6 s |
+| `atan` | 0.16 s | 18 s |
+| `ln(exp x)` | 0.11 s | 8.6 s |
+| `√(x+1)`, `1/(1+x)`, `x + √2` | under 0.01 s | under 0.2 s |
+
+Time now grows in step with depth and with the digits asked for, so the three limits above bound
+it, and **no limit on evaluation steps is added.** The slowest cases need both extreme depth and
+1000 digits.

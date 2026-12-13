@@ -7,6 +7,8 @@
 mod builtins;
 mod diag;
 mod eval;
+// The evaluator (stage 4) is the number engine's first user; until then only its tests use it.
+#[allow(dead_code)]
 mod number;
 mod settings;
 mod syntax;

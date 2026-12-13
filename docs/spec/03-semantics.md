@@ -69,7 +69,7 @@ makes results more exact, but never changes their value.
 |---|---|---|
 | π | — | `π` |
 | √*n* | integer *n* ≥ 2, square-free | `√n` |
-| *e*<sup>*r*</sup> | rational *r* ≠ 0 | `e` for *r* = 1; otherwise `e^r` (`e^2`, `e^0.5`, `e^(1/3)`) |
+| *e*<sup>*r*</sup> | rational *r* ≠ 0 | `e` for *r* = 1; `e^n` for an integer *n* (`e^2`, `e^-1`); otherwise `e^(p/q)` (`e^(1/2)`, `e^(-1/3)`), never a decimal |
 | ln *n* | integer *n* ≥ 2 that is not a perfect power | `ln(n)`; `ln(r)` for other rationals is reduced where possible (`ln 4` = `2 ln(2)`, `ln(1/2)` = `-ln(2)`), otherwise it is a computed real |
 
 `τ` is the form `2π`. `φ` = (1 + √5)/2 is a computed real, because it is a sum.
@@ -136,15 +136,16 @@ So **a value shown without `≈` is exactly the value shown.**
 `<form>` is the coefficient *c* = *p*/*q* followed by the constant *K* (§3.1.2):
 
 - if *c* = 1, just `K`; if *c* = −1, `-K`;
-- if *c* is an integer or a decimal with at most *P* significant digits, then `cK` (`2π`, `6.25π`,
-  `-3√2`), with a space before `K` when *K* starts with a letter (`3 e^2`, `2 ln(2)`);
-- otherwise `pK/q`, leaving out *p* when it is 1 (`π/3`, `2π/3`, `√2/2`, `-√3/2`).
+- if *c* is an integer, then `cK` (`2π`, `-3√2`), with a space before `K` when *K* starts with
+  a letter (`3 e^2`, `2 ln(2)`);
+- otherwise `pK/q`, leaving out *p* when it is 1 (`π/3`, `2π/3`, `√2/2`, `-√3/2`, `25π/4`). The
+  coefficient is never a decimal, so `π/2` is not shown as `0.5π`.
 
 A form shown this way is valid input, and it reads back as the same value.
 
 **Fraction display.** With `:set display fraction` (§3.9), a rational that is not an integer is
 shown as `p/q`, and an integer is shown in full, without `≈`: `1/3`, `-7/2`, all 310 digits of
-`171!`. Forms then use fractional coefficients too. Computed reals are unchanged.
+`171!`. Forms and computed reals are unchanged.
 
 | Value | Shown (*P* = 10, `display decimal`) |
 |---|---|
@@ -458,7 +459,7 @@ A `where` clause or a block (§2.5.2) names intermediate values. The two forms m
 > #roll = $r + $r where $r = randi(1, 6)
 [ #roll() = $r + $r where $r = randi(1, 6) ]
 > $area = π $r^2 where $r = 2.5
-[ $area = π × $r^2 where $r = 2.5 ] => 6.25π ≈ 19.63495408
+[ $area = π × $r^2 where $r = 2.5 ] => 25π/4 ≈ 19.63495408
 > $r
 error: unknown variable `$r`
   $r
