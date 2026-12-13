@@ -1,12 +1,147 @@
-//! The `rustcalc3` command-line program (spec chapter 5). Built in stage 7.
+//! The `rustcalc3` command-line program (spec chapter 5).
 
+mod cli;
+mod rc;
+mod repl;
+mod run;
+mod style;
+
+use clap::Parser;
+use rustcalc3_core::text::format_note;
+use rustcalc3_core::{Compare, Config, Outcome, Session};
+use std::io::{IsTerminal, Read, Write};
+use std::path::Path;
 use std::process::ExitCode;
+use style::Painter;
 
 fn main() -> ExitCode {
-    eprintln!(
-        "rustcalc3 {} (core {}): not usable yet",
-        env!("CARGO_PKG_VERSION"),
-        rustcalc3_core::VERSION
+    // Usage errors exit with 2, --help and --version with 0 (spec §5.2, §5.8).
+    let args = cli::Args::parse();
+    ExitCode::from(start(&args))
+}
+
+/// Runs the program; returns the exit code (spec §5.8).
+fn start(args: &cli::Args) -> u8 {
+    if args.init_rc {
+        return rc::init(args.rc.as_ref());
+    }
+    let painter = Painter::new(args.color);
+    let defaults = Config::default();
+    let config = Config {
+        precision: args.precision.unwrap_or(defaults.precision),
+        compare: if args.strict {
+            Compare::Strict
+        } else {
+            defaults.compare
+        },
+        seed: args.seed,
+        ..defaults
+    };
+    let mut session = Session::new(config);
+    let (mut out, mut err) = (std::io::stdout(), std::io::stderr());
+
+    // The RC file runs first in every mode; its errors do not change the exit code.
+    if !args.no_rc {
+        match rc::read(args.rc.as_ref()) {
+            Ok(Some(text)) => {
+                run::run(
+                    &mut session,
+                    &text,
+                    "rc",
+                    run::Mode::Rc,
+                    painter,
+                    &mut out,
+                    &mut err,
+                );
+            }
+            Ok(None) => {}
+            Err(message) => {
+                eprintln!("error: {message}");
+                return 2;
+            }
+        }
+    }
+
+    if !args.expression.is_empty() {
+        return one_shot(&mut session, &args.expression.join(" "), painter);
+    }
+    let script = match &args.file {
+        Some(path) if path != Path::new("-") => match std::fs::read_to_string(path) {
+            Ok(text) => Some((text, path.display().to_string())),
+            Err(e) => {
+                eprintln!("error: cannot read {}: {e}", path.display());
+                return 2;
+            }
+        },
+        Some(_) => Some((read_stdin(), "stdin".to_owned())),
+        None if !std::io::stdin().is_terminal() => Some((read_stdin(), "stdin".to_owned())),
+        None => None,
+    };
+    if let Some((text, name)) = script {
+        let echo = args.echo && !args.no_echo;
+        let ok = run::run(
+            &mut session,
+            &text,
+            &name,
+            run::Mode::Script { echo },
+            painter,
+            &mut out,
+            &mut err,
+        );
+        return u8::from(!ok);
+    }
+    interactive(&mut session, painter)
+}
+
+fn read_stdin() -> String {
+    let mut text = String::new();
+    let _ = std::io::stdin().read_to_string(&mut text);
+    text
+}
+
+/// One-shot mode (spec §5.6): the value only; definitions and lists as in the REPL.
+fn one_shot(session: &mut Session, statement: &str, painter: Painter) -> u8 {
+    match session.execute(statement) {
+        Ok(outcome) => {
+            let text = match &outcome {
+                Outcome::Empty | Outcome::Quit => None,
+                Outcome::Value { value, .. } => Some(painter.value(value)),
+                other => Some(painter.outcome(other)),
+            };
+            if let Some(text) = text {
+                let _ = writeln!(std::io::stdout(), "{text}");
+            }
+            if let Some(note) = format_note(&outcome) {
+                eprintln!("{note}");
+            }
+            0
+        }
+        Err(d) => {
+            eprintln!("{}", painter.diagnostic(&d, statement, ""));
+            1
+        }
+    }
+}
+
+/// The REPL (spec §5.3). Ctrl-C while a statement runs cancels it.
+fn interactive(session: &mut Session, painter: Painter) -> u8 {
+    let interrupter = session.interrupter();
+    // If the handler cannot be set, Ctrl-C keeps its default effect.
+    let _ = ctrlc::set_handler(move || interrupter.interrupt());
+    let mut err = std::io::stderr();
+    let mut editor = match repl::Editor::new(rc::history_path(), &mut err) {
+        Ok(editor) => editor,
+        Err(e) => {
+            eprintln!("error: cannot start the line editor: {e}");
+            return 2;
+        }
+    };
+    repl::run(
+        session,
+        &mut editor,
+        painter,
+        &mut std::io::stdout(),
+        &mut err,
     );
-    ExitCode::from(2)
+    0
 }

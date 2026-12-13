@@ -5,6 +5,7 @@
 
 use crate::{Diagnostic, Outcome, Span};
 use std::fmt::Write as _;
+use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 /// The text printed for a successful statement (spec §5.6), without a trailing newline. Empty
 /// for [`Outcome::Empty`] and [`Outcome::Quit`]. A note goes elsewhere: see [`format_note`].
@@ -48,8 +49,7 @@ pub fn format_note(outcome: &Outcome) -> Option<String> {
 /// the carets stop at the end of that line. Tabs are shown as one space each. For an error in a
 /// user function, the call trace follows (spec §6.2).
 ///
-/// Carets use one column per `char`. Display width (wide characters count as 2) is added in
-/// stage 7.
+/// Carets use display columns: wide characters such as CJK count as 2 (spec §6.3).
 #[must_use]
 pub fn format_diagnostic(diagnostic: &Diagnostic, source: &str) -> String {
     let mut out = format!("error: {}", diagnostic.message);
@@ -110,14 +110,26 @@ fn push_source(out: &mut String, label: &str, source: &str, span: Span) {
     let line_len = line.chars().count();
     let column = span.start.saturating_sub(line_start).min(line_len);
     let end = span.end.saturating_sub(line_start).clamp(column, line_len);
-    let width = (end - column).max(1);
+    // Columns are display columns: a wide character takes 2 (spec §6.3).
+    let shown: Vec<char> = line
+        .chars()
+        .map(|c| if c == '\t' { ' ' } else { c })
+        .collect();
+    let columns = |chars: &[char]| -> usize { chars.iter().map(|&c| char_width(c)).sum() };
+    let indent = columns(&shown[..column]);
+    let width = columns(&shown[column..end]).max(1);
 
     out.push_str("\n  ");
     out.push_str(label);
-    out.extend(line.chars().map(|c| if c == '\t' { ' ' } else { c }));
+    out.extend(shown.iter());
     out.push_str("\n  ");
-    out.push_str(&" ".repeat(label.chars().count() + column));
+    out.push_str(&" ".repeat(label.width() + indent));
     out.push_str(&"^".repeat(width));
+}
+
+/// The display width of a character; control characters and combining marks count as 0.
+fn char_width(c: char) -> usize {
+    UnicodeWidthChar::width(c).unwrap_or(0)
 }
 
 #[cfg(test)]
@@ -171,5 +183,17 @@ mod tests {
             format_diagnostic(&d, "2 × pie"),
             "error: unknown name `pie`\n  2 × pie\n      ^^^\n  hint: did you mean `pi`?"
         );
+    }
+
+    #[test]
+    fn carets_use_display_width() {
+        // `数` is 2 columns wide, so the caret under `@` moves 2 columns.
+        let d = Diagnostic::new(Kind::UnexpectedCharacter, "x", Span::new(4, 5));
+        assert_eq!(
+            format_diagnostic(&d, "$数 + @"),
+            "error: x\n  $数 + @\n       ^"
+        );
+        let d = Diagnostic::new(Kind::UnexpectedCharacter, "x", Span::new(1, 3));
+        assert_eq!(format_diagnostic(&d, "$数数"), "error: x\n  $数数\n   ^^^^");
     }
 }

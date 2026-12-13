@@ -7,6 +7,7 @@
 mod builtins;
 mod diag;
 mod eval;
+mod interrupt;
 mod number;
 mod settings;
 mod syntax;
@@ -14,6 +15,7 @@ pub mod text;
 mod units;
 
 pub use diag::{Diagnostic, Frame, Kind, Span};
+pub use interrupt::Interrupter;
 pub use syntax::render::{Rendered, Role, Segment};
 
 /// The version of this library.
@@ -128,15 +130,25 @@ pub enum Outcome {
 pub struct Session {
     config: Config,
     runner: eval::Runner,
+    interrupter: Interrupter,
 }
 
 impl Session {
     #[must_use]
     pub fn new(config: Config) -> Self {
+        let interrupter = Interrupter::default();
         Self {
-            runner: eval::Runner::new(config.clone()),
+            runner: eval::Runner::new(config.clone(), &interrupter),
             config,
+            interrupter,
         }
+    }
+
+    /// A handle that cancels the running statement from another thread (spec §5.3). The
+    /// statement then fails with an [`Kind::Interrupted`] diagnostic.
+    #[must_use]
+    pub fn interrupter(&self) -> Interrupter {
+        self.interrupter.clone()
     }
 
     /// The current settings, including changes made with `:set`.
@@ -152,6 +164,7 @@ impl Session {
     /// Returns a [`Diagnostic`] if the statement fails. The session is then unchanged, except
     /// that the random number generator may have advanced (spec §3.3).
     pub fn execute(&mut self, statement: &str) -> Result<Outcome, Diagnostic> {
+        self.interrupter.clear();
         let (result, config) = self.runner.execute(statement);
         self.config = config;
         result

@@ -43,7 +43,7 @@ impl Source {
     }
 
     /// An interval containing the value, at working precision `w`; `None` if not known yet.
-    fn enclose(&self, w: u64) -> Result<Option<(BigRational, BigRational)>, TooComplex> {
+    fn enclose(&self, w: u64) -> Result<Option<(BigRational, BigRational)>, Error> {
         match self {
             Source::Exact(q) => Ok(Some((q.clone(), q.clone()))),
             Source::Real(x) => Ok(real::enclose(x, w)?.map(|(lo, hi, e)| {

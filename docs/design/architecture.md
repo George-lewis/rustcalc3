@@ -157,10 +157,11 @@ exactly.
 
 | Need | Crate | Notes |
 |---|---|---|
-| Line editing, history | `rustyline` | `reedline` is the alternative; choose when the REPL is built |
+| Line editing, history | `rustyline` | chosen in stage 7: its history file keeps a multi-line entry whole |
+| Ctrl-C while evaluating | `ctrlc` | sets the session's interrupt flag (§5.3) |
 | Argument parsing | `clap` (derive) | |
 | Platform directories | `directories` | gives XDG config and state dirs, and macOS/Windows equivalents |
-| Colour | `anstream` + `anstyle` | handles `NO_COLOR` and terminal detection |
+| Colour | none: ANSI codes in `style.rs` | the §5.7 rules (`NO_COLOR`, a terminal check per stream) are a few lines |
 | Identifiers | `unicode-ident` | XID_Start / XID_Continue (§2.2.3) |
 | Display width | `unicode-width` | caret alignment (§6.3) |
 | RNG | `rand` + `rand_chacha` | seeded, reproducible |

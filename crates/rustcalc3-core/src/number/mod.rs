@@ -76,6 +76,8 @@ pub(crate) enum Error {
     /// Strict mode: the two sides agree to this many digits.
     Undecidable(u32),
     TooComplex(TooComplex),
+    /// The user cancelled the statement (spec §5.3).
+    Interrupted,
 }
 
 impl From<rational::SizeLimit> for Error {
@@ -87,6 +89,15 @@ impl From<rational::SizeLimit> for Error {
 impl From<TooComplex> for Error {
     fn from(e: TooComplex) -> Self {
         Error::TooComplex(e)
+    }
+}
+
+impl From<real::EvalError> for Error {
+    fn from(e: real::EvalError) -> Self {
+        match e {
+            real::EvalError::TooComplex(e) => Error::TooComplex(e),
+            real::EvalError::Interrupted => Error::Interrupted,
+        }
     }
 }
 
@@ -106,6 +117,7 @@ impl Error {
             Error::Undecidable(digits) => format!(
                 "cannot decide whether the two sides are equal (they agree to {digits} digits)"
             ),
+            Error::Interrupted => "interrupted".to_owned(),
             Error::TooComplex(reason) => {
                 let why = match reason {
                     TooComplex::Depth => format!("more than {} levels deep", real::MAX_DEPTH),

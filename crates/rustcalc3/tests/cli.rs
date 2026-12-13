@@ -1,0 +1,287 @@
+//! Process-level tests of the `rustcalc3` program (spec chapter 5, testing.md §4).
+//!
+//! Every test runs with `HOME`, `XDG_CONFIG_HOME` and `XDG_STATE_HOME` in a temporary
+//! directory, so it never reads or writes the developer's real files.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use assert_cmd::Command;
+use std::path::{Path, PathBuf};
+use tempfile::TempDir;
+
+struct Env {
+    dir: TempDir,
+}
+
+impl Env {
+    fn new() -> Self {
+        Self {
+            dir: tempfile::tempdir().unwrap(),
+        }
+    }
+
+    fn path(&self, name: &str) -> PathBuf {
+        self.dir.path().join(name)
+    }
+
+    /// The default RC file location under this environment.
+    fn default_rc(&self) -> PathBuf {
+        self.path("config/rustcalc3/rc")
+    }
+
+    fn write(path: &Path, text: &str) {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+
+    fn cmd(&self) -> Command {
+        let mut cmd = Command::cargo_bin("rustcalc3").unwrap();
+        cmd.env("HOME", self.dir.path())
+            .env("XDG_CONFIG_HOME", self.path("config"))
+            .env("XDG_STATE_HOME", self.path("state"))
+            .env("XDG_DATA_HOME", self.path("data"))
+            .env_remove("RUSTCALC3_RC")
+            .env_remove("NO_COLOR")
+            .timeout(std::time::Duration::from_secs(30));
+        cmd
+    }
+}
+
+/// Runs and returns (stdout, stderr, exit code).
+fn output(cmd: &mut Command) -> (String, String, i32) {
+    let out = cmd.output().unwrap();
+    (
+        String::from_utf8(out.stdout).unwrap(),
+        String::from_utf8(out.stderr).unwrap(),
+        out.status.code().unwrap_or(-1),
+    )
+}
+
+#[test]
+fn one_shot_spec_5_6() {
+    let env = Env::new();
+    assert_eq!(
+        output(env.cmd().arg("2 + 3 × 4")),
+        ("14\n".into(), String::new(), 0)
+    );
+    assert_eq!(
+        output(env.cmd().args(["2", "+", "3", "*", "4"])),
+        ("14\n".into(), String::new(), 0)
+    );
+    // An expression may start with a negative number, or with anything after `--`; later
+    // words are never options.
+    assert_eq!(output(env.cmd().args(["-5", "+", "1"])).0, "-4\n");
+    assert_eq!(
+        output(env.cmd().args(["--", "-pi"])).0,
+        "-π ≈ -3.141592654\n"
+    );
+    assert_eq!(output(env.cmd().args(["2", "-", "-3"])).0, "5\n");
+    // A whole block in one argument.
+    assert_eq!(output(env.cmd().arg("{ $s = 2; $s^2 }")).0, "4\n");
+    // Definitions and lists print as in the REPL.
+    assert_eq!(output(env.cmd().arg("#f $x = $x")).0, "[ #f($x) = $x ]\n");
+    assert_eq!(output(env.cmd().arg("$")).0, "No variables\n");
+    // A failure: the diagnostic on stderr, exit code 1.
+    assert_eq!(
+        output(env.cmd().arg("1/0")),
+        (
+            String::new(),
+            "error: division by zero\n  1/0\n  ^^^\n".into(),
+            1
+        )
+    );
+    // A note goes to stderr; the exit code is still 0 (spec §6.4).
+    assert_eq!(
+        output(env.cmd().arg("sqrt 2 + sqrt 3 == sqrt(5 + 2 sqrt 6)")),
+        (
+            "≈ 1\n".into(),
+            "  note: decided by comparing 100 digits\n".into(),
+            0
+        )
+    );
+}
+
+#[test]
+fn options() {
+    let env = Env::new();
+    assert_eq!(
+        output(env.cmd().args(["--precision", "4", "pi"])).0,
+        "π ≈ 3.142\n"
+    );
+    let strict = output(env.cmd().args(["--strict", "sin(1)^2 + cos(1)^2 == 1"]));
+    assert_eq!(strict.2, 1);
+    assert!(strict.1.starts_with("error: cannot decide"));
+    let a = output(env.cmd().args(["--seed", "7", "randi(1, 1000000)"]));
+    let b = output(env.cmd().args(["--seed", "7", "randi(1, 1000000)"]));
+    assert_eq!(a, b);
+}
+
+#[test]
+fn usage_errors_exit_2() {
+    let env = Env::new();
+    for args in [
+        &["-f", "x", "1"][..],
+        &["--precision", "0", "1"],
+        &["--precision", "1001", "1"],
+        &["--color", "sometimes", "1"],
+        &["--seed", "-1", "1"],
+        &["--bogus"],
+    ] {
+        let (_, err, code) = output(env.cmd().args(args));
+        assert_eq!(code, 2, "{args:?}: {err}");
+        assert_ne!(err, "");
+    }
+    let (out, _, code) = output(env.cmd().arg("--help"));
+    assert_eq!(code, 0);
+    assert!(out.contains("single quotes"), "{out}");
+    let (out, _, code) = output(env.cmd().arg("-V"));
+    assert_eq!(code, 0);
+    assert!(out.starts_with("rustcalc3 "));
+}
+
+#[test]
+fn script_mode_spec_5_4() {
+    let env = Env::new();
+    // stdin that is not a terminal is a script.
+    assert_eq!(
+        output(env.cmd().arg("--no-rc").write_stdin("$r = 2\npi $r^2\n")),
+        ("2\n4π ≈ 12.56637061\n".into(), String::new(), 0)
+    );
+    // Errors have FILE:LINE:, running continues, the exit code is 1.
+    let file = env.path("calc.txt");
+    Env::write(&file, "1\n$nope\n{ $a = 2\n  $a × 3 }\n");
+    let name = file.display().to_string();
+    assert_eq!(
+        output(env.cmd().arg("-f").arg(&file)),
+        (
+            "1\n6\n".into(),
+            format!("{name}:2: error: unknown variable `$nope`\n  $nope\n  ^^^^^\n"),
+            1
+        )
+    );
+    assert_eq!(
+        output(
+            env.cmd()
+                .args(["-f", "-", "--echo"])
+                .write_stdin("$a = 1\n#f = 2\n")
+        ),
+        ("[ $a = 1 ] => 1\n[ #f() = 2 ]\n".into(), String::new(), 0)
+    );
+    let (_, err, code) = output(env.cmd().write_stdin("1/0"));
+    assert_eq!(code, 1);
+    assert!(err.starts_with("stdin:1: error: division by zero"), "{err}");
+    // A script file that cannot be read.
+    let (_, err, code) = output(env.cmd().arg("-f").arg(env.path("missing")));
+    assert_eq!(code, 2);
+    assert!(err.starts_with("error: cannot read"), "{err}");
+}
+
+#[test]
+fn rc_file_spec_5_5() {
+    let env = Env::new();
+    // A missing default file is silent.
+    assert_eq!(output(env.cmd().arg("1")), ("1\n".into(), String::new(), 0));
+    // The default file runs in one-shot mode, silently; its errors go to stderr as rc:LINE:
+    // and do not change the exit code.
+    Env::write(
+        &env.default_rc(),
+        "// constants\n$g = 9.80665\n#fall $t = $g $t^2 / 2\n$oops\n",
+    );
+    let (out, err, code) = output(env.cmd().arg("#fall(2)"));
+    assert_eq!((out.as_str(), code), ("19.6133\n", 0));
+    assert!(
+        err.starts_with("rc:4: error: unknown variable `$oops`"),
+        "{err}"
+    );
+    // It also runs in script mode.
+    assert_eq!(output(env.cmd().write_stdin("$g\n")).0, "9.80665\n");
+    // --no-rc turns it off.
+    assert_eq!(output(env.cmd().args(["--no-rc", "$g"])).2, 1);
+    // --rc and RUSTCALC3_RC name another file; --rc wins.
+    let named = env.path("other-rc");
+    Env::write(&named, "$g = 10\n");
+    assert_eq!(
+        output(env.cmd().arg("--rc").arg(&named).arg("$g")).0,
+        "10\n"
+    );
+    assert_eq!(
+        output(env.cmd().env("RUSTCALC3_RC", &named).arg("$g")).0,
+        "10\n"
+    );
+    assert_eq!(
+        output(
+            env.cmd()
+                .env("RUSTCALC3_RC", env.path("nowhere"))
+                .arg("--rc")
+                .arg(&named)
+                .arg("$g")
+        )
+        .0,
+        "10\n"
+    );
+    // A named file that does not exist is an error.
+    let (_, err, code) = output(env.cmd().arg("--rc").arg(env.path("nowhere")).arg("1"));
+    assert_eq!(code, 2);
+    assert!(err.starts_with("error: cannot read RC file"), "{err}");
+    let (_, _, code) = output(env.cmd().env("RUSTCALC3_RC", env.path("nowhere")).arg("1"));
+    assert_eq!(code, 2);
+    // :quit stops reading the RC file.
+    Env::write(&named, "$a = 1\n:quit\n$a = 2\n");
+    assert_eq!(output(env.cmd().arg("--rc").arg(&named).arg("$a")).0, "1\n");
+}
+
+#[test]
+fn init_rc() {
+    let env = Env::new();
+    let (out, _, code) = output(env.cmd().arg("--init-rc"));
+    assert_eq!(code, 0);
+    assert_eq!(out.trim_end(), env.default_rc().display().to_string());
+    let text = std::fs::read_to_string(env.default_rc()).unwrap();
+    assert!(text.lines().all(|l| l.starts_with("//")), "{text}");
+    // The template runs cleanly.
+    assert_eq!(output(env.cmd().arg("1")), ("1\n".into(), String::new(), 0));
+    // An existing file is not changed.
+    std::fs::write(env.default_rc(), "$x = 1\n").unwrap();
+    let (_, err, code) = output(env.cmd().arg("--init-rc"));
+    assert_eq!(code, 2);
+    assert!(err.contains("already exists"), "{err}");
+    assert_eq!(
+        std::fs::read_to_string(env.default_rc()).unwrap(),
+        "$x = 1\n"
+    );
+    // With --rc, the template goes there.
+    let named = env.path("sub/my-rc");
+    let (out, _, code) = output(env.cmd().arg("--init-rc").arg("--rc").arg(&named));
+    assert_eq!(
+        (out.trim_end(), code),
+        (named.display().to_string().as_str(), 0)
+    );
+    assert!(named.exists());
+}
+
+#[test]
+fn colour_spec_5_7() {
+    let env = Env::new();
+    let (out, err, _) = output(
+        env.cmd()
+            .args(["--color", "always", "--no-rc", "-f", "-", "--echo"])
+            .write_stdin("1 + 1\n1/0\n"),
+    );
+    assert!(out.contains('\x1b'), "{out:?}");
+    assert!(err.contains("\x1b[1;31merror"), "{err:?}");
+    // NO_COLOR does not override --color always; it turns off auto.
+    let (out, _, _) = output(
+        env.cmd()
+            .env("NO_COLOR", "1")
+            .args(["--color", "always", "1"]),
+    );
+    assert!(out.contains('\x1b'));
+    // Not a terminal, or never: exactly the plain text.
+    for args in [
+        &["--color", "never", "1"][..],
+        &["--color", "auto", "1"],
+        &["1"],
+    ] {
+        assert_eq!(output(env.cmd().args(args)).0, "1\n");
+    }
+}

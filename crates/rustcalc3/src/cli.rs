@@ -1,0 +1,89 @@
+//! Command-line options (spec §5.1, §5.2).
+
+use clap::{Parser, ValueEnum};
+use std::path::PathBuf;
+
+const AFTER_HELP: &str = "\
+Modes:
+  rustcalc3 EXPRESSION...   one-shot: print the value of one statement
+  rustcalc3 -f FILE         script: run each statement of FILE (- for stdin)
+  rustcalc3                 interactive, or script mode if stdin is not a terminal
+
+Quoting:
+  Shells give special meaning to * ! $ # ( ) { } ; and '. Put the expression in single
+  quotes: rustcalc3 '2 * (3 + 4)'. A radix literal such as 16'ff contains ', so inside
+  single quotes write 16'\\''ff, or use the prefixes 0x, 0o and 0b instead.
+  An expression may start with a negative number (rustcalc3 -5 + 1); for anything else
+  that starts with -, put -- first: rustcalc3 -- '-pi'.
+
+Files:
+  RC file   $XDG_CONFIG_HOME/rustcalc3/rc (or RUSTCALC3_RC, or --rc)
+  History   $XDG_STATE_HOME/rustcalc3/history";
+
+/// When to use colour (spec §5.7).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub(crate) enum ColorWhen {
+    Auto,
+    Always,
+    Never,
+}
+
+/// A calculator with exact numbers, units and user functions.
+#[derive(Debug, Parser)]
+#[command(
+    name = "rustcalc3",
+    version,
+    after_help = AFTER_HELP,
+    allow_negative_numbers = true
+)]
+#[allow(clippy::struct_excessive_bools, reason = "one field per flag")]
+pub(crate) struct Args {
+    /// Script mode, reading FILE (- means stdin)
+    #[arg(
+        short = 'f',
+        long = "file",
+        value_name = "FILE",
+        conflicts_with = "expression"
+    )]
+    pub file: Option<PathBuf>,
+
+    /// Use FILE as the RC file
+    #[arg(long, value_name = "FILE")]
+    pub rc: Option<PathBuf>,
+
+    /// Do not run any RC file
+    #[arg(long)]
+    pub no_rc: bool,
+
+    /// Significant digits in results, 1-1000
+    #[arg(long, value_name = "N", value_parser = clap::value_parser!(u16).range(1..=1000))]
+    pub precision: Option<u16>,
+
+    /// Start with `compare strict`
+    #[arg(long)]
+    pub strict: bool,
+
+    /// Seed the random number generator
+    #[arg(long, value_name = "N")]
+    pub seed: Option<u64>,
+
+    /// Use colour: auto, always or never
+    #[arg(long, value_enum, value_name = "WHEN", default_value_t = ColorWhen::Auto)]
+    pub color: ColorWhen,
+
+    /// Write a commented template to the RC file path, print the path, and exit
+    #[arg(long)]
+    pub init_rc: bool,
+
+    /// Script mode: print the full echo line for each statement
+    #[arg(long, overrides_with = "no_echo")]
+    pub echo: bool,
+
+    /// Script mode: print only values (the default)
+    #[arg(long, overrides_with = "echo")]
+    pub no_echo: bool,
+
+    /// A statement to run (one-shot mode); several arguments are joined with spaces
+    #[arg(value_name = "EXPRESSION", trailing_var_arg = true)]
+    pub expression: Vec<String>,
+}

@@ -44,6 +44,20 @@ pub(crate) enum TooComplex {
     Precision,
 }
 
+/// Why evaluating a real stopped: a work limit, or the user cancelled the statement (spec
+/// §5.3). Building a real can only hit a limit; only evaluating it can be interrupted.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum EvalError {
+    TooComplex(TooComplex),
+    Interrupted,
+}
+
+impl From<TooComplex> for EvalError {
+    fn from(e: TooComplex) -> Self {
+        EvalError::TooComplex(e)
+    }
+}
+
 pub(crate) type Real = Rc<Node>;
 
 #[derive(Debug)]
@@ -592,11 +606,14 @@ fn evaluate(node: &Node, w: u64, ball_of: &dyn Fn(&Real) -> Ball) -> Result<Ball
 }
 
 /// The ball of `node` at working precision `w`, evaluating its graph bottom-up.
-fn ball(root: &Real, w: u64) -> Result<Ball, TooComplex> {
+fn ball(root: &Real, w: u64) -> Result<Ball, EvalError> {
     let done = |node: &Node| node.ball.borrow().as_ref().is_some_and(|(bw, _)| *bw >= w);
     // Post-order without recursion: (node, children already pushed).
     let mut stack: Vec<(&Real, bool)> = vec![(root, false)];
     while let Some((node, expanded)) = stack.pop() {
+        if crate::interrupt::requested() {
+            return Err(EvalError::Interrupted);
+        }
         if done(node) {
             continue;
         }
@@ -620,7 +637,7 @@ fn ball(root: &Real, w: u64) -> Result<Ball, TooComplex> {
         *node.ball.borrow_mut() = Some((w, b));
     }
     let result = root.ball.borrow().as_ref().map(|(_, b)| b.clone());
-    result.ok_or(TooComplex::Precision)
+    result.ok_or(EvalError::TooComplex(TooComplex::Precision))
 }
 
 /// The working precision past which [`enclose`] gives up.
@@ -628,9 +645,9 @@ pub(crate) const MAX_WORKING_BITS: u64 = 2 * MAX_STEP_BITS.unsigned_abs();
 
 /// An interval (m − R)·2^e ≤ x ≤ (m + R)·2^e from x's ball at working precision `w`, as
 /// (m − R, m + R, e); `None` while the bound is unknown (a wider precision is needed).
-pub(crate) fn enclose(x: &Real, w: u64) -> Result<Option<(BigInt, BigInt, i64)>, TooComplex> {
+pub(crate) fn enclose(x: &Real, w: u64) -> Result<Option<(BigInt, BigInt, i64)>, EvalError> {
     if w > MAX_WORKING_BITS {
-        return Err(TooComplex::Precision);
+        return Err(TooComplex::Precision.into());
     }
     let b = ball(x, w)?;
     let Some(r) = b.r else {
@@ -642,9 +659,9 @@ pub(crate) fn enclose(x: &Real, w: u64) -> Result<Option<(BigInt, BigInt, i64)>,
 
 /// m with |x − m·2^p| < 2^p.
 #[cfg(test)]
-pub(crate) fn approx(x: &Real, p: i64) -> Result<BigInt, TooComplex> {
+pub(crate) fn approx(x: &Real, p: i64) -> Result<BigInt, EvalError> {
     if p < -MAX_STEP_BITS {
-        return Err(TooComplex::Precision);
+        return Err(TooComplex::Precision.into());
     }
     // Start with the precision of the last evaluation, or enough bits for 2^p near 1.
     let last = x.ball.borrow().as_ref().map_or(0, |(w, _)| *w);
@@ -661,14 +678,14 @@ pub(crate) fn approx(x: &Real, p: i64) -> Result<BigInt, TooComplex> {
         }
         w *= 2;
         if w > u64::try_from(MAX_STEP_BITS).unwrap_or(0) * 2 {
-            return Err(TooComplex::Precision);
+            return Err(TooComplex::Precision.into());
         }
     }
 }
 
 /// The magnitude of a real at precision p, for tests and display: m·2^p as text.
 #[cfg(test)]
-pub(crate) fn digits(x: &Real, decimals: u32) -> Result<String, TooComplex> {
+pub(crate) fn digits(x: &Real, decimals: u32) -> Result<String, EvalError> {
     // floor-ish decimal digits: round(x·10^decimals)
     let bits_needed = -i64::from(decimals) * 4 - 16;
     let m = approx(x, bits_needed)?;
@@ -844,7 +861,7 @@ mod tests {
         // Very high precision is too complex.
         assert_eq!(
             approx(&root2, -MAX_STEP_BITS - 1),
-            Err(TooComplex::Precision)
+            Err(EvalError::TooComplex(TooComplex::Precision))
         );
         // A huge exponential is cheap: its size goes into the exponent.
         let big = op(Op::Exp(integer(10_000_000)));
@@ -852,7 +869,10 @@ mod tests {
         assert_eq!(m.bits(), 41, "exp(10^7) ≈ 1.39·2^14426950");
         // Past 2^50 the exponent itself is out of range.
         let huge = op(Op::Exp(integer(1 << 52)));
-        assert_eq!(approx(&huge, 0), Err(TooComplex::Precision));
+        assert_eq!(
+            approx(&huge, 0),
+            Err(EvalError::TooComplex(TooComplex::Precision))
+        );
     }
 
     /// The value of a fixture case such as `exp -5/2`.

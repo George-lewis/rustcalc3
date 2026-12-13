@@ -277,3 +277,29 @@ fn strict_mode_refuses_close_decisions() {
     assert!(d.starts_with("error: cannot decide"), "{d}");
     assert!(d.ends_with("hint: :set compare tolerant to accept an approximate decision"));
 }
+
+#[test]
+fn interrupt_cancels_the_running_statement() {
+    let mut s = session();
+    run(
+        &mut s,
+        &["$x = 1", "#f $n = if($n == 0, 0, #f($n - 1) + #f($n - 1))"],
+    );
+    let interrupter = s.interrupter();
+    let started = std::time::Instant::now();
+    let timer = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        interrupter.interrupt();
+    });
+    let d = s.execute("$x = #f(22)").unwrap_err();
+    timer.join().unwrap();
+    assert!(started.elapsed() < std::time::Duration::from_secs(5));
+    assert_eq!(d.kind, Kind::Interrupted);
+    assert_eq!(
+        format_diagnostic(&d, "$x = #f(22)"),
+        "error: interrupted\n  $x = #f(22)\n  ^^^^^^^^^^^"
+    );
+    // The session is unchanged, and the next statement runs normally.
+    assert_eq!(run(&mut s, &["$x"]), "[ $x ] => 1");
+    assert_eq!(run(&mut s, &["#f(3)"]), "[ #f(3) ] => 0");
+}

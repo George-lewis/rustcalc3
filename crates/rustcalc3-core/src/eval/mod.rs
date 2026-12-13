@@ -47,7 +47,8 @@ pub(crate) enum Runner {
 }
 
 impl Runner {
-    pub(crate) fn new(config: Config) -> Self {
+    pub(crate) fn new(config: Config, interrupter: &crate::Interrupter) -> Self {
+        let flag = interrupter.0.clone();
         let (requests, inbox) = mpsc::channel::<String>();
         let (outbox, replies) = mpsc::channel::<Reply>();
         let thread_config = config.clone();
@@ -55,6 +56,7 @@ impl Runner {
             .name("rustcalc3-eval".to_owned())
             .stack_size(STACK_SIZE)
             .spawn(move || {
+                crate::interrupt::install(flag);
                 let mut state = State::new(thread_config);
                 while let Ok(statement) = inbox.recv() {
                     let result = state.execute(&statement);
@@ -63,13 +65,15 @@ impl Runner {
                     }
                 }
             });
-        match spawned {
-            Ok(thread) => Runner::Thread {
+        if let Ok(thread) = spawned {
+            Runner::Thread {
                 requests: Some(requests),
                 replies,
                 thread: Some(thread),
-            },
-            Err(_) => Runner::Here(Box::new(State::new(config))),
+            }
+        } else {
+            crate::interrupt::install(interrupter.0.clone());
+            Runner::Here(Box::new(State::new(config)))
         }
     }
 

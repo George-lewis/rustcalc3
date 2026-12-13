@@ -81,6 +81,7 @@ pub(crate) fn number_diagnostic(error: number::Error, span: Span) -> Diagnostic 
         }
         number::Error::Undecidable(_) => Diagnostic::new(Kind::Undecidable, message, span)
             .with_hint(":set compare tolerant to accept an approximate decision"),
+        number::Error::Interrupted => Diagnostic::new(Kind::Interrupted, message, span),
         number::Error::TooComplex(_) => Diagnostic::new(Kind::TooComplex, message, span)
             .with_hint("simplify the expression, or use fewer nested steps"),
     }
@@ -153,15 +154,27 @@ impl Machine<'_> {
                 continue;
             };
             frame.pc += 1;
+            if crate::interrupt::requested() {
+                return Err(self.interrupted());
+            }
             let result = self.step(instr, depth, &mut frames, &mut stack, &mut marks);
             if let Err(failure) = result {
                 let d = match failure {
                     Failure::Number(e, span) => number_diagnostic(e, span),
                     Failure::Plain(d) => d,
                 };
+                // A cancelled statement is reported for the whole statement (spec §6.1).
+                if d.kind == Kind::Interrupted {
+                    return Err(self.interrupted());
+                }
                 return Err(self.with_trace(d, &frames));
             }
         }
+    }
+
+    fn interrupted(&self) -> Diagnostic {
+        let whole = Span::new(0, self.input_source.chars().count());
+        Diagnostic::new(Kind::Interrupted, "interrupted", whole)
     }
 
     /// Adds the call trace (spec §6.2) to a diagnostic raised in the innermost frame.
