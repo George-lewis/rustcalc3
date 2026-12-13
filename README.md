@@ -2,29 +2,7 @@
 
 A command-line calculator with exact numbers, units and user functions.
 
-```
-> 0.1 + 0.2 == 0.3
-[ 0.1 + 0.2 == 0.3 ] => 1
-> sqrt 8 + sqrt 18
-[ √(8) + √(18) ] => 5√2 ≈ 7.071067812
-> sin(30°)
-[ sin(30°) ] => 0.5
-> 5 km/h × 3 h
-[ 5 km/h × 3 h ] => 15 km
-> #ke $m $v = $m $v^2 / 2
-[ #ke($m, $v) = $m × $v^2 ÷ 2 ]
-> #ke(1200 kg, 100 km/h) to kJ
-[ #ke(1200 kg, 100 km/h) to kJ ] => ≈ 462.962963 kJ
-> 37 °C to °F
-[ 37 °C to °F ] => 98.6 °F
-> 255 to hex
-[ 255 to hex ] => 0xff
-> 2 × pie
-error: unknown name `pie`
-  2 × pie
-      ^^^
-  hint: did you mean `pi`?
-```
+<img width="1058" height="499" alt="image" src="https://github.com/user-attachments/assets/623c94ac-17a0-401f-8003-670bc31339ea" />
 
 ## Features
 
