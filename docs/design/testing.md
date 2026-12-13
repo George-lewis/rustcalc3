@@ -10,7 +10,7 @@ as files in `tests/spec/`. Each file starts with a comment that names its spec s
 ```
 // spec: 02-syntax §2.4.1
 > 2 pi
-[ 2 × π ] => 6.283185307
+[ 2 × π ] => 2π ≈ 6.283185307
 > 2 -3
 [ 2 - 3 ] => -1
 ```

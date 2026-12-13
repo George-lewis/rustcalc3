@@ -6,7 +6,7 @@ operators, and a startup script.
 
 These documents are the source of truth for how rustcalc3 behaves; the code follows them.
 
-**Status: DRAFT.** Q1–Q21 are settled (see [decisions/](decisions/)). No questions are open.
+**Status: DRAFT.** Q1–Q21 are settled (see [decisions/](decisions/)). Open: Q22 (work limit for computed reals).
 
 ## Contents
 
@@ -21,6 +21,7 @@ These documents are the source of truth for how rustcalc3 behaves; the code foll
 | [spec/07-units.md](spec/07-units.md) | Quantities, the unit table, conversion with `to`, temperature and angles |
 | [design/architecture.md](design/architecture.md) | Crate layout, pipeline, core API, dependencies |
 | [design/testing.md](design/testing.md) | How the spec becomes tests |
+| [design/implementation-plan.md](design/implementation-plan.md) | Stages for building rustcalc3 from the spec, and the number-engine findings |
 | [open-questions.md](open-questions.md) | Decisions still to make, each with a recommendation |
 | [decisions/](decisions/) | Records of settled questions and the reasons for them |
 

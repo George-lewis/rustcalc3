@@ -161,8 +161,8 @@ open-source `CR` / `UnifiedReal` implementation.
 
 | Option | Notes |
 |---|---|
-| **`realistic`** | Implements Boehm's API in Rust (rational + computable reals). 0.x. Can abort evaluations that run forever. **Evaluate first:** API fit, the exact-form coverage of §3.1.1, determinism, stack safety on deep chains, license. |
-| Own implementation | Built on `num-bigint` + `num-rational` (MIT / Apache-2.0) or `dashu`, porting the algorithms from Android's CR / UnifiedReal Java code (check its license before porting). More work, but full control over the rules in §3.1. |
+| `realistic` | Implements Boehm's API in Rust (rational + computable reals). 0.x, Apache-2.0. **Checked 2026-12-13 and not used directly** (private form class, hangs on division by a computed zero, stack overflow on long chains): see [implementation-plan.md](implementation-plan.md) §2. Its `Computable` algorithms are the basis for the port, and the crate is a test oracle |
+| **Own implementation** (chosen) | Built on `num-bigint` + `num-rational` (MIT / Apache-2.0) or `dashu`, porting the algorithms from Android's CR / UnifiedReal Java code (check its license before porting). More work, but full control over the rules in §3.1. |
 
 Whichever is used:
 
