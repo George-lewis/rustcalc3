@@ -8,6 +8,8 @@ use crate::number::{self, Ctx, Number};
 use crate::syntax::ast::CmpOp;
 use crate::syntax::suggest::closest;
 use crate::syntax::token::NumberLit;
+use crate::units::display;
+use crate::units::quantity::{self, Quantity, UnitCtx, temperature_to_kelvin};
 use num_bigint::BigInt;
 use num_rational::BigRational;
 use num_traits::{One, Signed, ToPrimitive, Zero};
@@ -19,7 +21,7 @@ use std::rc::Rc;
 /// Everything evaluation reads, and the random number generator it advances.
 pub(crate) struct Machine<'a> {
     pub env: &'a Env,
-    pub ctx: Ctx,
+    pub uc: UnitCtx,
     pub max_depth: u32,
     pub rng: &'a mut ChaCha8Rng,
     /// The input statement's code and source (the outermost frame).
@@ -31,8 +33,8 @@ pub(crate) struct Machine<'a> {
 struct Activation {
     function: Option<Rc<Function>>,
     pc: usize,
-    params: Vec<Number>,
-    locals: Vec<Option<Number>>,
+    params: Vec<Quantity>,
+    locals: Vec<Option<Quantity>>,
     /// Where this call is, in the caller's source.
     call_span: Span,
 }
@@ -53,6 +55,15 @@ type Step<T> = Result<T, Failure>;
 
 fn num<T>(result: Result<T, number::Error>, span: Span) -> Step<T> {
     result.map_err(|e| Failure::Number(e, span))
+}
+
+fn qty<T>(result: Result<T, quantity::Error>, span: Span) -> Step<T> {
+    result.map_err(|e| match e {
+        quantity::Error::Number(e) => Failure::Number(e, span),
+        quantity::Error::Unit(kind, message) => {
+            Failure::Plain(Diagnostic::new(kind, message, span))
+        }
+    })
 }
 
 /// The diagnostic for a number error (spec §6.1).
@@ -83,9 +94,37 @@ fn plural(n: usize, word: &str) -> String {
     }
 }
 
+/// The innermost active body. There is always one while code runs.
+fn top_frame(frames: &mut [Activation]) -> &mut Activation {
+    frames.last_mut().unwrap_or_else(|| unreachable!())
+}
+
+/// The value of a number literal (spec §2.2.2), checked against the size limit.
+fn literal(lit: &NumberLit, ctx: &Ctx) -> number::Outcome {
+    let limit = ctx.exact_bits;
+    match lit {
+        NumberLit::Decimal {
+            int,
+            frac,
+            exponent,
+        } => {
+            let e: BigInt = if exponent.is_empty() {
+                BigInt::zero()
+            } else {
+                exponent.parse().unwrap_or_default()
+            };
+            let e = e - frac.len();
+            Number::decimal(&format!("{int}{frac}"), &e, limit)
+        }
+        NumberLit::Based {
+            radix, int, frac, ..
+        } => Number::based(*radix, int, frac, limit),
+    }
+}
+
 impl Machine<'_> {
     /// Evaluates the input statement's code.
-    pub(crate) fn run(&mut self) -> Result<Number, Diagnostic> {
+    pub(crate) fn run(&mut self) -> Result<Quantity, Diagnostic> {
         let mut frames = vec![Activation {
             function: None,
             pc: 0,
@@ -93,7 +132,7 @@ impl Machine<'_> {
             locals: vec![None; self.input.locals],
             call_span: Span::new(0, 0),
         }];
-        let mut stack: Vec<Number> = Vec::new();
+        let mut stack: Vec<Quantity> = Vec::new();
         let mut marks: Vec<bool> = Vec::new();
         loop {
             let depth = frames.len();
@@ -154,51 +193,85 @@ impl Machine<'_> {
         instr: Instr,
         depth: usize,
         frames: &mut Vec<Activation>,
-        stack: &mut Vec<Number>,
+        stack: &mut Vec<Quantity>,
         marks: &mut Vec<bool>,
     ) -> Step<()> {
-        let ctx = self.ctx;
-        let pop = |stack: &mut Vec<Number>| stack.pop().unwrap_or_else(Number::zero);
+        let uc = self.uc;
+        let ctx = uc.ctx;
+        let pop = |stack: &mut Vec<Quantity>| {
+            stack
+                .pop()
+                .unwrap_or_else(|| Quantity::plain(Number::zero()))
+        };
         match instr {
             Instr::Literal(lit, span) => {
-                let limit = ctx.exact_bits;
-                let value = match &lit {
-                    NumberLit::Decimal {
-                        int,
-                        frac,
-                        exponent,
-                    } => {
-                        let e: BigInt = if exponent.is_empty() {
-                            BigInt::zero()
-                        } else {
-                            exponent.parse().unwrap_or_default()
-                        };
-                        let e = e - frac.len();
-                        Number::decimal(&format!("{int}{frac}"), &e, limit)
-                    }
-                    NumberLit::Based {
-                        radix, int, frac, ..
-                    } => Number::based(*radix, int, frac, limit),
-                };
-                stack.push(num(value, span)?);
+                stack.push(Quantity::plain(num(literal(&lit, &ctx), span)?));
             }
-            Instr::Constant(c) => stack.push(match c {
+            Instr::Constant(c) => stack.push(Quantity::plain(match c {
                 Const::Pi => Number::pi(),
                 Const::Tau => Number::tau(),
                 Const::E => Number::e(),
                 Const::Phi => num(Number::phi(), Span::new(0, 0))?,
-            }),
+            })),
+            Instr::Unit(u) => stack.push(Quantity::of_unit(u)),
+            Instr::Quantity(lit, units, span) => {
+                let n = num(literal(&lit, &ctx), span)?;
+                stack.push(qty(Quantity::literal(&n, units, &ctx), span)?);
+            }
+            Instr::Temperature {
+                number,
+                negative,
+                scale,
+                span,
+            } => {
+                let mut t = num(literal(&number, &ctx), span)?;
+                if negative {
+                    t = num(Number::zero().sub(&t, &ctx), span)?;
+                }
+                let kelvin = num(temperature_to_kelvin(&t, scale, &ctx), span)?;
+                let k = Quantity::literal(&kelvin, vec![(quantity::unit("K"), 1)], &ctx);
+                let k = qty(k, span)?;
+                stack.push(qty(k.convert_temperature(scale), span)?);
+            }
+            Instr::ConvertMode(mode) => {
+                let v = pop(stack);
+                stack.push(v.convert_mode(mode));
+            }
+            Instr::ConvertUnits {
+                number,
+                units,
+                span,
+            } => {
+                let v = pop(stack);
+                let mut target = qty(Quantity::literal(&Number::one(), units, &ctx), span)?;
+                let multiple = match number {
+                    Some((lit, text)) => Some((num(literal(&lit, &ctx), span)?, text)),
+                    None => None,
+                };
+                if let Some((n, _)) = &multiple {
+                    target.value = num(target.value.mul(n, &ctx), span)?;
+                }
+                stack.push(qty(v.convert(target, multiple), span)?);
+            }
+            Instr::ConvertTemperature(scale, span) => {
+                let v = pop(stack);
+                stack.push(qty(v.convert_temperature(scale), span)?);
+            }
             Instr::Param(i) => {
-                let frame = frames.last().unwrap_or_else(|| unreachable!());
+                let frame = top_frame(frames);
                 stack.push(frame.params[i].clone());
             }
             Instr::Local(i) => {
-                let frame = frames.last().unwrap_or_else(|| unreachable!());
-                stack.push(frame.locals[i].clone().unwrap_or_else(Number::zero));
+                let frame = top_frame(frames);
+                stack.push(
+                    frame.locals[i]
+                        .clone()
+                        .unwrap_or_else(|| Quantity::plain(Number::zero())),
+                );
             }
             Instr::SetLocal(i) => {
                 let v = pop(stack);
-                frames.last_mut().unwrap_or_else(|| unreachable!()).locals[i] = Some(v);
+                top_frame(frames).locals[i] = Some(v);
             }
             Instr::Global(name, span) => {
                 if let Some(v) = self.env.vars.get(&name) {
@@ -220,24 +293,25 @@ impl Machine<'_> {
             }
             Instr::Neg(span) => {
                 let v = pop(stack);
-                stack.push(num(Number::zero().sub(&v, &ctx), span)?);
+                stack.push(qty(v.neg(&ctx), span)?);
             }
             Instr::Binary(op, span) => {
                 let b = pop(stack);
                 let a = pop(stack);
                 let r = match op {
-                    BinOp::Add => a.add(&b, &ctx),
-                    BinOp::Sub => a.sub(&b, &ctx),
-                    BinOp::Mul => a.mul(&b, &ctx),
-                    BinOp::Div => a.div(&b, &ctx),
-                    BinOp::Mod => a.rem(&b, &ctx),
-                    BinOp::Pow => a.pow(&b, &ctx),
+                    BinOp::Add => a.add(&b, &uc),
+                    BinOp::Sub => a.sub(&b, &uc),
+                    BinOp::Mul => a.mul(&b, &uc),
+                    BinOp::Div => a.div(&b, &uc),
+                    BinOp::Mod => a.rem(&b, &uc),
+                    BinOp::Pow => a.pow(&b, &uc),
                 };
-                stack.push(num(r, span)?);
+                stack.push(qty(r, span)?);
             }
             Instr::Factorial(span) => {
                 let v = pop(stack);
-                stack.push(num(v.factorial(&ctx), span)?);
+                let n = qty(v.needs_dimensionless("fact"), span)?;
+                stack.push(Quantity::plain(num(n.factorial(&ctx), span)?));
             }
             Instr::Compare(op, span) => {
                 let b = pop(stack);
@@ -250,7 +324,7 @@ impl Machine<'_> {
                     CmpOp::Equal => &[Ordering::Equal],
                     CmpOp::NotEqual => &[Ordering::Less, Ordering::Greater],
                 };
-                stack.push(num(Number::compare(&a, &b, accept, &ctx), span)?);
+                stack.push(qty(Quantity::compare(&a, &b, accept, &uc), span)?);
             }
             Instr::Builtin(f, argc, span) => {
                 let arguments = stack.split_off(stack.len().saturating_sub(argc));
@@ -310,84 +384,100 @@ impl Machine<'_> {
                 });
             }
             Instr::Jump(target) => {
-                frames.last_mut().unwrap_or_else(|| unreachable!()).pc = target;
+                top_frame(frames).pc = target;
             }
             Instr::JumpIfFalse(target, span) => {
                 let c = pop(stack);
-                let (truth, mark) = num(c.truth(&ctx), span)?;
+                let (truth, mark) = num(c.value.truth(&ctx), span)?;
                 marks.push(mark);
                 if !truth {
-                    frames.last_mut().unwrap_or_else(|| unreachable!()).pc = target;
+                    top_frame(frames).pc = target;
                 }
             }
             Instr::MarkBranch => {
                 let mark = marks.pop().unwrap_or(false);
-                let v = pop(stack);
-                stack.push(v.marked_if(mark));
+                let mut v = pop(stack);
+                v.value = v.value.marked_if(mark);
+                stack.push(v);
             }
             Instr::AndFirst(target, span) | Instr::OrFirst(target, span) => {
                 let is_and = matches!(instr, Instr::AndFirst(..));
                 let a = pop(stack);
-                let (truth, mark) = num(a.truth(&ctx), span)?;
+                let (truth, mark) = num(a.value.truth(&ctx), span)?;
                 if truth == is_and {
                     marks.push(mark);
                 } else {
-                    stack.push(Number::integer(i32::from(truth)).marked_if(mark));
-                    frames.last_mut().unwrap_or_else(|| unreachable!()).pc = target;
+                    let v = Number::integer(i32::from(truth)).marked_if(mark);
+                    stack.push(Quantity::plain(v));
+                    top_frame(frames).pc = target;
                 }
             }
             Instr::LogicSecond(span) => {
                 let b = pop(stack);
-                let (truth, mark) = num(b.truth(&ctx), span)?;
+                let (truth, mark) = num(b.value.truth(&ctx), span)?;
                 let first = marks.pop().unwrap_or(false);
-                stack.push(Number::integer(i32::from(truth)).marked_if(mark || first));
+                let v = Number::integer(i32::from(truth)).marked_if(mark || first);
+                stack.push(Quantity::plain(v));
             }
-            Instr::Unsupported(what, span) => {
-                return Err(Diagnostic::new(Kind::NotImplemented, what, span).into());
+            Instr::Fail(kind, message, span) => {
+                return Err(Diagnostic::new(kind, message, span).into());
             }
         }
         Ok(())
     }
 
     #[allow(clippy::too_many_lines, reason = "one arm per builtin")]
-    fn builtin(&mut self, f: Func, args: &[Number], span: Span) -> Step<Number> {
-        let ctx = self.ctx;
-        let one = |op: fn(&Number, &Ctx) -> number::Outcome| num(op(&args[0], &ctx), span);
+    fn builtin(&mut self, f: Func, args: &[Quantity], span: Span) -> Step<Quantity> {
+        let uc = self.uc;
+        let ctx = uc.ctx;
+        let name = f.names()[0];
+        let plain = |i: usize| qty(args[i].needs_dimensionless(name), span);
+        let one = |op: fn(&Number, &Ctx) -> number::Outcome| -> Step<Quantity> {
+            let x = plain(0)?;
+            Ok(Quantity::plain(num(op(x, &ctx), span)?))
+        };
         let v = match f {
             Func::Not => {
-                let (truth, mark) = num(args[0].truth(&ctx), span)?;
-                Number::integer(i32::from(!truth)).marked_if(mark)
+                let (truth, mark) = num(args[0].value.truth(&ctx), span)?;
+                Quantity::plain(Number::integer(i32::from(!truth)).marked_if(mark))
             }
-            Func::Sqrt => one(Number::sqrt)?,
-            Func::Cbrt => one(Number::cbrt)?,
+            Func::Sqrt => qty(args[0].root(2, &uc), span)?,
+            Func::Cbrt => qty(args[0].root(3, &uc), span)?,
             Func::Exp => one(Number::exp)?,
             Func::Ln => one(Number::ln)?,
             Func::Log => one(Number::log10)?,
             Func::Log2 => one(Number::log2)?,
-            Func::Hypot => num(args[0].hypot(&args[1], &ctx), span)?,
+            Func::Hypot => qty(args[0].hypot(&args[1], &uc), span)?,
             Func::Sin => one(Number::sin)?,
             Func::Cos => one(Number::cos)?,
             Func::Tan => one(Number::tan)?,
             Func::Asin => one(Number::asin)?,
             Func::Acos => one(Number::acos)?,
             Func::Atan => one(Number::atan)?,
-            Func::Atan2 => num(Number::atan2(&args[0], &args[1], &ctx), span)?,
+            Func::Atan2 => {
+                let (y, x) = (plain(0)?, plain(1)?);
+                Quantity::plain(num(Number::atan2(y, x, &ctx), span)?)
+            }
             Func::Sinh => one(Number::sinh)?,
             Func::Cosh => one(Number::cosh)?,
             Func::Tanh => one(Number::tanh)?,
-            Func::Abs => one(Number::abs)?,
-            Func::Floor => one(Number::floor)?,
-            Func::Ceil => one(Number::ceil)?,
-            Func::Trunc => one(Number::trunc)?,
-            Func::Round => one(Number::round)?,
-            Func::Sign => one(Number::sign)?,
+            Func::Abs => qty(args[0].abs(&ctx), span)?,
+            Func::Floor => qty(args[0].round_with(Number::floor, &uc), span)?,
+            Func::Ceil => qty(args[0].round_with(Number::ceil, &uc), span)?,
+            Func::Trunc => qty(args[0].round_with(Number::trunc, &uc), span)?,
+            Func::Round => qty(args[0].round_with(Number::round, &uc), span)?,
+            Func::Sign => Quantity::plain(num(args[0].value.sign(&ctx), span)?),
             Func::Fact => one(Number::factorial)?,
-            Func::Max => num(Number::extreme(args, Ordering::Greater, &ctx), span)?,
-            Func::Min => num(Number::extreme(args, Ordering::Less, &ctx), span)?,
+            Func::Max => qty(Quantity::extreme(args, Ordering::Greater, name, &uc), span)?,
+            Func::Min => qty(Quantity::extreme(args, Ordering::Less, name, &uc), span)?,
             Func::Randf => self.randf(&args[0], &args[1], span)?,
             Func::Randi => self.randi(&args[0], &args[1], span)?,
             Func::Band | Func::Bor | Func::Bxor | Func::Bnot | Func::Shl | Func::Shr => {
-                self.bitwise(f, args, span)?
+                let mut values = Vec::with_capacity(args.len());
+                for i in 0..args.len() {
+                    values.push(plain(i)?.clone());
+                }
+                Quantity::plain(self.bitwise(f, &values, span)?)
             }
             // Compiled to jumps.
             Func::If | Func::And | Func::Or => unreachable!(),
@@ -395,26 +485,26 @@ impl Machine<'_> {
         Ok(v)
     }
 
-    fn range_error(name: &str, a: &Number, b: &Number, ctx: &Ctx, span: Span) -> Failure {
+    fn range_error(name: &str, a: &Quantity, b: &Quantity, ctx: &Ctx, span: Span) -> Failure {
         Failure::Plain(Diagnostic::new(
             Kind::Domain,
             format!(
                 "{name} needs a non-empty range, got [{}, {}]",
-                a.brief(ctx),
-                b.brief(ctx)
+                display::brief(a, ctx),
+                display::brief(b, ctx)
             ),
             span,
         ))
     }
 
     /// A uniform integer in [0, n), n > 0.
-    fn below(&mut self, n: &BigInt) -> BigInt {
+    fn below(rng: &mut ChaCha8Rng, n: &BigInt) -> BigInt {
         let bits = n.bits();
         loop {
             let mut r = BigInt::zero();
             let mut have = 0;
             while have < bits {
-                r = (r << 64u32) + self.rng.next_u64();
+                r = (r << 64u32) + rng.next_u64();
                 have += 64;
             }
             let r = r >> (have - bits);
@@ -424,46 +514,60 @@ impl Machine<'_> {
         }
     }
 
-    /// a + (b − a)·k/2^64, k uniform in [0, 2^64] (spec §4.2.5).
+    /// a + (b − a)·k/2^64, k uniform in [0, 2^64] (spec §4.2.5); equal dimensions, the display
+    /// of `a` (spec §7.6).
     #[allow(clippy::many_single_char_names, reason = "the spec's names")]
-    fn randf(&mut self, a: &Number, b: &Number, span: Span) -> Step<Number> {
-        let ctx = self.ctx;
-        let c = num(
-            number::Number::compare(a, b, &[Ordering::Greater], &ctx),
-            span,
-        )?;
+    fn randf(&mut self, a: &Quantity, b: &Quantity, span: Span) -> Step<Quantity> {
+        let uc = self.uc;
+        let ctx = uc.ctx;
+        let c = qty(Quantity::compare(a, b, &[Ordering::Greater], &uc), span)?.value;
         if c.as_rational().is_some_and(One::is_one) {
             return Err(Self::range_error("randf", a, b, &ctx, span));
         }
-        let k = self.below(&((BigInt::one() << 64u32) + 1));
+        let k = Self::below(self.rng, &((BigInt::one() << 64u32) + 1));
         let fraction = Number::rational(BigRational::new(k, BigInt::one() << 64u32));
-        let width = num(b.sub(a, &ctx), span)?;
-        let v = num(a.add(&num(width.mul(&fraction, &ctx), span)?, &ctx), span)?;
-        Ok(v.marked_if(c.is_marked()))
+        let width = num(b.value.sub(&a.value, &ctx), span)?;
+        let v = num(
+            a.value.add(&num(width.mul(&fraction, &ctx), span)?, &ctx),
+            span,
+        )?;
+        let mut q = a.clone();
+        q.value = v.marked_if(c.is_marked());
+        Ok(q)
     }
 
-    /// A uniform integer in [⌈a⌉, ⌊b⌋] (spec §4.2.5).
+    /// A uniform integer in [⌈a⌉, ⌊b⌋] in the display unit of `a` (spec §4.2.5, §7.6).
     #[allow(clippy::many_single_char_names, reason = "the spec's names")]
-    fn randi(&mut self, a: &Number, b: &Number, span: Span) -> Step<Number> {
-        let ctx = self.ctx;
-        let lo = num(a.ceil(&ctx), span)?;
-        let hi = num(b.floor(&ctx), span)?;
-        let mark = lo.is_marked() || hi.is_marked();
-        let (Some(l), Some(h)) = (lo.as_rational(), hi.as_rational()) else {
-            unreachable!("floor and ceil give integers")
+    fn randi(&mut self, a: &Quantity, b: &Quantity, span: Span) -> Step<Quantity> {
+        let uc = self.uc;
+        let ctx = uc.ctx;
+        let rng = &mut *self.rng;
+        let mut empty = false;
+        let mut pick = |lo: &Number, hi: &Number| -> Result<Number, quantity::Error> {
+            let lo = lo.ceil(&ctx)?;
+            let hi = hi.floor(&ctx)?;
+            let mark = lo.is_marked() || hi.is_marked();
+            let (Some(l), Some(h)) = (lo.as_rational(), hi.as_rational()) else {
+                unreachable!("floor and ceil give integers")
+            };
+            let (l, h) = (l.to_integer(), h.to_integer());
+            if l > h {
+                empty = true;
+                return Ok(Number::zero());
+            }
+            let n = &h - &l + 1;
+            Ok(Number::integer(Self::below(rng, &n) + l).marked_if(mark))
         };
-        let (l, h) = (l.to_integer(), h.to_integer());
-        if l > h {
+        let q = qty(Quantity::randi_with(a, b, &mut pick, &uc), span)?;
+        if empty {
             return Err(Self::range_error("randi", a, b, &ctx, span));
         }
-        let n = &h - &l + 1;
-        let r = self.below(&n) + l;
-        Ok(Number::integer(r).marked_if(mark))
+        Ok(q)
     }
 
     /// The bitwise functions on integers of any size (spec §4.2.6).
     fn bitwise(&mut self, f: Func, args: &[Number], span: Span) -> Step<Number> {
-        let ctx = self.ctx;
+        let ctx = self.uc.ctx;
         let name = f.names()[0];
         let mut mark = false;
         let mut values = Vec::with_capacity(args.len());

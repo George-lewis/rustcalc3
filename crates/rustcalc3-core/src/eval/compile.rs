@@ -7,10 +7,17 @@
 //! Parameters and locals are resolved here, by position. Session variables and functions are
 //! resolved when evaluation reaches them (late binding, §3.6.2).
 
+use crate::UnitDisplay;
 use crate::builtins::{Const, Func};
+use crate::diag::Kind;
 use crate::diag::Span;
-use crate::syntax::ast::{Body, Call, CallStyle, Callee, ChainOp, CmpOp, Expr, ExprKind, Sign};
+use crate::syntax::ast::{
+    Body, Call, CallStyle, Callee, ChainOp, CmpOp, Expr, ExprKind, Sign, Target, UnitFactor,
+};
+use crate::syntax::render;
 use crate::syntax::token::NumberLit;
+use crate::units::quantity::UnitList;
+use crate::units::table::UnitRef;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum BinOp {
@@ -57,8 +64,29 @@ pub(crate) enum Instr {
     OrFirst(usize, Span),
     /// Pops the second argument of `and` or `or` and pushes 0 or 1.
     LogicSecond(Span),
-    /// A feature of a later stage of the implementation plan.
-    Unsupported(&'static str, Span),
+    /// A unit word as a value.
+    Unit(UnitRef),
+    /// A quantity literal: number × units (spec §7.3.2).
+    Quantity(NumberLit, UnitList, Span),
+    /// `[-]number °C` or `°F` on the left of `to`: a temperature in kelvin (spec §7.9).
+    Temperature {
+        number: NumberLit,
+        negative: bool,
+        scale: UnitRef,
+        span: Span,
+    },
+    /// `to written`, `to best`, `to base`.
+    ConvertMode(UnitDisplay),
+    /// `to [number] units` (spec §7.7).
+    ConvertUnits {
+        number: Option<(NumberLit, String)>,
+        units: UnitList,
+        span: Span,
+    },
+    /// `to °C`, `to °F`.
+    ConvertTemperature(UnitRef, Span),
+    /// An error found while compiling, or a feature of a later stage.
+    Fail(Kind, String, Span),
 }
 
 /// A compiled body: a function's, or the input statement's.
@@ -127,6 +155,7 @@ impl Compiler {
         }
     }
 
+    #[allow(clippy::too_many_lines, reason = "one arm per kind of expression")]
     fn expr(&mut self, e: &Expr) {
         let span = self.span(e.span);
         match &e.kind {
@@ -187,14 +216,60 @@ impl Compiler {
                 self.emit(Instr::Compare(cmp.op, span));
             }
             ExprKind::Call(call) => self.call(call, span),
-            ExprKind::Quantity(_) | ExprKind::Unit(_) => {
-                self.emit(Instr::Unsupported("units are not supported yet", span));
+            ExprKind::Unit(u) => {
+                self.emit(Instr::Unit(u.unit()));
             }
-            ExprKind::Convert(_) => {
-                self.emit(Instr::Unsupported(
-                    "conversions with `to` are not supported yet",
-                    span,
-                ));
+            ExprKind::Quantity(lit) => match unit_list(&lit.units) {
+                Some(units) => {
+                    self.emit(Instr::Quantity(lit.number.clone(), units, span));
+                }
+                None => {
+                    self.emit(power_too_large(span));
+                }
+            },
+            ExprKind::Convert(c) => {
+                if let Some((number, negative, scale)) = temperature_literal(&c.value) {
+                    let span = self.span(c.value.span);
+                    self.emit(Instr::Temperature {
+                        number,
+                        negative,
+                        scale,
+                        span,
+                    });
+                } else {
+                    self.expr(&c.value);
+                }
+                let instr = match &c.target {
+                    Target::Written => Instr::ConvertMode(UnitDisplay::Written),
+                    Target::Best => Instr::ConvertMode(UnitDisplay::Best),
+                    Target::Base => Instr::ConvertMode(UnitDisplay::Base),
+                    Target::Hex | Target::Oct | Target::Bin | Target::Dec | Target::Radix(_) => {
+                        Instr::Fail(
+                            Kind::NotImplemented,
+                            "conversion to another number base is not supported yet".to_owned(),
+                            span,
+                        )
+                    }
+                    Target::Units { number, units } => {
+                        if let [only] = units.as_slice()
+                            && only.unit.unit().unit.def().temperature
+                        {
+                            Instr::ConvertTemperature(only.unit.unit(), span)
+                        } else {
+                            match unit_list(units) {
+                                Some(list) => Instr::ConvertUnits {
+                                    number: number
+                                        .as_ref()
+                                        .map(|n| (n.clone(), render::literal(n))),
+                                    units: list,
+                                    span,
+                                },
+                                None => power_too_large(span),
+                            }
+                        }
+                    }
+                };
+                self.emit(instr);
             }
         }
     }
@@ -245,4 +320,48 @@ impl Compiler {
             }
         }
     }
+}
+
+fn power_too_large(span: Span) -> Instr {
+    Instr::Fail(
+        Kind::InvalidPower,
+        "a unit power would be too large".to_owned(),
+        span,
+    )
+}
+
+/// The units of a quantity literal or a `to` target, with their powers; `None` if a power is
+/// too large.
+fn unit_list(factors: &[UnitFactor]) -> Option<UnitList> {
+    factors
+        .iter()
+        .map(|f| {
+            let mut p: i32 = match &f.power {
+                Some(power) => power.digits.parse().ok()?,
+                None => 1,
+            };
+            if f.power.as_ref().is_some_and(|power| power.negative) {
+                p = -p;
+            }
+            if f.divide {
+                p = -p;
+            }
+            Some((f.unit.unit(), p))
+        })
+        .collect()
+}
+
+/// `20 °C` or `-40 °F`: a number, its sign and the temperature scale.
+fn temperature_literal(e: &Expr) -> Option<(NumberLit, bool, UnitRef)> {
+    let (inner, negative) = match &e.kind {
+        ExprKind::Prefix { op, operand } => (&**operand, *op == Sign::Minus),
+        _ => (e, false),
+    };
+    if let ExprKind::Quantity(lit) = &inner.kind
+        && let [only] = lit.units.as_slice()
+        && only.unit.unit().unit.def().temperature
+    {
+        return Some((lit.number.clone(), negative, only.unit.unit()));
+    }
+    None
 }

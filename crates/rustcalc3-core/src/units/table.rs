@@ -1,7 +1,7 @@
 //! The unit and prefix tables (spec §7.2).
 //!
-//! Stage 1 needs the names and the prefix rules, to classify words (spec §2.2.4, §7.2.3).
-//! Dimensions and exact factors are added in stage 5.
+//! The names and the prefix rules classify words (spec §2.2.4, §7.2.3). Dimensions and exact
+//! factors are in `quantity.rs`.
 
 /// Which prefixes a unit accepts (spec §7.2.1–§7.2.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -21,7 +21,6 @@ pub(crate) struct UnitDef {
     pub long: &'static [(&'static str, &'static str)],
     pub prefixable: Prefixable,
     /// `°C` and `°F`: only allowed in `to` conversions (spec §7.9).
-    #[allow(dead_code, reason = "used by the evaluator in stage 5")]
     pub temperature: bool,
 }
 

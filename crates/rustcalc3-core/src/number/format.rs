@@ -160,24 +160,24 @@ fn exact_decimal(q: &BigRational, precision: u32) -> Option<String> {
     Some(place(&m, e10))
 }
 
-/// The decimal of a value that is not an exact short decimal: rounded to P digits, and whether
-/// the rounding could not be decided (the value is extremely close to a rounding boundary).
-fn rounded_decimal(x: &Number, precision: u32, ctx: &Ctx) -> Result<(String, bool), Error> {
+/// A value ≠ 0 that is not an exact short decimal, rounded to P significant digits: N and e10
+/// with value ≈ N·10^(e10 − P + 1), and whether the rounding could not be decided (the value is
+/// extremely close to a rounding boundary). `None` if the value is 0.
+fn rounded(x: &Number, precision: u32, ctx: &Ctx) -> Result<Option<(BigInt, i64, bool)>, Error> {
     if let Value::Rational(q) = &x.value {
         if q.is_zero() {
-            return Ok(("0".to_owned(), false));
+            return Ok(None);
         }
         let (n, e10) = round_rational(q, precision);
-        return Ok((place(&n, e10), false));
+        return Ok(Some((n, e10, false)));
     }
     let zero = decide::compare_tolerant(x, &Number::zero(), ctx)?;
     if zero.ordering == Ordering::Equal {
-        return Ok(("0".to_owned(), true));
+        return Ok(None);
     }
     // An estimate of e10, corrected below if it is off or the rounding carries.
     let mut e10 = decide::log10_estimate(x)?;
     let p = i64::from(precision);
-    let mut marked = false;
     loop {
         // y = x·10^s has P digits before the point; the candidate is its nearest integer.
         let s = p - 1 - e10;
@@ -195,9 +195,50 @@ fn rounded_decimal(x: &Number, precision: u32, ctx: &Ctx) -> Result<(String, boo
             e10 -= 1;
             continue;
         }
-        marked |= mark;
-        return Ok((place(&n, e10), marked));
+        return Ok(Some((n, e10, mark)));
     }
+}
+
+/// The decimal of a value that is not an exact short decimal: rounded to P digits, and whether
+/// the rounding could not be decided.
+fn rounded_decimal(x: &Number, precision: u32, ctx: &Ctx) -> Result<(String, bool), Error> {
+    let zero_marked = !matches!(x.value, Value::Rational(_));
+    Ok(match rounded(x, precision, ctx)? {
+        Some((n, e10, marked)) => (place(&n, e10), marked),
+        None => ("0".to_owned(), zero_marked),
+    })
+}
+
+/// The value as the result format shows it: exact if it is shown exactly, otherwise rounded to
+/// P digits. `999.9996` at P = 4 gives 1000.
+pub(crate) fn shown_value(x: &Number, style: Style, ctx: &Ctx) -> Result<BigRational, Error> {
+    if let Value::Rational(q) = &x.value
+        && !x.marked
+        && (style.fraction || exact_decimal(q, style.precision).is_some())
+    {
+        return Ok(q.clone());
+    }
+    let p = i64::from(style.precision);
+    Ok(match rounded(x, style.precision, ctx)? {
+        Some((n, e10, _)) => scale10(&BigRational::from_integer(n), e10 - p + 1),
+        None => BigRational::zero(),
+    })
+}
+
+/// ⌊log10 |shown value|⌋: the decimal exponent of the value as the result format shows it,
+/// after rounding to P digits, so that 999.9996 at P = 4 gives 3. `None` for 0.
+pub(crate) fn shown_exponent(x: &Number, style: Style, ctx: &Ctx) -> Result<Option<i64>, Error> {
+    if let Value::Rational(q) = &x.value
+        && !x.marked
+    {
+        if q.is_zero() {
+            return Ok(None);
+        }
+        if style.fraction || exact_decimal(q, style.precision).is_some() {
+            return Ok(Some(floor_log10(q)));
+        }
+    }
+    Ok(rounded(x, style.precision, ctx)?.map(|(_, e10, _)| e10))
 }
 
 /// x·10^s as a number: an exact rational factor for moderate s, otherwise exp(s·ln 10).
@@ -282,34 +323,67 @@ fn form_text(c: &BigRational, k: &Constant) -> String {
     format!("{numerator}/{}", c.denom())
 }
 
-/// A value in the result format (§3.2.1), and whether rounding it could not be decided (the
-/// value is then marked, §3.1.3).
-pub(crate) fn result(x: &Number, style: Style, ctx: &Ctx) -> Result<(String, bool), Error> {
+/// A value in the result format (§3.2.1): the exact part (an exact decimal, fraction or form)
+/// and the rounded part, without `≈`; at least one is present. Also whether rounding could not
+/// be decided (the value is then marked, §3.1.3).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Parts {
+    pub exact: Option<String>,
+    pub approx: Option<String>,
+    pub marked: bool,
+}
+
+impl Parts {
+    /// `exact`, `≈ approx` or `exact ≈ approx`, with `suffix` after each part.
+    pub(crate) fn join(&self, suffix: &str) -> String {
+        match (&self.exact, &self.approx) {
+            (Some(e), Some(a)) => format!("{e}{suffix} ≈ {a}{suffix}"),
+            (Some(e), None) => format!("{e}{suffix}"),
+            (None, Some(a)) => format!("≈ {a}{suffix}"),
+            (None, None) => String::new(),
+        }
+    }
+}
+
+pub(crate) fn parts(x: &Number, style: Style, ctx: &Ctx) -> Result<Parts, Error> {
+    let only = |exact: Option<String>, approx: Option<String>, marked| Parts {
+        exact,
+        approx,
+        marked,
+    };
     match &x.value {
         Value::Rational(q) => {
             if style.fraction && !x.marked {
-                return Ok((q.to_string(), false));
+                return Ok(only(Some(q.to_string()), None, false));
             }
             if !x.marked
                 && let Some(d) = exact_decimal(q, style.precision)
             {
-                return Ok((d, false));
+                return Ok(only(Some(d), None, false));
             }
             if style.fraction {
-                return Ok((format!("≈ {q}"), false));
+                return Ok(only(None, Some(q.to_string()), false));
             }
             let (d, marked) = rounded_decimal(x, style.precision, ctx)?;
-            Ok((format!("≈ {d}"), marked))
+            Ok(only(None, Some(d), marked))
         }
         Value::Form(c, k) => {
             let (d, marked) = rounded_decimal(x, style.precision, ctx)?;
-            Ok((format!("{} ≈ {d}", form_text(c, k)), marked))
+            Ok(only(Some(form_text(c, k)), Some(d), marked))
         }
         Value::Real(_) => {
             let (d, marked) = rounded_decimal(x, style.precision, ctx)?;
-            Ok((format!("≈ {d}"), marked))
+            Ok(only(None, Some(d), marked))
         }
     }
+}
+
+/// A value in the result format (§3.2.1), and whether rounding it could not be decided. Output
+/// goes through [`parts`], which leaves room for units.
+#[cfg(test)]
+pub(crate) fn result(x: &Number, style: Style, ctx: &Ctx) -> Result<(String, bool), Error> {
+    let p = parts(x, style, ctx)?;
+    Ok((p.join(""), p.marked))
 }
 
 /// A short rendering for messages: `got -4`, `got 2.5`, `got 2√2`, `got ≈ 0.8414709848`.

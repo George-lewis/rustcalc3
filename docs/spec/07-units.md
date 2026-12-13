@@ -288,7 +288,10 @@ The session setting `units` (§3.9) chooses the default display, one of `written
 2. For a single prefixable unit, the SI prefix with an exponent divisible by 3 is chosen so that
    1 ≤ |number| < 1000. For mass the prefix goes on `g`. If no prefix gives that range, the
    nearest one is used. The prefix is chosen **after** rounding to *P* digits, so the number shown
-   is always in range: `999.9996 m to best` with *P* = 4 is `1 km`, not `1000 m`.
+   is always in range: `999.9996 m to best` with *P* = 4 is `≈ 1 km`, not `≈ 1000 m`.
+3. Information is shown in `B` with a **binary** prefix (`Ki`, `Mi`, `Gi`, `Ti`, `Pi`, `Ei`),
+   chosen the same way so that 1 ≤ |number| < 1024: `1500 B to best` is `1.46484375 KiB`, and
+   `1 GB to best` is `≈ 953.6743164 MiB`. Below 1 B no prefix is used; above that range, `Ei`.
 
 **`base`.** The SI base units, in the order `kg m s A K mol cd bit`; a dimensionless value has
 no unit: `5 km/h to base` gives
@@ -297,8 +300,11 @@ no unit: `5 km/h to base` gives
 ### 7.5.3 How units are written in output
 
 - The unit string comes after the number, separated by a space: `15 km`, `2.5 m/s`. For a form
-  (§3.2.1) the unit follows both parts: `π/2 rad ≈ 1.570796327 rad`. The degree sign follows the
-  number with no space (`45°`).
+  (§3.2.1) the unit follows both parts: `(π/2) rad ≈ 1.570796327 rad`. The degree sign follows
+  the number with no space (`45°`).
+- A number written as a fraction is put in parentheses when a unit follows it: `(25π/4) m`,
+  `(3/4) m` with `display fraction`, `(1/3)°`. Without them, the output would read back as a
+  division by a quantity literal (`3/4 m` is 3 ÷ (4 m), §7.3.2). A decimal needs none: `0.75 m`.
 - Units with positive powers are joined by `·`. Then come `/` and the units with negative
   powers, joined by `·` and in parentheses if there are two or more: `kg·m²/(s³·A)`. If no unit
   has a positive power, the negative powers are shown as superscripts: `0.5 m⁻¹`, `50 s⁻¹`.
@@ -387,7 +393,7 @@ error: cannot convert length to time
   shown in degrees (≈ 87.29577951°), and `1 + 30°` is shown as a plain number
   (≈ 1.523598776).
 - Exact forms carry through: `sin(30°)` is exactly 0.5 (§3.1.1), and `90° to rad` is
-  `π/2 rad ≈ 1.570796327 rad`.
+  `(π/2) rad ≈ 1.570796327 rad`.
 
 ## 7.9 Temperature
 

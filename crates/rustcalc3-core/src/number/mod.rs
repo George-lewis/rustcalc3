@@ -16,7 +16,7 @@ mod rational;
 pub(crate) mod real;
 
 pub(crate) use form::Constant;
-pub(crate) use format::Style;
+pub(crate) use format::{Parts, Style};
 pub(crate) use real::TooComplex;
 
 use num_bigint::BigInt;
@@ -194,10 +194,24 @@ impl Number {
         }
     }
 
-    /// The value shown in the result format (spec §3.2.1), and whether rounding it for display
-    /// could not be decided.
-    pub(crate) fn show(&self, style: Style, ctx: &Ctx) -> Result<(String, bool), Error> {
-        format::result(self, style, ctx)
+    /// The parts of the result format (spec §3.2.1), for a caller that adds units to each.
+    pub(crate) fn parts(&self, style: Style, ctx: &Ctx) -> Result<Parts, Error> {
+        format::parts(self, style, ctx)
+    }
+
+    /// ⌊log10 |x|⌋ of the value as shown, after rounding to P digits; `None` for 0.
+    pub(crate) fn shown_exponent(&self, style: Style, ctx: &Ctx) -> Result<Option<i64>, Error> {
+        format::shown_exponent(self, style, ctx)
+    }
+
+    /// The value as shown: exact, or rounded to P digits.
+    pub(crate) fn shown_value(&self, style: Style, ctx: &Ctx) -> Result<BigRational, Error> {
+        format::shown_value(self, style, ctx)
+    }
+
+    /// True if this is exactly 1 and not marked.
+    pub(crate) fn is_exactly_one(&self) -> bool {
+        !self.marked && self.as_rational().is_some_and(One::is_one)
     }
 
     /// A short rendering for messages (`got -4`).

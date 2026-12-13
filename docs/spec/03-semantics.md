@@ -474,7 +474,7 @@ error: unknown variable `$r`
 … }
 [ #range($v, $th) = { $vx = $v × cos($th); $vy = $v × sin($th); $t = 2 × $vy ÷ (9.81 m/s²); $vx × $t } ]
 > #range(20 m/s, 30°)
-[ #range(20 m/s, 30°) ] => 20000√3/981 m ≈ 35.31194307 m
+[ #range(20 m/s, 30°) ] => (20000√3/981) m ≈ 35.31194307 m
 > $a where $a = $b, $b = 1
 error: local `$b` is used before it is bound
   $a where $a = $b, $b = 1

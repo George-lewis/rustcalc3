@@ -11,10 +11,12 @@ mod vm;
 mod tests;
 
 use crate::diag::{Diagnostic, Kind, Span};
-use crate::number::{Ctx, Number, Style};
+use crate::number::{Ctx, Style};
 use crate::settings::Setting;
 use crate::syntax::ast::{Command, NameArg, Stmt};
 use crate::syntax::{parser, render};
+use crate::units::display;
+use crate::units::quantity::{Quantity, UnitCtx};
 use crate::{Compare, Config, Display, Outcome, Rendered, UnitDisplay};
 use compile::Code;
 use rand::SeedableRng as _;
@@ -131,7 +133,7 @@ pub(crate) struct Function {
 /// Variables and functions. Maps keep names sorted in code point order (spec §3.7).
 #[derive(Debug, Default, Clone)]
 pub(crate) struct Env {
-    pub vars: BTreeMap<String, Number>,
+    pub vars: BTreeMap<String, Quantity>,
     pub funcs: BTreeMap<String, Rc<Function>>,
 }
 
@@ -175,15 +177,22 @@ impl State {
         }
     }
 
-    /// The value in the result format, and the note for an approximately decided value
-    /// (spec §3.2.1, §6.4).
-    fn show(&self, value: &Number, span: Span) -> Result<(String, Option<String>), Diagnostic> {
-        let ctx = self.ctx();
-        let (text, display_mark) = value
-            .show(self.style(), &ctx)
-            .map_err(|e| vm::number_diagnostic(e, span))?;
-        let note = (value.is_marked() || display_mark)
-            .then(|| format!("decided by comparing {} digits", ctx.compare_digits));
+    fn unit_ctx(&self) -> UnitCtx {
+        UnitCtx {
+            ctx: self.ctx(),
+            style: self.style(),
+            mode: self.config.units,
+        }
+    }
+
+    /// The value in the result format with its units, and the note for an approximately
+    /// decided value (spec §3.2.1, §6.4, §7.5.3).
+    fn show(&self, value: &Quantity, span: Span) -> Result<(String, Option<String>), Diagnostic> {
+        let uc = self.unit_ctx();
+        let (text, display_mark) =
+            display::show(value, &uc).map_err(|e| vm::number_diagnostic(e, span))?;
+        let note = (value.value.is_marked() || display_mark)
+            .then(|| format!("decided by comparing {} digits", uc.ctx.compare_digits));
         Ok((text, note))
     }
 
@@ -245,10 +254,10 @@ impl State {
         }
     }
 
-    fn run(&mut self, code: &Code, source: &str) -> Result<Number, Diagnostic> {
+    fn run(&mut self, code: &Code, source: &str) -> Result<Quantity, Diagnostic> {
         let mut machine = vm::Machine {
             env: &self.env,
-            ctx: self.ctx(),
+            uc: self.unit_ctx(),
             max_depth: self.config.max_depth,
             rng: &mut self.rng,
             input: code,

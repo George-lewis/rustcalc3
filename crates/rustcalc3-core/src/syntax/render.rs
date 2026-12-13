@@ -338,7 +338,7 @@ fn unit_text(u: &UnitUse, plural: bool) -> String {
     }
 }
 
-fn superscript(negative: bool, digits: &str) -> String {
+pub(crate) fn superscript(negative: bool, digits: &str) -> String {
     const SUPERSCRIPT: [char; 10] = ['⁰', '¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹'];
     let trimmed = digits.trim_start_matches('0');
     let digits = if trimmed.is_empty() { "0" } else { trimmed };
