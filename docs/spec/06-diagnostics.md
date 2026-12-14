@@ -17,7 +17,7 @@ Every failure in the core is a **diagnostic**, never a panic. A diagnostic has:
 | `malformed-number` | lexer | the whole run | ``malformed number `1.2.3` `` | |
 | `size-limit` | lexer or evaluator | the literal or operation | ``result would exceed 65536 bits`` | ``:set exact_bits to raise the limit`` |
 | `unknown-name` | parser | the word | ``unknown name `pie` `` | `did you mean `pi`?` (a builtin or unit word within edit distance 2); ``write `0xFF` `` after `0XFF` (§2.2.2) |
-| `unexpected-token` | parser | the token | ``unexpected `)` `` | expected tokens, if few; after a `to` target, to put the conversion in parentheses (§7.7) |
+| `unexpected-token` | parser | the token | ``unexpected `)` `` | expected tokens, if few; after a `to` target, to put the conversion in parentheses (§7.7); at a `;` or line break after a complete statement, that only one statement runs at a time, showing the input as a block `{ …; … }` if that is valid |
 | `expected-expression` | parser | the token where an expression was expected, or the end of the statement | `expected an expression` | |
 | `unclosed-paren` | parser | the `(` that is not closed | ``this `(` is never closed`` | |
 | `unmatched-paren` | parser | the extra `)` | ``unmatched `)` `` | |

@@ -616,6 +616,33 @@ fn long_flat_chains_do_not_nest() {
     parsed(&units);
 }
 
+/// Several statements where one is expected: the hint shows them as a block if that parses.
+#[test]
+fn several_statements_hint() {
+    let block = |b: &str| {
+        vec![format!(
+            "only one statement runs at a time; write {b} to run these as one block"
+        )]
+    };
+    let (kind, message, span, hints) = error("$x = 2; $x + 1");
+    assert_eq!(
+        (kind, message.as_str(), span),
+        (Kind::UnexpectedToken, "unexpected `;`", (6, 7))
+    );
+    assert_eq!(hints, block("{ $x = 2; $x + 1 }"));
+    let (_, message, _, hints) = error("$x = 2 // two\n$x + 1");
+    assert_eq!(message, "unexpected line break");
+    assert_eq!(hints, block("{ $x = 2; $x + 1 }"));
+    // Not a valid block: the general hint.
+    assert_eq!(
+        error("1; 2").3,
+        [
+            "only one statement runs at a time; `;` and line breaks separate items only inside a \
+          block `{ … }`"
+        ]
+    );
+}
+
 // ---- the echo (spec §2.7, §7.5.4) ----
 
 #[test]

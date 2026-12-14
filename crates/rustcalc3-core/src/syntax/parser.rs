@@ -25,6 +25,12 @@ type PResult<T> = Result<T, Diagnostic>;
 
 /// Parses one statement.
 pub(crate) fn parse(source: &str) -> PResult<Stmt> {
+    parse_inner(source, true)
+}
+
+/// Parses one statement. With `suggest`, a `;` or line break after a complete statement gets a
+/// hint that shows the input as a block, if that would parse.
+fn parse_inner(source: &str, suggest: bool) -> PResult<Stmt> {
     if source.trim_start().starts_with(':') {
         return command::parse(source).map(Stmt::Command);
     }
@@ -52,8 +58,38 @@ pub(crate) fn parse(source: &str) -> PResult<Stmt> {
         return Ok(Stmt::Empty);
     }
     let stmt = parser.statement()?;
-    parser.expect_end()?;
+    if let Err(d) = parser.expect_end() {
+        let several = matches!(
+            parser.peek(),
+            Some(TokenKind::Semicolon | TokenKind::Newline)
+        );
+        return Err(if several && suggest {
+            d.with_hint(several_statements_hint(source))
+        } else {
+            d
+        });
+    }
     Ok(stmt)
+}
+
+/// The hint for several statements where one is expected (spec §2.1): the input as a block if
+/// that parses, so that its last item is the result.
+fn several_statements_hint(source: &str) -> String {
+    let items: Vec<&str> = source
+        .lines()
+        .map(|line| line.split_once("//").map_or(line, |(code, _)| code))
+        .flat_map(|line| line.split(';'))
+        .map(str::trim)
+        .filter(|item| !item.is_empty())
+        .collect();
+    let block = format!("{{ {} }}", items.join("; "));
+    if parse_inner(&block, false).is_ok() {
+        format!("only one statement runs at a time; write {block} to run these as one block")
+    } else {
+        "only one statement runs at a time; `;` and line breaks separate items only inside a \
+         block `{ … }`"
+            .to_owned()
+    }
 }
 
 fn starts_operand(kind: &TokenKind) -> bool {
