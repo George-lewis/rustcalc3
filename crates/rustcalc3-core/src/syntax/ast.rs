@@ -284,4 +284,10 @@ pub(crate) enum Stmt {
         body: Body,
     },
     Expr(Body),
+    /// A statement with settings for it alone (spec §2.5.3): `pi with precision 5`. The
+    /// statement is an expression or an assignment.
+    With {
+        stmt: Box<Stmt>,
+        settings: Vec<crate::settings::Setting>,
+    },
 }

@@ -43,6 +43,16 @@ fn tree(stmt: &Stmt, groups: bool) -> String {
             format!("(def #{name} [{}] {})", params.join(" "), body(b))
         }
         Stmt::Expr(b) => body(b),
+        Stmt::With { stmt, settings } => {
+            let settings: Vec<String> = settings
+                .iter()
+                .map(|s| {
+                    let (name, value) = s.parts();
+                    format!("{name} {value}")
+                })
+                .collect();
+            format!("(with {} [{}])", tree(stmt, groups), settings.join(", "))
+        }
     }
 }
 

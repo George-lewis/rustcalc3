@@ -133,9 +133,14 @@ pub(crate) const CONSTANTS: &[(&str, Const)] = &[
 pub(crate) enum Keyword {
     To,
     Where,
+    With,
 }
 
-pub(crate) const KEYWORDS: &[(&str, Keyword)] = &[("to", Keyword::To), ("where", Keyword::Where)];
+pub(crate) const KEYWORDS: &[(&str, Keyword)] = &[
+    ("to", Keyword::To),
+    ("where", Keyword::Where),
+    ("with", Keyword::With),
+];
 
 /// Words that name a `to` target (spec §2.2.4, §7.7). They have that meaning only directly after
 /// `to`; the parser checks for them. Listed here so the unit tables can be checked against them.

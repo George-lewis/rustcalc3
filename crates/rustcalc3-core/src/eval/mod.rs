@@ -341,9 +341,30 @@ impl State {
         let number = self.next_statement;
         let stmt = parser::parse(statement)?;
         let echo = render::statement(&stmt);
+        self.statement(stmt, echo, statement, number)
+    }
+
+    /// Runs a parsed statement, number `number`, whose source is `statement`.
+    fn statement(
+        &mut self,
+        stmt: Stmt,
+        echo: Option<Rendered>,
+        statement: &str,
+        number: u64,
+    ) -> Result<Outcome, Diagnostic> {
         let whole = Span::new(0, statement.chars().count());
         match stmt {
             Stmt::Empty => Ok(Outcome::Empty),
+            // The settings hold for this statement alone, even if it fails (spec §2.5.3).
+            Stmt::With { stmt, settings } => {
+                let saved = self.config.clone();
+                for setting in settings {
+                    self.apply(setting);
+                }
+                let result = self.statement(*stmt, echo, statement, number);
+                self.config = saved;
+                result
+            }
             Stmt::Command(command) => self.command(command),
             Stmt::ListVars => self.list_vars(),
             Stmt::ListFuncs => Ok(self.list_funcs()),

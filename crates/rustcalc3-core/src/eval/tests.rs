@@ -519,3 +519,76 @@ fn show_inputs() {
         "error: `:set show_inputs` needs a value"
     );
 }
+
+/// `with`: settings for one statement (spec §2.5.3).
+#[test]
+fn statement_settings() {
+    let mut s = session();
+    assert_eq!(
+        run(&mut s, &["pi with precision 5"]),
+        "[ π with precision 5 ] => π ≈ 3.1416"
+    );
+    // Afterwards the session's settings hold again, also after a failure.
+    assert_eq!(run(&mut s, &["pi"]), "[ π ] => π ≈ 3.141592654");
+    assert!(run(&mut s, &["1/0 with precision 3"]).starts_with("error: division by zero"));
+    assert_eq!(
+        run(&mut s, &[":set precision"]).lines().next(),
+        Some("error: `:set precision` needs a value")
+    );
+    assert_eq!(run(&mut s, &["sqrt 2"]), "[ √(2) ] => √2 ≈ 1.414213562");
+    // Several settings; names and values in any case; a comment; the echo as `:set` lists them.
+    assert_eq!(
+        run(
+            &mut s,
+            &["2/3 + 1/7 with DISPLAY Fraction, precision 3 // note"]
+        ),
+        "[ 2 ÷ 3 + 1 ÷ 7 with display fraction, precision 3 ] => 17/21"
+    );
+    assert_eq!(
+        run(&mut s, &["255 with base 16"]),
+        "[ 255 with base hex ] => 0xff"
+    );
+    // The value is kept: only this statement is shown with fewer digits.
+    run(&mut s, &["$x = pi with precision 3"]);
+    assert_eq!(run(&mut s, &["$x"]), "[ $x ] => π ≈ 3.141592654");
+    // After `where`, a block, or `to`.
+    assert_eq!(
+        run(&mut s, &["{ $a = 2; $a * pi } with precision 3"]),
+        "[ { $a = 2; $a × π } with precision 3 ] => 2π ≈ 6.28"
+    );
+    assert_eq!(
+        run(&mut s, &["pi * $a where $a = 1 with precision 2"]),
+        "[ π × $a where $a = 1 with precision 2 ] => π ≈ 3.1"
+    );
+    // Errors.
+    let first = |s: &mut Session, input: &str| run(s, &[input]).lines().next().unwrap().to_owned();
+    assert_eq!(
+        first(&mut s, "pi with seed 3"),
+        "error: `with` cannot change `seed`"
+    );
+    assert_eq!(
+        first(&mut s, "pi with precison 5"),
+        "error: unknown setting `precison`"
+    );
+    assert_eq!(
+        first(&mut s, "pi with precision 0"),
+        "error: precision must be between 1 and 1000, got 0"
+    );
+    assert_eq!(
+        first(&mut s, "pi with precision 5,"),
+        "error: expected a setting, such as `precision 5`"
+    );
+    assert_eq!(
+        first(&mut s, "with precision 5"),
+        "error: `with` must follow an expression"
+    );
+    assert_eq!(
+        first(&mut s, "#f $x = $x with precision 3"),
+        "error: `with` applies only to an expression or an assignment"
+    );
+    let out = run(&mut s, &["(pi with precision 5) + 1"]);
+    assert!(
+        out.contains("hint: `with` and its settings go at the end"),
+        "{out}"
+    );
+}

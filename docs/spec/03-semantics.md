@@ -597,6 +597,8 @@ not know either is an *unknown command* error, with a hint from both lists of na
 | `:set` | session | `seed N` | seeds the random number generator again (§3.8) | `seed = N` |
 | `:set` | session | `show_inputs on` / `show_inputs off` | show the values that a result read from the session (§5.6). Off by default; the REPL turns it on (§5.3) | `show_inputs = on` |
 
+A statement can also change settings for itself alone with `with` (§2.5.3).
+
 `:set` with no arguments lists every setting, in the order of the table above. The `seed` line shows
 `seed = random` if no seed was set.
 

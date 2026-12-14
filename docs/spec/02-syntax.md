@@ -116,8 +116,8 @@ statement_result = "@" digit { digit } ;
 
 ### 2.2.4 Words
 
-A bare `word` is classified **when it is lexed**, from fixed tables. The **keywords** `to` (§7.7)
-and `where` (§2.5.2) come first: they are always keyword tokens, and no other table may use them.
+A bare `word` is classified **when it is lexed**, from fixed tables. The **keywords** `to` (§7.7),
+`where` (§2.5.2) and `with` (§2.5.3) come first: they are always keyword tokens, and no other table may use them.
 The words after `to` that name a target (`written`, `best`, `base`, `hex`, `oct`, `bin`, `dec`,
 `radix`) have that meaning only directly after `to`. Keywords, target words and steps 1–3 ignore
 case (`SIN`, `Sin` and `sin` are the same word). Unit symbols (step 4) match case exactly
@@ -331,7 +331,7 @@ an *arity* error.
 
 ```
 line        = [ statement ] [ comment ] ;
-statement   = command | list_vars | list_funcs | var_assign | func_def | body ;
+statement   = command | list_vars | list_funcs | var_assign [ with ] | func_def | body [ with ] ;
 command     = ":" name { argument } ;          (* see §2.5.1 *)
 list_vars   = DOLLAR ;
 list_funcs  = HASH ;
@@ -339,6 +339,7 @@ var_assign  = variable "=" body ;
 func_def    = function params "=" body ;
 params      = { variable } | "(" [ variable { "," variable } ] ")" ;
 body        = block | expr [ where_clause ] ;     (* §2.5.2 *)
+with        = "with" setting { "," setting } ;   (* §2.5.3 *)
 ```
 
 An expression statement is a `body`, so it can have local bindings too.
@@ -426,7 +427,33 @@ expression lexer. After the `:`:
 
 The commands and what they do are in §3.9.
 
-## 2.6 Limits
+### 2.5.3 Settings for one statement: `with`
+
+An expression or an assignment can end with `with` and one or more settings, separated by commas.
+The settings hold while that statement is evaluated and shown; afterwards the session's settings
+are as before, also when the statement fails.
+
+```
+> pi with precision 5
+[ π with precision 5 ] => π ≈ 3.1416
+> pi
+[ π ] => π ≈ 3.141592654
+> 2/3 + 1/7 with display fraction, precision 3
+[ 2 ÷ 3 + 1 ÷ 7 with display fraction, precision 3 ] => 17/21
+```
+
+- A setting is a name and a value, as for `:set` (§3.9), with the same names, values and errors:
+  `precision`, `display`, `base`, `units`, `compare`, `compare_digits`, `exact_bits` and
+  `max_depth`. `seed` and `show_inputs` belong to the session: after `with`, they are an
+  *invalid argument* error. If a name is given twice, the last value holds.
+- The settings are read like command arguments (§2.5.1): words separated by whitespace, up to a
+  `//` comment or the end of the line, and commas between settings.
+- `with` changes how the result is computed and shown, not the value: after
+  `$x = pi with precision 3`, `$x` and `$ans` are π, shown with the session's precision.
+- `with` belongs to the whole statement, after a `where` clause or a block. A `with` inside
+  brackets or a block is an *unexpected token* error, with a hint. `with` at the start of a
+  statement, or after a function definition, is an *unexpected token* error too.
+- The echo shows `with` and each setting as `:set` lists it (`base hex`, `display fraction`).
 
 - Nesting depth (parentheses, calls, applications, signs, powers) MUST be limited. The default is
   256. Going past it is an *expression too deep* error. It MUST NOT overflow the stack.
@@ -461,6 +488,7 @@ from the parsed structure, not from the source text, using these rules:
 7. Variables and functions keep their sigils and exact spelling: `$rate`, `#area`.
 8. Blocks are shown on one line, `{ item; item; result }`, and `where` clauses as
    ` where $a = …, $b = …` (§2.5.2). Quantities follow §7.5.4.
+9. Settings for one statement are shown as ` with name value, name value` (§2.5.3).
 
 **Round trip.** For every statement *s* that parses, parsing `render(s)` MUST give the same tree
 as *s*, apart from two things: how calls were written (paren-less, bare or parenthesized), and

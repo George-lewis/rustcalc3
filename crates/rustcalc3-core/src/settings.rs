@@ -38,3 +38,34 @@ pub(crate) const COMPARE_DIGITS: (u64, u64) = (10, 10_000);
 pub(crate) const EXACT_BITS: (u64, u64) = (1024, 16_777_216);
 pub(crate) const MAX_DEPTH: (u64, u64) = (1, 10_000);
 pub(crate) const SEED: (u64, u64) = (0, u64::MAX);
+
+impl Setting {
+    /// The name and the value as `:set` lists them (spec §3.9): `precision 5`, `base hex`.
+    pub(crate) fn parts(self) -> (&'static str, String) {
+        match self {
+            Setting::Precision(p) => ("precision", p.to_string()),
+            Setting::Display(Display::Decimal) => ("display", "decimal".to_owned()),
+            Setting::Display(Display::Fraction) => ("display", "fraction".to_owned()),
+            Setting::Base(b) => (
+                "base",
+                match b {
+                    10 => "dec".to_owned(),
+                    16 => "hex".to_owned(),
+                    8 => "oct".to_owned(),
+                    2 => "bin".to_owned(),
+                    n => n.to_string(),
+                },
+            ),
+            Setting::Units(UnitDisplay::Written) => ("units", "written".to_owned()),
+            Setting::Units(UnitDisplay::Best) => ("units", "best".to_owned()),
+            Setting::Units(UnitDisplay::Base) => ("units", "base".to_owned()),
+            Setting::Compare(Compare::Tolerant) => ("compare", "tolerant".to_owned()),
+            Setting::Compare(Compare::Strict) => ("compare", "strict".to_owned()),
+            Setting::CompareDigits(n) => ("compare_digits", n.to_string()),
+            Setting::ExactBits(n) => ("exact_bits", n.to_string()),
+            Setting::MaxDepth(n) => ("max_depth", n.to_string()),
+            Setting::Seed(s) => ("seed", s.to_string()),
+            Setting::ShowInputs(on) => ("show_inputs", if on { "on" } else { "off" }.to_owned()),
+        }
+    }
+}

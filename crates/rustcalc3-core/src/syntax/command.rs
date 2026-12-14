@@ -27,6 +27,64 @@ pub(crate) fn unknown(name: &str, span: Span, others: &[&str]) -> Diagnostic {
     diag
 }
 
+/// The settings that `with` cannot change: they belong to the session (spec §2.5.3).
+const SESSION_SETTINGS: &[&str] = &["seed", "show_inputs"];
+
+/// The settings after `with`, which starts at `start` in `chars` (spec §2.5.3): `name value`
+/// pairs separated by commas, up to a `//` comment or the end.
+pub(crate) fn with_settings(chars: &[char], start: usize) -> Result<Vec<Setting>, Diagnostic> {
+    let line_end = (start..chars.len())
+        .find(|&i| chars[i] == '/' && chars.get(i + 1) == Some(&'/'))
+        .unwrap_or(chars.len());
+    let mut settings = Vec::new();
+    let mut group_start = start;
+    loop {
+        let group_end = (group_start..line_end)
+            .find(|&i| chars[i] == ',')
+            .unwrap_or(line_end);
+        let mut args = Vec::new();
+        let mut i = group_start;
+        while i < group_end {
+            if chars[i].is_whitespace() {
+                i += 1;
+                continue;
+            }
+            let s = i;
+            while i < group_end && !chars[i].is_whitespace() {
+                i += 1;
+            }
+            args.push(Arg {
+                text: chars[s..i].iter().collect(),
+                span: Span::new(s, i),
+            });
+        }
+        let end = Span::new(group_end, group_end);
+        let Some(name) = args.first() else {
+            return Err(Diagnostic::new(
+                Kind::InvalidArgument,
+                "expected a setting, such as `precision 5`",
+                end,
+            ));
+        };
+        let folded = name.text.to_ascii_lowercase();
+        if SESSION_SETTINGS.contains(&folded.as_str()) {
+            return Err(Diagnostic::new(
+                Kind::InvalidArgument,
+                format!("`with` cannot change `{folded}`"),
+                name.span,
+            )
+            .with_hint(format!("`:set {folded}` changes it for the session")));
+        }
+        if let Command::Set(setting) = set(&args, end, "with")? {
+            settings.push(setting);
+        }
+        if group_end == line_end {
+            return Ok(settings);
+        }
+        group_start = group_end + 1;
+    }
+}
+
 /// A whitespace-separated word of the command line, with its char span.
 struct Arg {
     text: String,
@@ -72,7 +130,7 @@ pub(crate) fn parse(source: &str) -> Result<Command, Diagnostic> {
         "funcs" => Command::Funcs,
         "clear" => Command::Clear,
         "unset" => return unset(&args, end),
-        "set" => return set(&args, end),
+        "set" => return set(&args, end, ":set"),
         _ if name.is_empty() || RESERVED.contains(&folded.as_str()) => {
             return Err(unknown(&name, name_span, &[]));
         }
@@ -143,7 +201,8 @@ fn unset(args: &[Arg], end: Span) -> Result<Command, Diagnostic> {
     Ok(Command::Unset(names))
 }
 
-fn set(args: &[Arg], end: Span) -> Result<Command, Diagnostic> {
+/// `:set` and its arguments, or one setting after `with` (`by` names which, for messages).
+fn set(args: &[Arg], end: Span, by: &str) -> Result<Command, Diagnostic> {
     let Some(name_arg) = args.first() else {
         return Ok(Command::ShowSettings);
     };
@@ -162,7 +221,7 @@ fn set(args: &[Arg], end: Span) -> Result<Command, Diagnostic> {
     let Some(value) = args.get(1) else {
         return Err(Diagnostic::new(
             Kind::InvalidArgument,
-            format!("`:set {name}` needs a value"),
+            format!("`{by} {name}` needs a value"),
             end,
         ));
     };

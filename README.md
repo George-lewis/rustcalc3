@@ -298,7 +298,19 @@ error: cannot add length and time
 
 `:set NAME VALUE` changes a setting for the session, and `:set` alone lists them all. Each setting
 also has a command-line option, such as `--max-depth 2000` or `--units best`, which wins over
-the RC file. Options are the only way to change a setting for a single one-shot run.
+the RC file.
+
+To change settings for one statement only, end it with `with` and the settings:
+
+```
+> pi with precision 5
+[ π with precision 5 ] => π ≈ 3.1416
+> 2/3 + 1/7 with display fraction
+[ 2 ÷ 3 + 1 ÷ 7 with display fraction ] => 17/21
+```
+
+`with` changes only how that result is computed and shown. The value itself is kept exactly.
+`seed` and `show_inputs` belong to the session and cannot be used after `with`.
 
 | Setting | Values | Default | Effect |
 |---|---|---|---|

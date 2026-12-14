@@ -45,8 +45,26 @@ fn parse_inner(source: &str, suggest: bool) -> PResult<Stmt> {
         .count();
     tokens.drain(..leading);
     let chars: Vec<char> = source.chars().collect();
+    // `with` and its settings end the statement (spec §2.5.3).
+    let with = top_level_with(&tokens);
+    let mut end = chars.len();
+    let mut settings = None;
+    if let Some(i) = with {
+        let span = tokens[i].span;
+        tokens.truncate(i);
+        end = span.start;
+        if tokens.is_empty() {
+            return Err(Diagnostic::new(
+                Kind::UnexpectedToken,
+                "`with` must follow an expression",
+                span,
+            )
+            .with_hint("write the settings after the statement, as `pi with precision 5`"));
+        }
+        settings = Some((span, command::with_settings(&chars, span.end)?));
+    }
     let mut parser = Parser {
-        end: chars.len(),
+        end,
         chars,
         tokens,
         pos: 0,
@@ -58,6 +76,27 @@ fn parse_inner(source: &str, suggest: bool) -> PResult<Stmt> {
         return Ok(Stmt::Empty);
     }
     let stmt = parser.statement()?;
+    let stmt = match (settings, stmt) {
+        (None, stmt) => stmt,
+        (Some((_, settings)), stmt @ (Stmt::Expr(_) | Stmt::Assign { .. })) => {
+            if parser.pos < parser.tokens.len() {
+                // Let the check below report what is left over.
+                stmt
+            } else {
+                Stmt::With {
+                    stmt: Box::new(stmt),
+                    settings,
+                }
+            }
+        }
+        (Some((span, _)), _) => {
+            return Err(Diagnostic::new(
+                Kind::UnexpectedToken,
+                "`with` applies only to an expression or an assignment",
+                span,
+            ));
+        }
+    };
     if let Err(d) = parser.expect_end() {
         let several = matches!(
             parser.peek(),
@@ -70,6 +109,20 @@ fn parse_inner(source: &str, suggest: bool) -> PResult<Stmt> {
         });
     }
     Ok(stmt)
+}
+
+/// The index of the first `with` outside brackets and braces, if any (spec §2.5.3).
+fn top_level_with(tokens: &[Token]) -> Option<usize> {
+    let mut depth = 0usize;
+    for (i, t) in tokens.iter().enumerate() {
+        match t.kind {
+            TokenKind::LParen | TokenKind::LBrace => depth += 1,
+            TokenKind::RParen | TokenKind::RBrace => depth = depth.saturating_sub(1),
+            TokenKind::Keyword(Keyword::With) if depth == 0 => return Some(i),
+            _ => {}
+        }
+    }
+    None
 }
 
 /// The hint for several statements where one is expected (spec §2.1): the input as a block if
@@ -189,6 +242,13 @@ impl Parser {
             }
             Some(TokenKind::Newline) => {
                 Diagnostic::new(Kind::UnexpectedToken, "unexpected line break", span)
+            }
+            // `with` inside brackets or a block (spec §2.5.3).
+            Some(TokenKind::Keyword(Keyword::With)) => {
+                Diagnostic::new(Kind::UnexpectedToken, "unexpected `with`", span).with_hint(
+                    "`with` and its settings go at the end of the statement, outside brackets \
+                     and blocks",
+                )
             }
             Some(_) => Diagnostic::new(
                 Kind::UnexpectedToken,
@@ -456,6 +516,7 @@ impl Parser {
                                 .unexpected()
                                 .with_hint("`where` cannot be used inside a block"));
                         }
+                        Some(TokenKind::Keyword(Keyword::With)) => return Err(self.unexpected()),
                         Some(_) => {
                             return Err(self
                                 .unexpected()
