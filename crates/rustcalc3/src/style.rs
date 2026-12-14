@@ -94,7 +94,7 @@ impl Painter {
             if !lines.is_empty() {
                 lines.push(String::new());
             }
-            lines.push(t.paint(Part::Hint, &format!("{}:", section.title)));
+            lines.push(t.paint(Part::Heading, &format!("{}:", section.title)));
             let width = section.column_width();
             for row in &section.rows {
                 let mut line = format!("  {}", input(t, &row.input, None));

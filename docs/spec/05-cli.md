@@ -281,6 +281,7 @@ A **theme** is a TOML file that sets a style for each part of the output:
 | `command` | an echoed command (§5.4) |
 | `error`, `caret`, `hint` | the word `error`, the carets, and the word `hint` (§6.3) |
 | `bracket_match` | a bracket and its partner at the cursor, while typing (§5.3) |
+| `heading` | the headings of `:help` and `:examples` (§3.9) |
 
 - A **style** is a list of words separated by spaces: `bold`, `dim`, `italic`, `underline`; a
   colour, which is one of `black red green yellow blue magenta cyan white`, the same with

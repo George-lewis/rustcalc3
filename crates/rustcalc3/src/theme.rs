@@ -28,10 +28,11 @@ pub(crate) enum Part {
     Caret,
     Hint,
     BracketMatch,
+    Heading,
 }
 
 /// Each part and its key in a theme file.
-const PARTS: [(Part, &str); 19] = [
+const PARTS: [(Part, &str); 20] = [
     (Part::Number, "number"),
     (Part::Operator, "operator"),
     (Part::Function, "function"),
@@ -51,6 +52,7 @@ const PARTS: [(Part, &str); 19] = [
     (Part::Caret, "caret"),
     (Part::Hint, "hint"),
     (Part::BracketMatch, "bracket_match"),
+    (Part::Heading, "heading"),
 ];
 
 /// The part with this key in a theme file, such as `keyword`.

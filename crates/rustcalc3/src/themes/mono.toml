@@ -36,3 +36,6 @@ hint = "bold"                    # the word hint
 
 # Typing: the bracket that matches the one at the cursor.
 bracket_match = "bold underline"
+
+# Help: the headings of :help and :examples.
+heading = "bold underline"

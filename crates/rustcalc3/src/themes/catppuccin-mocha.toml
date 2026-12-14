@@ -37,3 +37,6 @@ hint = "bold #94e2d5"                # teal: the word hint
 
 # Typing: the bracket that matches the one at the cursor (yellow).
 bracket_match = "bold underline #f9e2af"
+
+# Help: the headings of :help and :examples (lavender).
+heading = "bold #b4befe"
