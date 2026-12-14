@@ -202,7 +202,7 @@ output base. When it is not `dec`:
 
 ```
 > :set base hex
-base = hex
+[ :set base hex ] => base = hex
 > 255
 [ 255 ] => 0xff
 > 10 + 0x10
@@ -212,7 +212,7 @@ base = hex
 > 3 m
 [ 3 m ] => 3 m
 > :set base 7
-base = 7
+[ :set base 7 ] => base = 7
 > 255
 [ 255 ] => 7'513
 ```
@@ -559,9 +559,9 @@ Problems with commands are reported as *unknown command* (with a "did you mean" 
 > $a = 1
 [ $a = 1 ] => 1
 > :unset $a
-Removed $a
+[ :unset $a ] => Removed $a
 > :set precision 4
-precision = 4
+[ :set precision 4 ] => precision = 4
 > pi
 [ π ] => π ≈ 3.142
 > :frobnicate

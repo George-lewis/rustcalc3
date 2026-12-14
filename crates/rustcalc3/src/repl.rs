@@ -103,7 +103,12 @@ pub(crate) fn run(
                     }
                     Ok(Outcome::Empty) => {}
                     Ok(outcome) => {
-                        let _ = writeln!(out, "{}", painter.outcome(&outcome));
+                        // A command is shown before its output, as everywhere (spec §5.6).
+                        let text = match &outcome {
+                            Outcome::Message(text) => painter.command(&statement, text),
+                            other => painter.outcome(other),
+                        };
+                        let _ = writeln!(out, "{text}");
                         let _ = out.flush();
                         if let Some(note) = format_note(&outcome) {
                             let _ = writeln!(err, "{note}");
@@ -498,6 +503,22 @@ mod tests {
             "{err}"
         );
         assert_eq!(script.prompts, ["> ", "✗ > ", "> "]);
+    }
+
+    /// A command is shown before its output (spec §5.6).
+    #[test]
+    fn commands_are_shown_before_their_output() {
+        let (out, _, _) = repl(vec![
+            line(":set precision 22 // more"),
+            line(":set"),
+            line(":quit"),
+        ]);
+        assert!(
+            out.starts_with(
+                "[ :set precision 22 ] => precision = 22\n[ :set ]\n  precision = 22\n  display = decimal\n"
+            ),
+            "{out}"
+        );
     }
 
     #[test]

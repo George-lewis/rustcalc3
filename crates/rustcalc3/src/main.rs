@@ -131,9 +131,7 @@ fn one_shot(session: &mut Session, statement: &str, echo: bool, painter: Painter
             let text = match &outcome {
                 Outcome::Empty | Outcome::Quit => None,
                 Outcome::Value { plain, .. } if !echo => Some(painter.value(plain)),
-                Outcome::Message(text) if echo => {
-                    Some(painter.command(run::command_text(statement), text))
-                }
+                Outcome::Message(text) if echo => Some(painter.command(statement, text)),
                 other => Some(painter.outcome(other)),
             };
             if let Some(text) = text {

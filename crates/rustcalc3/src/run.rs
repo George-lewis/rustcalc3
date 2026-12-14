@@ -229,9 +229,7 @@ impl<'a> Runner<'a> {
             Outcome::Defined { .. } if !echo => None,
             // With --echo, a command is shown before its output, so that the output cannot be
             // mistaken for a line of the script.
-            Outcome::Message(text) if echo => {
-                Some(painter.command(command_text(&statement.text), text))
-            }
+            Outcome::Message(text) if echo => Some(painter.command(&statement.text, text)),
             other => Some(painter.outcome(other)),
         };
         if let Some(text) = text {
@@ -278,14 +276,6 @@ fn io_message(e: &std::io::Error) -> String {
         Some(i) => text[..i].to_owned(),
         None => text,
     }
-}
-
-/// The text of a command statement without a trailing comment, for the echo.
-pub(crate) fn command_text(statement: &str) -> &str {
-    statement
-        .split_once("//")
-        .map_or(statement, |(command, _)| command)
-        .trim()
 }
 
 #[cfg(test)]

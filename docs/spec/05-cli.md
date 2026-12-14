@@ -106,11 +106,8 @@ over a `:set` in the RC file. A value out of range is a usage error.
   to stdout as it is written, so that the output keeps the script's comments and sections. A
   comment after a statement is not copied: the echo is the canonical rendering (§2.7). Otherwise
   empty statements print nothing.
-- When echoing, a command (§3.9) is shown before its output, so that the output cannot be
-  mistaken for a line of the script: `[ <command> ] => <output>`, or, when the output has several
-  lines, `[ <command> ]` on its own line and then each line of the output indented by two spaces.
-  `<command>` is the command as written, without a trailing comment. Otherwise only the
-  output is printed.
+- When echoing, a command (§3.9) is shown before its output, as in the REPL (§5.6), so that the
+  output cannot be mistaken for a line of the script. Otherwise only the output is printed.
 - Errors print a diagnostic on stderr, with `FILE:LINE:` in front (lines count from 1), and
   **execution continues** with the next statement.
 - For a statement that spans several lines (a block), `LINE` is the line that holds the start of
@@ -155,7 +152,11 @@ $g = 9.80665          // standard gravity
 | function definition | `[ #<name>(<$params, …>) = <echo of body> ]` |
 | `$` | one `[ $<name> => <value> ]` line per variable, sorted, or `No variables` |
 | `#` | one `[ #<name>(<$params, …>) = <echo of body> ]` line per function, sorted, or `No functions` |
-| command | the output in §3.9 |
+| command | `[ <command> ] => <output>`, or, when the output of §3.9 has several lines, `[ <command> ]` and then each line of the output indented by two spaces |
+
+`<command>` is the command as written, without a trailing comment. Showing it makes clear that
+the line after it is output of the program, and makes the output look the same in every mode.
+A command without output, such as `:quit`, prints nothing.
 
 A result that is marked approximately decided is followed by a note on **stderr** (§6.4).
 
@@ -165,7 +166,7 @@ A one-shot argument can hold a whole block, written with `;` or with newlines in
 argument: `rustcalc3 '{ $s = 2; $s^2 }'`.
 
 In **one-shot** mode, the statement is echoed or not as set by `--echo` (§5.2). When echoing, it
-prints as in the REPL, and a command is shown as in script mode (§5.4). Otherwise only the plain
+prints as in the REPL. Otherwise only the plain
 value is printed. A one-shot definition or list prints the same as in the REPL either way. Exit
 codes are in §5.8.
 

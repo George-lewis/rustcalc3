@@ -31,6 +31,30 @@ pub fn format_outcome(outcome: &Outcome) -> String {
     }
 }
 
+/// The output of a command, shown after the command so that it is clear where it came from
+/// (spec §5.6): `[ <command> ] => <output>`, or for output of several lines, `[ <command> ]` and
+/// then each line indented by two spaces. `<command>` is the statement without a trailing
+/// comment.
+#[must_use]
+pub fn format_command(statement: &str, output: &str) -> String {
+    let command = command_text(statement);
+    if output.contains('\n') {
+        let lines: Vec<String> = output.lines().map(|line| format!("  {line}")).collect();
+        format!("[ {command} ]\n{}", lines.join("\n"))
+    } else {
+        format!("[ {command} ] => {output}")
+    }
+}
+
+/// The text of a command statement without a trailing comment.
+#[must_use]
+pub fn command_text(statement: &str) -> &str {
+    statement
+        .split_once("//")
+        .map_or(statement, |(command, _)| command)
+        .trim()
+}
+
 /// The note printed after an approximately decided result (spec §6.4), such as
 /// `  note: decided by comparing 100 digits`; the CLI prints it on stderr.
 #[must_use]

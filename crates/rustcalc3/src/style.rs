@@ -78,20 +78,17 @@ impl Painter {
         }
     }
 
-    /// The output of a command in script echo mode (spec §5.4): `[ <command> ] => <output>`, or
-    /// for output of several lines, `[ <command> ]` and then each line indented by two spaces.
-    pub(crate) fn command(self, command: &str, output: &str) -> String {
-        let command = if self.out {
-            self.theme.paint(Part::Command, command)
-        } else {
-            command.to_owned()
-        };
-        if output.contains('\n') {
-            let lines: Vec<String> = output.lines().map(|line| format!("  {line}")).collect();
-            format!("[ {command} ]\n{}", lines.join("\n"))
-        } else {
-            format!("[ {command} ] => {output}")
+    /// The output of a command after the command (spec §5.6), as
+    /// [`format_command`](rustcalc3_core::text::format_command), with the command in colour.
+    pub(crate) fn command(self, statement: &str, output: &str) -> String {
+        let plain = rustcalc3_core::text::format_command(statement, output);
+        if !self.out {
+            return plain;
         }
+        let command = rustcalc3_core::text::command_text(statement);
+        // The plain text starts with `[ <command> ]`; colour that command.
+        let rest = &plain[2 + command.len()..];
+        format!("[ {}{rest}", self.theme.paint(Part::Command, command))
     }
 
     /// Only the value of an expression or assignment, for one-shot and script mode.
