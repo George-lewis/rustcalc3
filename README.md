@@ -1,8 +1,52 @@
+<div align="center">
+
 # rustcalc3
 
-A command-line calculator with exact numbers, units and user functions.
+**A command-line calculator that never rounds unless it has to.**
 
-<img width="1058" height="499" alt="image" src="https://github.com/user-attachments/assets/623c94ac-17a0-401f-8003-670bc31339ea" />
+Exact fractions, roots and π · units with checked dimensions · variables and recursive functions
+
+[![CI](https://github.com/George-lewis/rustcalc3/actions/workflows/ci.yml/badge.svg)](https://github.com/George-lewis/rustcalc3/actions/workflows/ci.yml)
+[![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#license)
+[![Rust 1.100+](https://img.shields.io/badge/rust-1.100%2B-orange.svg)](https://www.rust-lang.org)
+
+<img width="1058" height="499" alt="A rustcalc3 session" src="https://github.com/user-attachments/assets/623c94ac-17a0-401f-8003-670bc31339ea" />
+
+</div>
+
+```
+> 0.1 + 0.2 == 0.3
+[ 0.1 + 0.2 == 0.3 ] => 1
+> sqrt 8 + sqrt 18
+[ √(8) + √(18) ] => 5√2 ≈ 7.071067812
+> 98.6 °F to °C
+[ 98.6 °F to °C ] => 37 °C
+> #hyp $a $b = sqrt($a^2 + $b^2)
+[ #hyp($a, $b) = √($a^2 + $b^2) ]
+> #hyp(3 m, 4 m)
+[ #hyp(3 m, 4 m) ] => 5 m
+```
+
+## Contents
+
+- [Features](#features)
+- [Install](#install)
+- [User guide](#user-guide)
+  - [Three ways to run it](#three-ways-to-run-it)
+  - [The basics](#the-basics)
+  - [Variables](#variables)
+  - [User functions](#user-functions)
+  - [Units and conversion](#units-and-conversion)
+  - [Number bases and bits](#number-bases-and-bits)
+  - [Settings](#settings)
+  - [The RC file](#the-rc-file)
+  - [The interactive prompt](#the-interactive-prompt)
+  - [Scripts](#scripts)
+  - [Shell quoting](#shell-quoting)
+- [How numbers work](#how-numbers-work)
+- [Examples](#examples)
+- [Documentation](#documentation)
+- [License](#license)
 
 ## Features
 
@@ -18,6 +62,283 @@ A command-line calculator with exact numbers, units and user functions.
 - **Other bases.** Literals and output in any base from 2 to 36 (`0xff`, `0b1010`, `36'zz`,
   `to hex`), and bitwise functions.
 - **Clear errors.** Each error marks the exact place in the input, and suggests a fix when it can.
+
+## Install
+
+rustcalc3 needs Rust 1.100 or later. Install [Rust](https://www.rust-lang.org/tools/install)
+first if you do not have it.
+
+To install the latest version from GitHub:
+
+```
+cargo install --git https://github.com/George-lewis/rustcalc3 rustcalc3
+```
+
+To build from a clone of the repository:
+
+```
+git clone https://github.com/George-lewis/rustcalc3
+cd rustcalc3
+cargo install --path crates/rustcalc3
+```
+
+Both commands put the `rustcalc3` binary in `~/.cargo/bin`. Make sure that folder is on your
+`PATH`. Run `rustcalc3 --version` to check the installation.
+
+## User guide
+
+The examples in this guide show the prompt `> ` and the output of the interactive mode. The input
+is shown again in brackets, as rustcalc3 understood it, then the result after `=>`.
+
+### Three ways to run it
+
+| Command | Mode |
+|---|---|
+| `rustcalc3` | **interactive**: a prompt with line editing and history |
+| `rustcalc3 '2 + 3 × 4'` | **one-shot**: prints only the value of one statement, then exits |
+| `rustcalc3 -f script.calc` | **script**: runs each line of a file; `-f -` reads stdin |
+
+If stdin is not a terminal, rustcalc3 runs in script mode, so `echo '2^10' | rustcalc3` prints
+`1024`. Run `rustcalc3 --help` for all the options.
+
+| Option | Effect |
+|---|---|
+| `--precision N` | show N significant digits (1–1000, default 10) |
+| `--strict` | start with `compare strict` (see [Settings](#settings)) |
+| `--seed N` | make random numbers repeatable |
+| `--echo` | script mode: show each statement with its result, and copy comments |
+| `--rc FILE`, `--no-rc` | use another RC file, or none |
+| `--color auto\|always\|never` | colour output; `NO_COLOR` also turns it off |
+
+The exit code is 0 on success, 1 if a statement failed, and 2 for a usage error or a file that
+cannot be read.
+
+### The basics
+
+```
+> 2 + 3 × 4
+[ 2 + 3 × 4 ] => 14
+> 2π × 3
+[ 2 × π × 3 ] => 6π ≈ 18.84955592
+> sqrt 2
+[ √(2) ] => √2 ≈ 1.414213562
+> $ans^2
+[ $ans^2 ] => 2
+```
+
+- **Operators:** `+ - × ÷ % ^ !` and comparisons `< ≤ > ≥ == ≠`. ASCII forms (`* / ** <= >= !=`)
+  and words (`plus`, `minus`, `times`, `over`, `mod`, `pow`) also work.
+- **Implicit multiplication:** `2π`, `3 $x`, `2(1 + 1)`.
+- **Function calls:** `sqrt(2)`, or `sqrt 2` for one argument.
+- **Functions:** `sqrt cbrt exp ln log log2 hypot`, `sin cos tan asin acos atan atan2` and the
+  hyperbolic functions, `abs floor ceil trunc round sign`, `fact max min`, `randi randf`, and
+  `if and or not`. A comparison gives 1 or 0, and any non-zero value counts as true.
+- **Constants:** `π` (`pi`), `τ` (`tau`), `e` and `φ` (`phi`). All of them are exact.
+- **`$ans`** is the result of the last statement.
+- **Comments** start with `//`.
+
+A result shown without `≈` is exact. A result with `≈` is rounded for display only. See
+[How numbers work](#how-numbers-work).
+
+When a statement has an error, rustcalc3 marks the place and often suggests a fix:
+
+```
+> 5 °C to K + 0
+error: unexpected `+`
+  5 °C to K + 0
+            ^
+  hint: `to` applies to everything before it; write (5 °C to K) to calculate with the result
+```
+
+### Variables
+
+A variable name starts with `$`. Variables keep their exact value and their unit.
+
+```
+> $r = 3 cm
+[ $r = 3 cm ] => 3 cm
+> π $r^2
+[ π × $r^2 ] => 9π cm² ≈ 28.27433388 cm²
+```
+
+`$` (or `:vars`) lists the variables. `:unset $r` removes one, and `:clear` removes all
+variables and functions.
+
+### User functions
+
+A function name starts with `#`. Write the parameters after the name, then `=` and the body.
+
+```
+> #hyp $a $b = sqrt($s) where $s = $a^2 + $b^2
+[ #hyp($a, $b) = √($s) where $s = $a^2 + $b^2 ]
+> #hyp(3, 4)
+[ #hyp(3, 4) ] => 5
+```
+
+- `where` names intermediate values. A `{ … }` block does the same over several lines; the last
+  item is the result:
+
+  ```
+  #range $v $th = {
+      $vx = $v cos $th          // horizontal speed
+      $vy = $v sin $th
+      $t  = 2 $vy / (9.81 m/s²) // time of flight
+      $vx × $t
+  }
+  ```
+
+  `#range(20 m/s, 45°)` gives `≈ 40.77471967 m`.
+- Functions can call themselves. `if(c, a, b)` evaluates only the branch it chooses, so recursion
+  stops:
+
+  ```
+  #fact $n = if($n < 2, 1, $n #fact($n - 1))
+  ```
+
+  The default limit is 256 nested calls; `:set max_depth` changes it.
+- A function body can read variables. It uses their values at the time of the call.
+- `#` (or `:funcs`) lists the functions, and `:unset #hyp` removes one.
+
+### Units and conversion
+
+Write a unit after a number: `3 m`, `9.81 m/s²`, `20 °C`. Units are checked through every
+operation, so a calculation with the wrong dimensions is an error, not a wrong number.
+Convert with `to` (or `->`):
+
+```
+> 60 mph to km/h
+[ 60 mph to km/h ] => 96.56064 km/h
+> 3 kg × 9.81 m/s² × 10 m to kJ
+[ 3 kg × 9.81 m/s² × 10 m to kJ ] => 0.2943 kJ
+> 6 mi/gal to km/L
+[ 6 mi/gal to km/L ] => ≈ 2.550862245 km/L
+> 1 GiB to MB
+[ 1 GiB to MB ] => 1073.741824 MB
+> 98.6 °F to °C
+[ 98.6 °F to °C ] => 37 °C
+> 1 m + 1 s
+error: cannot add length and time
+  1 m + 1 s
+  ^^^^^^^^^
+```
+
+- **Units:** all SI base and derived units with all prefixes (`km`, `mA`, `GHz`, `kPa`), plus
+  litres, tonnes, hectares, bar, eV and Wh; minutes to years; degrees, gradians and turns; inches,
+  feet, yards, miles, ounces, pounds, US gallons, quarts, pints, fluid ounces, mph and psi; bits
+  and bytes with SI and binary prefixes (`MB`, `GiB`). Long names work too: `5 kilometers`,
+  `3 hours`.
+- **Exact factors:** every conversion factor is an exact fraction, so conversions add no
+  rounding errors.
+- **Display:** `to best` picks a suitable unit and prefix, and `to base` gives SI base units:
+
+  ```
+  > 10 A × 230 V to best
+  [ 10 A × 230 V to best ] => 2.3 kW
+  > 5 km/h to base
+  [ 5 km/h to base ] => ≈ 1.388888889 m/s
+  ```
+
+  `:set units best` makes `best` the default.
+- **Multiples:** `3 h to 30 min` gives `6 × 30 min`.
+- **Angles:** `sin(30°)` is exactly `0.5`, and `90° to rad` is `π/2 rad`.
+- **Temperature:** `°C` and `°F` (or `degC` and `degF`) are scales, not units, because they do
+  not start at zero. Convert a temperature first, then calculate: `(20 °C to K) × 2`.
+- **Precedence:** `to` applies to everything before it, so `$a + $b to km` converts the sum.
+  Put a conversion in parentheses to use it inside a larger expression.
+
+### Number bases and bits
+
+```
+> 0xff + 1
+[ 0xff + 1 ] => 0x100
+> 255 to bin
+[ 255 to bin ] => 0b11111111
+> 1/3 to radix 3
+[ 1 ÷ 3 to radix 3 ] => 3'0.1
+> band(0xff, 0x0f)
+[ band(0xff, 0x0f) ] => 0xf
+```
+
+- Literals: `0x`, `0o` and `0b` prefixes, or `N'digits` for any base from 2 to 36 (`36'zz`).
+- A result keeps the base of its input. `to hex`, `to oct`, `to bin`, `to dec` and `to radix N`
+  choose a base; `:set base hex` sets the default.
+- `band bor bxor bnot shl shr` work on integers of any size, and negative numbers act as
+  two's complement.
+
+### Settings
+
+`:set NAME VALUE` changes a setting for the session, and `:set` alone lists them all.
+
+| Setting | Values | Default | Effect |
+|---|---|---|---|
+| `precision` | 1–1000 | 10 | significant digits shown |
+| `display` | `decimal`, `fraction` | `decimal` | show exact fractions as `p/q` |
+| `base` | `dec`, `hex`, `oct`, `bin`, 2–36 | `dec` | default output base |
+| `units` | `written`, `best`, `base` | `written` | default display unit |
+| `compare` | `tolerant`, `strict` | `tolerant` | what to do when a comparison cannot be decided |
+| `compare_digits` | 10–10000 | 100 | digits computed before a comparison counts as undecided |
+| `exact_bits` | 1024–16777216 | 65536 | size limit for exact numbers |
+| `max_depth` | 1–10000 | 256 | limit for nested function calls |
+| `seed` | integer | random | seed for `randi` and `randf` |
+
+Other commands: `:help`, `:vars`, `:funcs`, `:unset`, `:clear` and `:quit` (`:q`).
+
+### The RC file
+
+The RC file holds statements that run at the start of every session: interactive, script and
+one-shot. Use it for the constants, functions and settings that you always want.
+
+```
+// constants I use
+$g = 9.80665                 // standard gravity
+#fall $t = $g $t^2 / 2       // distance fallen in $t seconds
+:set precision 12
+```
+
+- **Location:** `$XDG_CONFIG_HOME/rustcalc3/rc`, usually `~/.config/rustcalc3/rc` on Linux. On
+  macOS and Windows it is in the usual configuration folder.
+- **Create one:** `rustcalc3 --init-rc` writes a commented template and prints its path. It does
+  not change a file that already exists.
+- **Other files:** `--rc FILE` or the environment variable `RUSTCALC3_RC` selects another file
+  (`--rc` wins). `--no-rc` skips the RC file.
+- **Output:** statements in the RC file print nothing when they succeed. An error is shown as
+  `rc:LINE:` with the diagnostic, and the next statement runs.
+
+### The interactive prompt
+
+- **Editing:** arrow keys, Home and End, and the usual line-editing keys work. Up and Down step
+  through history, and Ctrl-R searches it.
+- **History:** kept in `$XDG_STATE_HOME/rustcalc3/history` (usually
+  `~/.local/state/rustcalc3/history`), up to 1000 entries.
+- **Blocks:** after an open `{`, the prompt changes to `… ` until the block is closed.
+- **Ctrl-C** clears the line, or stops a long calculation. The session is not changed.
+- **Ctrl-D** on an empty line, or `:quit`, exits.
+
+### Scripts
+
+A script has one statement on each line; a `{ … }` block can span several lines. All statements
+run in one session, so later lines can use earlier variables and functions. An error is reported
+as `FILE:LINE:` and the script continues. The exit code is 1 if any statement failed.
+
+By default only the values are printed. `--echo` also shows each statement, copies comment
+lines, and shows commands before their output:
+
+```
+$ rustcalc3 -f examples/exact.calc --echo
+```
+
+### Shell quoting
+
+The shell gives special meaning to `*`, `!`, `$`, `#`, `(`, `)`, `{`, `}`, `;` and `'`, so put
+one-shot expressions in single quotes:
+
+```
+rustcalc3 '2 * (3 + 4)'
+rustcalc3 '{ $x = 5 m; $x to ft }'
+```
+
+An expression can start with a negative number (`rustcalc3 -5 + 1`). For anything else that
+starts with `-`, put `--` first: `rustcalc3 -- '-pi'`.
 
 ## How numbers work
 
@@ -147,50 +468,23 @@ calculation and keeps the session.
 There is no `inf` and no `NaN`. An operation with no real result, such as `sqrt(-1)` or a
 division by zero, is an error.
 
-## Units
+## Examples
 
-Every value can have a unit. Units are checked through every operation, so a calculation with the
-wrong dimensions is an error and not a wrong number.
+The [examples/](examples/) folder has scripts that show the main features:
 
-```
-[ 3 kg × 9.81 m/s² × 10 m to kJ ] => 0.2943 kJ
-[ 6 mi/gal to km/L ] => ≈ 2.550862245 km/L
-[ 1 GiB to MB ] => 1073.741824 MB
-[ 20 °C to °F ] => 68 °F
-```
-
-Conversion factors are exact fractions, so conversions do not add rounding errors. Temperatures
-in °C and °F are converted correctly, including the offset from zero.
-
-## Install
-
-rustcalc3 needs Rust 1.100 or later.
-
-```
-cargo install --path crates/rustcalc3
-```
-
-## Use
-
-| Command | Mode |
+| Script | Shows |
 |---|---|
-| `rustcalc3` | interactive, with line editing and history |
-| `rustcalc3 '2 + 3 × 4'` | one-shot: prints the value of one statement |
-| `rustcalc3 -f script.calc` | script: runs each line of a file (`-` reads stdin) |
+| [exact.calc](examples/exact.calc) | exact arithmetic, roots, π and comparisons |
+| [physics.calc](examples/physics.calc) | units and conversions |
+| [functions.calc](examples/functions.calc) | recursion, `if` and local bindings |
+| [bases.calc](examples/bases.calc) | number bases and bitwise functions |
 
-Put one-shot expressions in single quotes, because the shell gives special meaning to `*`, `$`,
-`#`, `(` and `)`. Run `rustcalc3 --help` for all the options.
-
-Statements in the RC file (`$XDG_CONFIG_HOME/rustcalc3/rc`) run at the start of every session, so
-your own variables and functions are always available. `rustcalc3 --init-rc` writes a template.
-
-The [examples/](examples/) folder has scripts that show the main features. Run one with
-`rustcalc3 -f examples/physics.calc --echo`.
+Run one with `rustcalc3 -f examples/physics.calc --echo`.
 
 ## Documentation
 
-The [specification](docs/README.md) defines the language and the program. The code follows it,
-and its examples are run as tests.
+The [specification](docs/README.md) defines the language and the program completely. The code
+follows it, and the examples in it are run as tests.
 
 ## License
 
