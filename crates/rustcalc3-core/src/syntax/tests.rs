@@ -526,6 +526,16 @@ fn temperature_rules_spec_7_9() {
     assert_eq!(error("20 °C/h to K").0, Kind::TemperatureContext);
     assert_eq!(error("1 K to °C/h").0, Kind::TemperatureContext);
     assert_eq!(error("(20 °C) to K").0, Kind::TemperatureContext);
+    // An operator after a conversion target: `to` is the loosest operator.
+    let (kind, message, span, hints) = error("5 °C to K + 0");
+    assert_eq!(
+        (kind, message.as_str(), span),
+        (Kind::UnexpectedToken, "unexpected `+`", (10, 11))
+    );
+    assert_eq!(
+        hints,
+        ["`to` applies to everything before it; write (5 °C to K) to calculate with the result"]
+    );
     // The error and the hint keep the sign.
     assert_eq!(
         error("1 + -40 °F"),

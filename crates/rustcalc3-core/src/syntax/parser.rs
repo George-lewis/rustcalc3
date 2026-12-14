@@ -472,6 +472,13 @@ impl Parser {
                 .unexpected()
                 .with_hint("conversions cannot be chained; use parentheses"));
         }
+        // `5 °C to K + 0`: `to` is the loosest operator, so nothing can follow its target.
+        if matches!(self.peek(), Some(TokenKind::Op(_) | TokenKind::WordOp(_))) {
+            return Err(self.unexpected().with_hint(format!(
+                "`to` applies to everything before it; write ({}) to calculate with the result",
+                self.text(span)
+            )));
+        }
         Ok(Expr {
             kind: ExprKind::Convert(Box::new(Convert {
                 value,

@@ -82,10 +82,20 @@ fn powers_spec_7_5_1() {
         error(&["5 m + 1"]),
         (
             Kind::DimensionMismatch,
-            "cannot add length and dimensionless".into()
+            "cannot add length and a number without units".into()
         )
     );
     assert_eq!(error(&["1 m - 1 s"]).1, "cannot subtract time from length");
+    // A plain number mixed with units: the hint suggests a unit for it.
+    let mut s = crate::Session::new(crate::Config::default());
+    let d = s.execute("(5 °C to K) + 0").unwrap_err();
+    assert_eq!(
+        d.message,
+        "cannot add temperature and a number without units"
+    );
+    assert_eq!(d.hints, ["give the number a unit, such as 0 K"]);
+    let d = s.execute("1 m + 1 s").unwrap_err();
+    assert_eq!(d.hints, Vec::<String>::new());
     assert_eq!(error(&["1 m/s + 1 m"]).1, "cannot add m/s and length");
 }
 
@@ -252,7 +262,7 @@ fn conversion_spec_7_7() {
     );
     assert_eq!(
         error(&["1 to m"]).1,
-        "cannot convert dimensionless to length"
+        "cannot convert a number without units to length"
     );
     assert_eq!(
         error(&["3 m to hex"]),

@@ -325,11 +325,14 @@ fn constant(c: Const) -> &'static str {
     }
 }
 
-/// How a unit word is shown (spec §7.5.4): symbols as written; long names as the symbol, or
-/// spelled out for uncommon prefixed units (§7.5.3).
+/// How a unit word is shown (spec §7.5.4): symbols as written, except that a temperature scale
+/// is always `°C` or `°F`; long names as the symbol, or spelled out for uncommon prefixed units
+/// (§7.5.3).
 fn unit_text(u: &UnitUse, plural: bool) -> String {
     let unit = u.unit();
-    if !u.word.long {
+    if unit.unit.def().temperature {
+        unit.symbol()
+    } else if !u.word.long {
         u.written.clone()
     } else if unit.shown_as_symbol() {
         unit.symbol()

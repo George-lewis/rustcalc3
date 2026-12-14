@@ -878,7 +878,7 @@ fn power_too_large<T>() -> Result<T, Error> {
 }
 
 /// Checks that two operands have the same dimension (spec §7.5.1).
-fn same_dimension(a: &Quantity, b: &Quantity, op: &str, _uc: &UnitCtx) -> Result<(), Error> {
+fn same_dimension(a: &Quantity, b: &Quantity, op: &str, uc: &UnitCtx) -> Result<(), Error> {
     if a.dim == b.dim {
         return Ok(());
     }
@@ -889,13 +889,28 @@ fn same_dimension(a: &Quantity, b: &Quantity, op: &str, _uc: &UnitCtx) -> Result
         "compare" => format!("cannot compare {x} and {y}"),
         _ => format!("{op} needs equal dimensions, got {x} and {y}"),
     };
-    unit_error(Kind::DimensionMismatch, message)
+    // `5 m + 1`: suggest the unit for the plain number.
+    let (plain, other) = match (a.dim == DIMENSIONLESS, b.dim == DIMENSIONLESS) {
+        (true, false) => (a, b),
+        (false, true) => (b, a),
+        _ => return unit_error(Kind::DimensionMismatch, message),
+    };
+    let units = super::display::symbols_text(&other.display.list);
+    let hints = if units.is_empty() {
+        Vec::new()
+    } else {
+        vec![format!(
+            "give the number a unit, such as {} {units}",
+            plain.value.brief(&uc.ctx)
+        )]
+    };
+    Err(Error::Unit(Kind::DimensionMismatch, message, hints))
 }
 
-/// A dimension in messages: `length`, `m/s`, or `dimensionless` (spec §7.10).
+/// A dimension in messages: `length`, `m/s`, or `a number without units` (spec §7.10).
 pub(crate) fn dimension_text(d: &Dim) -> String {
     if *d == DIMENSIONLESS {
-        return "dimensionless".to_owned();
+        return "a number without units".to_owned();
     }
     if let Some(i) = single_base_dimension(d) {
         return DIMENSION_NAMES[i].to_owned();

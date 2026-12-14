@@ -328,7 +328,8 @@ Quantities in the echo (§2.7) follow §7.5.3, plus these rules:
 - Superscript powers in the input are shown as superscripts; `^` on a unit is shown as a
   superscript too.
 - Unit symbols are shown exactly as written; long names are shown as the symbol, except where
-  §7.5.3 would spell them out.
+  §7.5.3 would spell them out. Temperature scales are always shown as `°C` and `°F`, however
+  they were written (`degC`, `celsius`).
 
 ## 7.6 Functions on quantities
 
@@ -360,6 +361,8 @@ temperature = "°C" | "°F" | "degC" | "degF" | "K" ;
   `3 h to 30 min` shows `6 × 30 min`.
 - `to` binds looser than everything else, so `$a + $b to km` converts the sum. Inside
   parentheses, `to` can be used within a larger expression: `(5 km to m) + 1 m` is 5001 m.
+  An operator after the target is an *unexpected token* error, with a hint to put the
+  conversion in parentheses.
 - `to` is shown as `to` in the echo, whichever spelling was used.
 - `to hex`, `to oct`, `to bin`, `to dec` and `to radix N` show a result in another base (§3.2.3).
   `hex`, `oct`, `bin`, `dec` and `radix` are target words only; they are not units or names.
@@ -377,6 +380,18 @@ temperature = "°C" | "°F" | "degC" | "degF" | "K" ;
 [ 1 GiB to MB ] => 1073.741824 MB
 > 5 km/h to base
 [ 5 km/h to base ] => ≈ 1.388888889 m/s
+> 5 degC to K
+[ 5 °C to K ] => 278.15 K
+> 5 °C to K + 0
+error: unexpected `+`
+  5 °C to K + 0
+            ^
+  hint: `to` applies to everything before it; write (5 °C to K) to calculate with the result
+> (5 °C to K) + 0
+error: cannot add temperature and a number without units
+  (5 °C to K) + 0
+  ^^^^^^^^^^^^^^^
+  hint: give the number a unit, such as 0 K
 > 1 m to s
 error: cannot convert length to time
   1 m to s
@@ -452,8 +467,11 @@ without changing any result above.
 | `invalid-conversion` | `to` with a different dimension, or a target that is not a unit | `cannot convert length to time` |
 | `temperature-context` | `°C`/`°F` outside the forms in §7.9 | `°C is a temperature scale, not a unit, so it cannot be used in a calculation` |
 
-Dimensions in messages are named with the names in §7.1 for single base dimensions, and with
-their SI base units otherwise (`cannot add m/s and m`).
+Dimensions in messages are named with the names in §7.1 for single base dimensions, with their
+SI base units otherwise (`cannot add m/s and m`), and as `a number without units` for a
+dimensionless value (`cannot add length and a number without units`). When one side of a
+*dimension mismatch* has no units and the other has, a hint suggests a unit for the plain number:
+`give the number a unit, such as 1 m`.
 
 An *invalid conversion* between dimensions has a hint that names the units on each side, in
 words: `mi/gal means mile per gallon; km/h means kilometer per hour`. A side with no units, or

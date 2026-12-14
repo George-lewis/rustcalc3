@@ -17,7 +17,7 @@ Every failure in the core is a **diagnostic**, never a panic. A diagnostic has:
 | `malformed-number` | lexer | the whole run | ``malformed number `1.2.3` `` | |
 | `size-limit` | lexer or evaluator | the literal or operation | ``result would exceed 65536 bits`` | ``:set exact_bits to raise the limit`` |
 | `unknown-name` | parser | the word | ``unknown name `pie` `` | `did you mean `pi`?` (a builtin or unit word within edit distance 2); ``write `0xFF` `` after `0XFF` (§2.2.2) |
-| `unexpected-token` | parser | the token | ``unexpected `)` `` | expected tokens, if few |
+| `unexpected-token` | parser | the token | ``unexpected `)` `` | expected tokens, if few; after a `to` target, to put the conversion in parentheses (§7.7) |
 | `expected-expression` | parser | the token where an expression was expected, or the end of the statement | `expected an expression` | |
 | `unclosed-paren` | parser | the `(` that is not closed | ``this `(` is never closed`` | |
 | `unmatched-paren` | parser | the extra `)` | ``unmatched `)` `` | |
@@ -33,7 +33,7 @@ Every failure in the core is a **diagnostic**, never a panic. A diagnostic has:
 | `unknown-function` | evaluator | the function name | ``unknown function `#tx` `` | a close function name |
 | `domain` | evaluator | the call or operator | ``division by zero``, ``sqrt needs a non-negative argument, got -4``, ``factorial needs a non-negative integer, got 2.5``, ``band needs integers, got 2.5`` | when the divisor only agrees with 0 to `compare_digits` digits: `the divisor agrees with 0 to 100 digits` |
 | `undecidable` | evaluator, only with `compare strict` | the comparison or call | ``cannot decide whether the two sides are equal (they agree to 100 digits)`` | ``:set compare tolerant to accept an approximate decision`` |
-| `dimension-mismatch` | evaluator | the operator or call | ``cannot add length and time`` | |
+| `dimension-mismatch` | evaluator | the operator or call | ``cannot add length and time`` | ``give the number a unit, such as 1 m`` (§7.10) |
 | `needs-dimensionless` | evaluator | the call | ``sin needs a dimensionless argument, got length`` | |
 | `invalid-power` | evaluator | the operator or call | ``sqrt needs even powers, got m¹`` | |
 | `invalid-conversion` | parser or evaluator | the whole conversion | ``cannot convert length to time``, ``cannot show a value with units in another base`` | ``m means meter; s means second`` (§7.10) |
