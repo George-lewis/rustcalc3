@@ -9,7 +9,7 @@ use rustcalc3_core::{Compare, Config, Display, Summary, UnitDisplay};
 
 /// The default prompts (spec §5.3).
 pub(crate) const DEFAULT: &str = "> ";
-pub(crate) const DEFAULT_CONTINUATION: &str = "… ";
+pub(crate) const DEFAULT_CONTINUATION: &str = "... ";
 
 /// The width of `{ans}` without an argument.
 const ANS_WIDTH: usize = 5;

@@ -63,7 +63,7 @@ fn parse_steps(lines: &[&str]) -> Vec<Step> {
             continue;
         }
         let step = steps.last_mut().expect("a transcript starts with `> `");
-        if in_input && let Some(more) = line.strip_prefix("… ") {
+        if in_input && let Some(more) = line.strip_prefix("... ") {
             // A continuation line of a block (spec §2.1, §5.3).
             step.input.push('\n');
             step.input.push_str(more);
@@ -298,8 +298,8 @@ fn transcript_ids_are_unique() {
 fn parse_steps_handles_continuation_and_multi_line_output() {
     let lines = [
         "> #f $a = {",
-        "…     $a",
-        "… }",
+        "...     $a",
+        "... }",
         "[ #f($a) = { $a } ]",
         "> 1/0",
         "error: division by zero",

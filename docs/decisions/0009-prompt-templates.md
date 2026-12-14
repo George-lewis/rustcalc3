@@ -43,11 +43,11 @@ Three technical points shape the design:
 ```toml
 # config.toml
 prompt = "{dim}{time:%H:%M}{reset} {status}{bold}calc{reset}> "
-continuation_prompt = "{dim}{depth}…{reset} "
+continuation_prompt = "{dim}{depth}...{reset} "
 ```
 
-Both keys are optional. The defaults stay `"> "` and `"… "`, so nothing changes for users who set
-nothing. There is no command-line option: the prompt is only shown by the REPL, so the config file
+Both keys are optional. The defaults are `"> "` and `"... "`. (The continuation prompt was `"… "`,
+with U+2026, when this record was written. It was later changed to three ASCII full stops.) There is no command-line option: the prompt is only shown by the REPL, so the config file
 is enough.
 
 ### Syntax

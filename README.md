@@ -374,7 +374,7 @@ RC file.
   `~/.local/state/rustcalc3/history`), up to 1000 entries.
 - **Colours while typing:** the line is coloured as you type, with the theme's colours. When
   the cursor is next to a bracket, it and its partner are marked.
-- **Blocks:** after an open `{`, the prompt changes to `… ` until the block is closed.
+- **Blocks:** after an open `{`, the prompt changes to `... ` until the block is closed.
 - **Ctrl-C** clears the line, or stops a long calculation. The session is not changed.
 - **Ctrl-D** on an empty line, or `:quit`, exits.
 
@@ -384,7 +384,7 @@ Set `prompt` and `continuation_prompt` in the config file. Brace groups add valu
 
 ```toml
 prompt = "{dim}{time:%H:%M}{reset} {@hint}{status}{reset}{@result}{ans}{reset} > "
-continuation_prompt = "{dim}{depth}…{reset} "
+continuation_prompt = "{dim}{depth}...{reset} "
 ```
 
 gives a prompt like `14:05 0.667 > `, with `✗ ` after an error.

@@ -384,7 +384,7 @@ mod tests {
     fn blocks_use_the_continuation_prompt() {
         let (out, _, script) = repl(vec![line("{ $a = 2"), line("$a^2"), line("}"), line("1")]);
         assert_eq!(out, "[ { $a = 2; $a^2 } ] => 4\n[ 1 ] => 1\n");
-        assert_eq!(script.prompts, ["> ", "… ", "… ", "> ", "> "]);
+        assert_eq!(script.prompts, ["> ", "... ", "... ", "> ", "> "]);
         // A block is one history entry, with its lines.
         assert_eq!(script.history, ["{ $a = 2\n$a^2\n}", "1"]);
     }
@@ -404,7 +404,10 @@ mod tests {
             line("4"),
         ]);
         assert_eq!(out, "[ 3 ] => 3\n");
-        assert_eq!(script.prompts, ["> ", "> ", "… ", "> ", "… ", "> ", "> "]);
+        assert_eq!(
+            script.prompts,
+            ["> ", "> ", "... ", "> ", "... ", "> ", "> "]
+        );
     }
 
     /// Templates see the session: statement numbers, the last status, `$ans`, settings and
@@ -413,7 +416,7 @@ mod tests {
     fn prompt_templates() {
         let prompts = Prompts {
             main: Template::parse("[{n}] {status}{ans} {precision}> ").unwrap(),
-            continuation: Template::parse("{depth}… ").unwrap(),
+            continuation: Template::parse("{depth}... ").unwrap(),
         };
         let (_, _, script) = repl_with(
             vec![
@@ -434,7 +437,7 @@ mod tests {
                 "[2] 0.667 10> ",
                 "[3] ✗ 0.667 10> ",
                 "[4] 0.667 4> ",
-                "1… ",
+                "1... ",
                 "[5] 1 4> ",
             ]
         );
@@ -486,7 +489,7 @@ mod tests {
         std::fs::write(&file, "$a = 2\n$a / 0\n").unwrap();
         let prompts = Prompts {
             main: Template::parse("{status}> ").unwrap(),
-            continuation: Template::parse("… ").unwrap(),
+            continuation: Template::parse("... ").unwrap(),
         };
         let (out, err, script) = repl_with(
             vec![line(&format!(":load {}", file.display())), line("$a")],

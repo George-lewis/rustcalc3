@@ -467,11 +467,11 @@ error: unknown variable `$r`
 > (3 + sqrt $d) / 4 where $d = (-3)^2 - 4 × 2 × (-5)
 [ (3 + √($d)) ÷ 4 where $d = (-3)^2 - 4 × 2 × (-5) ] => 2.5
 > #range $v $th = {
-…     $vx = $v cos $th
-…     $vy = $v sin $th
-…     $t  = 2 $vy / (9.81 m/s²)
-…     $vx × $t
-… }
+...     $vx = $v cos $th
+...     $vy = $v sin $th
+...     $t  = 2 $vy / (9.81 m/s²)
+...     $vx × $t
+... }
 [ #range($v, $th) = { $vx = $v × cos($th); $vy = $v × sin($th); $t = 2 × $vy ÷ (9.81 m/s²); $vx × $t } ]
 > #range(20 m/s, 30°)
 [ #range(20 m/s, 30°) ] => (20000√3/981) m ≈ 35.31194307 m

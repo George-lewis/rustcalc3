@@ -104,7 +104,7 @@ Each stage lists its spec sections, what it delivers, and when it is done. Sizes
   `#![forbid(unsafe_code)]`.
 - CI (GitHub Actions): fmt, clippy, test.
 - **Transcript runner** (testing.md §1): reads every transcript straight from `docs/spec/*.md`
-  (one copy), runs each in a new session, compares output exactly. Handles `… ` continuation
+  (one copy), runs each in a new session, compares output exactly. Handles `... ` continuation
   lines (blocks), stderr notes, and `:set` lines.
 - **Pending list** `crates/rustcalc3-core/tests/spec/pending.txt`: every transcript ID, each tagged with the stage that
   will make it pass (§4).
@@ -191,7 +191,7 @@ value.
 ### Stage 7 — CLI (L)
 
 - Spec: chapter 5, §6.3–§6.4.
-- Argument parsing, the three modes, RC file, history (multi-line entries), REPL with `… ` prompt,
+- Argument parsing, the three modes, RC file, history (multi-line entries), REPL with `... ` prompt,
   Ctrl-C/Ctrl-D, colour by role, error rendering with carets and display width, notes, exit codes.
 - Process-level tests with `assert_cmd` (testing.md §4).
 
@@ -248,7 +248,7 @@ All six were settled on 2026-12-13.
 | G2 | The project had no license; porting Apache-2.0 code needs one | MIT OR Apache-2.0 (`LICENSE-MIT`, `LICENSE-APACHE`, `Cargo.toml`). No code was ported in the end (§2.3, outcome) |
 | G3 | `best` near a prefix boundary (`999.9996 m`, *P* = 4) | Prefix chosen after rounding: `1 km` (§7.5.2) |
 | G4 | History file format for multi-line statements | Internal and unspecified (§5.3.1); may be specified later |
-| G5 | Transcript format for blocks | `… ` lines after a `> ` line are more input (testing.md §1) |
+| G5 | Transcript format for blocks | `... ` lines after a `> ` line are more input (testing.md §1) |
 | G6 | testing.md showed a pre-0003 result | Fixed |
 
 ## 7. Not in this plan

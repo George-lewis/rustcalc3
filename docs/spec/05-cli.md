@@ -67,7 +67,7 @@ over a `:set` in the RC file. A value out of range is a usage error.
   diagnostic (§6) goes to **stderr**. Both are followed by a newline. Then the prompt is shown
   again.
 - Empty statements (§2.1) print nothing and are not added to history.
-- **Blocks.** While a block is open (§2.1, §2.5.2), the prompt is `… ` (U+2026 and a space), or
+- **Blocks.** While a block is open (§2.1, §2.5.2), the prompt is `... ` (three full stops and a space), or
   the `continuation_prompt` template, and each line is added to the same statement. The
   statement runs when the block is closed. **Ctrl-C** discards the whole statement. **Ctrl-D** in
   an open block discards it and shows the prompt again; it does not exit.
@@ -254,7 +254,7 @@ which holds statements. It is a TOML file with these settings, all strings:
 |---|---|
 | `theme` | the name of a theme, as for `--theme` |
 | `prompt` | the template of the REPL prompt (§5.10.1); default `> ` |
-| `continuation_prompt` | the template of the prompt while a block is open; default `… ` |
+| `continuation_prompt` | the template of the prompt while a block is open; default `... ` |
 
 A missing config file is not a problem. A file that cannot be read or is not valid TOML, an
 unknown key, a value that is not a string, or a theme that cannot be found gives one
@@ -354,7 +354,7 @@ Example:
 
 ```toml
 prompt = "{dim}{time:%H:%M}{reset} {@hint}{status}{reset}{@result}{ans}{reset} > "
-continuation_prompt = "{dim}{depth}…{reset} "
+continuation_prompt = "{dim}{depth}...{reset} "
 ```
 
 ## 5.11 Loading files

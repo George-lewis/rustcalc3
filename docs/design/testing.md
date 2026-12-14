@@ -13,7 +13,7 @@ Rules:
 - A transcript's id is `<file> §<section> #<n>`: the *n*-th transcript under that section heading,
   for example `03-semantics.md §3.6.5 #1`.
 - Each transcript runs in a **new session**: default config, no RC file, seed 0, no colour.
-- A line that starts with `> ` is input. Lines right after it that start with `… ` are more input
+- A line that starts with `> ` is input. Lines right after it that start with `... ` are more input
   for the same statement (a block, §2.5.2), as the REPL shows them. The lines after that, up to
   the next `> ` or the end of the block, are the expected output: stdout and stderr together, in
   the order they were written.

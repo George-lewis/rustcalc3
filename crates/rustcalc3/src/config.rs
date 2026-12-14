@@ -104,7 +104,7 @@ const TEMPLATE: &str = "\
 #   {reset}                 back to plain text; {{ and }} are braces
 #
 # prompt = \"{dim}{time:%H:%M}{reset} {@hint}{status}{reset}{@keyword}calc{reset}> \"
-# continuation_prompt = \"{dim}{depth}…{reset} \"
+# continuation_prompt = \"{dim}{depth}...{reset} \"
 ";
 
 /// `--init-config`: writes a commented config file, unless it exists. Returns the exit code.
