@@ -1,5 +1,5 @@
 // Number bases and bitwise functions.
-// Run with: rustcalc3 -f examples/bases.calc --echo
+// Run with: rustcalc3 -f examples/bases.calc
 
 // Literals in any base, and results that stay in that base.
 0xff + 1

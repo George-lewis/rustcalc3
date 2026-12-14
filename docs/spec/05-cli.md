@@ -10,7 +10,7 @@ rustcalc3 [OPTIONS] [EXPRESSION…]
 
 | Mode | Selected when | Behaviour |
 |---|---|---|
-| **One-shot** | one or more `EXPRESSION` arguments | Joins the arguments with single spaces and runs the result as **one** statement. Prints only the value. |
+| **One-shot** | one or more `EXPRESSION` arguments | Joins the arguments with single spaces and runs the result as **one** statement. Prints it as the REPL does, or only the plain value (§5.6). |
 | **Script** | `-f FILE`, or stdin is not a terminal | Runs each statement of the file or stdin: one per line, except blocks (§5.4). |
 | **REPL** | no arguments, and stdin is a terminal | Interactive session (§5.3). |
 
@@ -28,7 +28,8 @@ rustcalc3 [OPTIONS] [EXPRESSION…]
 | `--seed N` | Seed the random number generator (§3.8). `N` is an unsigned 64-bit integer. |
 | `--color WHEN` | `auto` (default), `always` or `never` (§5.7). |
 | `--init-rc` | Write a commented template to the RC file path (after `--rc` / `RUSTCALC3_RC`), print the path, and exit 0. If the file already exists, it is not changed: a message on stderr, then exit 2. |
-| `--echo` / `--no-echo` | Script mode only: print the full echo line, show each command before its output, and copy comment lines; or print only the value (default `--no-echo`). |
+| `--echo[=WHEN]` | One-shot and script mode: `always` echoes each statement (§5.4, §5.6), `never` prints only plain values, and `auto` (default) echoes when stdout is a terminal. `--echo` without a value means `always`. The value must follow `=`, so that `--echo 2+2` is the option and then an expression. |
+| `--no-echo` | The same as `--echo=never`. Of `--echo` and `--no-echo`, the last one given wins. |
 | `-h, --help` | Print help and exit 0. |
 | `-V, --version` | Print the version and exit 0. |
 
@@ -73,17 +74,19 @@ An invalid option or value is a usage error: a message on stderr, then exit code
 ## 5.4 Script mode
 
 - Runs each statement in order, in one session, after the RC file.
-- Successful statements print as in the REPL (§5.6). With `--no-echo` (the default), only the
-  value is printed for expressions and assignments, and definitions print nothing. List commands
+- Whether statements are echoed is set by `--echo` (§5.2). By default they are when stdout is a
+  terminal, and not when it is a pipe or a file.
+- When echoing, successful statements print as in the REPL (§5.6). Otherwise only the plain value
+  (§5.6) is printed for expressions and assignments, and definitions print nothing. List commands
   always print their list.
-- With `--echo`, an empty statement (§2.1: a blank line or a line with only a comment) is copied
+- When echoing, an empty statement (§2.1: a blank line or a line with only a comment) is copied
   to stdout as it is written, so that the output keeps the script's comments and sections. A
-  comment after a statement is not copied: the echo is the canonical rendering (§2.7). With
-  `--no-echo`, empty statements print nothing.
-- With `--echo`, a command (§3.9) is shown before its output, so that the output cannot be
+  comment after a statement is not copied: the echo is the canonical rendering (§2.7). Otherwise
+  empty statements print nothing.
+- When echoing, a command (§3.9) is shown before its output, so that the output cannot be
   mistaken for a line of the script: `[ <command> ] => <output>`, or, when the output has several
   lines, `[ <command> ]` on its own line and then each line of the output indented by two spaces.
-  `<command>` is the command as written, without a trailing comment. With `--no-echo`, only the
+  `<command>` is the command as written, without a trailing comment. Otherwise only the
   output is printed.
 - Errors print a diagnostic on stderr, with `FILE:LINE:` in front (lines count from 1), and
   **execution continues** with the next statement.
@@ -93,9 +96,9 @@ An invalid option or value is a usage error: a message on stderr, then exit code
 - The exit code is 0 if every statement succeeded, otherwise 1.
 
 ```
-$ printf '$r = 2\npi $r^2\n' | rustcalc3 --no-rc
+$ printf '$r = 2\npi $r^2\n' | rustcalc3 --no-rc | cat
 2
-4π ≈ 12.56637061
+12.56637061
 ```
 
 ## 5.5 RC file
@@ -138,13 +141,32 @@ A result that is marked approximately decided is followed by a note on **stderr*
 A one-shot argument can hold a whole block, written with `;` or with newlines inside the
 argument: `rustcalc3 '{ $s = 2; $s^2 }'`.
 
-In **one-shot** mode only the value is printed, in the result format, with no brackets. A
-one-shot definition or list prints the same as in the REPL. Exit codes are in §5.8.
+In **one-shot** mode, the statement is echoed or not as set by `--echo` (§5.2). When echoing, it
+prints as in the REPL, and a command is shown as in script mode (§5.4). Otherwise only the plain
+value is printed. A one-shot definition or list prints the same as in the REPL either way. Exit
+codes are in §5.8.
+
+The **plain value** is meant for programs. It is one number, in the result format
+(§3.2.1) without `≈` and without an exact form, followed by the units: the exact decimal or
+fraction if the value has one that is shown in full, otherwise the rounded decimal. Values in
+another base (§3.2.3) and multiples (`6 × 30 min`, §7.7) are shown as usual. A note about an
+approximately decided result still goes to stderr.
+
+| Result | Plain value |
+|---|---|
+| `14` | `14` |
+| `≈ 0.6666666667` | `0.6666666667` |
+| `2√2 ≈ 2.828427125` | `2.828427125` |
+| `9π cm² ≈ 28.27433388 cm²` | `28.27433388 cm²` |
+| `18/77` (display fraction) | `18/77` |
+| `≈ 1` (approximately decided) | `1`, and the note on stderr |
 
 ```
 $ rustcalc3 '2 + 3 × 4'
-14
-$ rustcalc3 2 + 3 '*' 4
+[ 2 + 3 × 4 ] => 14
+$ rustcalc3 '2 / 3' | cat
+0.6666666667
+$ rustcalc3 --echo=never 2 + 3 '*' 4
 14
 ```
 

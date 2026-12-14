@@ -107,6 +107,9 @@ pub enum Outcome {
     Value {
         echo: Rendered,
         value: String,
+        /// The value alone, for programs (spec §5.6): one number without `≈` or an exact form,
+        /// with its units: `0.6666666667`, `2.828427125`, `5 km`.
+        plain: String,
         note: Option<String>,
     },
     /// A function definition: its echo.

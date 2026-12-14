@@ -1,5 +1,5 @@
 // Exact arithmetic: rustcalc3 keeps fractions, roots and π exact, and only
-// rounds when it prints. Run with: rustcalc3 -f examples/exact.calc --echo
+// rounds when it prints. Run with: rustcalc3 -f examples/exact.calc
 
 // Decimal fractions are exact, so the classic floating-point trap is not one.
 0.1 + 0.2 == 0.3

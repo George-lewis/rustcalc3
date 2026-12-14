@@ -1,5 +1,5 @@
 // User functions: recursion, conditionals and local bindings.
-// Run with: rustcalc3 -f examples/functions.calc --echo
+// Run with: rustcalc3 -f examples/functions.calc
 
 // Fibonacci, by its definition.
 #fib $n = if($n < 2, $n, #fib($n - 1) + #fib($n - 2))

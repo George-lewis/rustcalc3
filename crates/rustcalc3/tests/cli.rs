@@ -57,6 +57,49 @@ fn output(cmd: &mut Command) -> (String, String, i32) {
     )
 }
 
+/// One-shot and script output for programs (not a terminal) and with `--echo` (spec §5.2, §5.6).
+#[test]
+fn echo_modes_and_plain_values() {
+    let env = Env::new();
+    let one = |args: &[&str]| output(env.cmd().arg("--no-rc").args(args));
+    // Into a pipe, `auto` prints the plain value: no `≈`, no exact form, units kept.
+    assert_eq!(one(&["2/3"]).0, "0.6666666667\n");
+    assert_eq!(one(&["sqrt 8"]).0, "2.828427125\n");
+    assert_eq!(one(&["3 cm * 3 cm * pi"]).0, "28.27433388 cm²\n");
+    assert_eq!(one(&["255 to hex"]).0, "0xff\n");
+    assert_eq!(one(&["3 h to 30 min"]).0, "6 × 30 min\n");
+    let (out, err, code) = one(&["sqrt 2 + sqrt 3 == sqrt(5 + 2 sqrt 6)"]);
+    assert_eq!((out.as_str(), code), ("1\n", 0));
+    assert!(
+        err.contains("note: decided by comparing 100 digits"),
+        "{err}"
+    );
+    // --echo alone means always; the expression after it is not its value.
+    assert_eq!(one(&["--echo", "2/3"]).0, "[ 2 ÷ 3 ] => ≈ 0.6666666667\n");
+    assert_eq!(
+        one(&["--echo=always", "sqrt 8"]).0,
+        "[ √(8) ] => 2√2 ≈ 2.828427125\n"
+    );
+    assert_eq!(
+        one(&["--echo", ":set precision 4"]).0,
+        "[ :set precision 4 ] => precision = 4\n"
+    );
+    assert_eq!(one(&["--echo=never", "2/3"]).0, "0.6666666667\n");
+    assert_eq!(one(&["--echo=auto", "2/3"]).0, "0.6666666667\n");
+    // The last of --echo and --no-echo wins.
+    assert_eq!(one(&["--echo", "--no-echo", "2/3"]).0, "0.6666666667\n");
+    assert_eq!(
+        one(&["--no-echo", "--echo", "2/3"]).0,
+        "[ 2 ÷ 3 ] => ≈ 0.6666666667\n"
+    );
+    assert_eq!(one(&["--echo=sometimes", "1"]).2, 2);
+    // Script mode into a pipe: plain values.
+    assert_eq!(
+        output(env.cmd().arg("--no-rc").write_stdin("// c\n2/3\nsqrt 8\n")).0,
+        "0.6666666667\n2.828427125\n"
+    );
+}
+
 #[test]
 fn one_shot_spec_5_6() {
     let env = Env::new();
@@ -71,10 +114,7 @@ fn one_shot_spec_5_6() {
     // An expression may start with a negative number, or with anything after `--`; later
     // words are never options.
     assert_eq!(output(env.cmd().args(["-5", "+", "1"])).0, "-4\n");
-    assert_eq!(
-        output(env.cmd().args(["--", "-pi"])).0,
-        "-π ≈ -3.141592654\n"
-    );
+    assert_eq!(output(env.cmd().args(["--", "-pi"])).0, "-3.141592654\n");
     assert_eq!(output(env.cmd().args(["2", "-", "-3"])).0, "5\n");
     // A whole block in one argument.
     assert_eq!(output(env.cmd().arg("{ $s = 2; $s^2 }")).0, "4\n");
@@ -94,7 +134,7 @@ fn one_shot_spec_5_6() {
     assert_eq!(
         output(env.cmd().arg("sqrt 2 + sqrt 3 == sqrt(5 + 2 sqrt 6)")),
         (
-            "≈ 1\n".into(),
+            "1\n".into(),
             "  note: decided by comparing 100 digits\n".into(),
             0
         )
@@ -106,7 +146,7 @@ fn options() {
     let env = Env::new();
     assert_eq!(
         output(env.cmd().args(["--precision", "4", "pi"])).0,
-        "π ≈ 3.142\n"
+        "3.142\n"
     );
     let strict = output(env.cmd().args(["--strict", "sin(1)^2 + cos(1)^2 == 1"]));
     assert_eq!(strict.2, 1);
@@ -145,7 +185,7 @@ fn script_mode_spec_5_4() {
     // stdin that is not a terminal is a script.
     assert_eq!(
         output(env.cmd().arg("--no-rc").write_stdin("$r = 2\npi $r^2\n")),
-        ("2\n4π ≈ 12.56637061\n".into(), String::new(), 0)
+        ("2\n12.56637061\n".into(), String::new(), 0)
     );
     // Errors have FILE:LINE:, running continues, the exit code is 1.
     let file = env.path("calc.txt");

@@ -1,10 +1,13 @@
 # Examples
 
-Each file is a rustcalc3 script. Run one with `--echo` to see each statement next to its result:
+Each file is a rustcalc3 script. Run one in a terminal to see each statement next to its result:
 
 ```
-rustcalc3 -f examples/exact.calc --echo
+rustcalc3 -f examples/exact.calc
 ```
+
+When the output goes to a pipe or a file, only the values are written; add `--echo` to keep the
+statements.
 
 | File | Shows |
 |---|---|

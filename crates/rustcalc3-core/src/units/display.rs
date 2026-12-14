@@ -125,7 +125,16 @@ fn shown_suffix(shown: &Shown, plural: bool) -> String {
 
 /// A quantity in the result format with its units (spec §3.2.1, §7.5.3), and whether rounding
 /// it could not be decided.
-pub(crate) fn show(q: &Quantity, uc: &UnitCtx) -> Result<(String, bool), Error> {
+/// A value as shown after `=>` (spec §3.2.1), and the plain value (spec §5.6): a single number,
+/// without `≈` and without an exact form, with its units.
+pub(crate) struct ShownValue {
+    pub text: String,
+    pub plain: String,
+    /// Rounding for display could not be decided (spec §3.1.3).
+    pub marked: bool,
+}
+
+pub(crate) fn show(q: &Quantity, uc: &UnitCtx) -> Result<ShownValue, Error> {
     let shown = q.shown(uc).map_err(|e| match e {
         super::quantity::Error::Number(e) => e,
         // Choosing a display unit only fails on number errors.
@@ -140,9 +149,13 @@ pub(crate) fn show(q: &Quantity, uc: &UnitCtx) -> Result<(String, bool), Error> 
         let text = if r.rounded || q.value.is_marked() {
             format!("≈ {}", r.text)
         } else {
-            r.text
+            r.text.clone()
         };
-        return Ok((text, r.marked));
+        return Ok(ShownValue {
+            text,
+            plain: r.text,
+            marked: r.marked,
+        });
     }
     let n = q.in_shown(&shown, &uc.ctx)?.marked_if(q.value.is_marked());
     let mut parts = n.parts(uc.style, &uc.ctx)?;
@@ -157,7 +170,18 @@ pub(crate) fn show(q: &Quantity, uc: &UnitCtx) -> Result<(String, bool), Error> 
             }
         }
     }
-    Ok((parts.join(&suffix), parts.marked))
+    // The plain value is the exact decimal or fraction if there is one and nothing was
+    // rounded; otherwise the rounded decimal.
+    let plain = match (&parts.exact, &parts.approx) {
+        (_, Some(a)) => format!("{a}{suffix}"),
+        (Some(e), None) => format!("{e}{suffix}"),
+        (None, None) => String::new(),
+    };
+    Ok(ShownValue {
+        text: parts.join(&suffix),
+        plain,
+        marked: parts.marked,
+    })
 }
 
 /// A short rendering for messages, in the written units: `5 km`, `≈ 0.84`.

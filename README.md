@@ -95,18 +95,33 @@ is shown again in brackets, as rustcalc3 understood it, then the result after `=
 | Command | Mode |
 |---|---|
 | `rustcalc3` | **interactive**: a prompt with line editing and history |
-| `rustcalc3 '2 + 3 * 4'` | **one-shot**: prints only the value of one statement, then exits |
+| `rustcalc3 '2 + 3 * 4'` | **one-shot**: runs one statement, then exits |
 | `rustcalc3 -f script.calc` | **script**: runs each line of a file; `-f -` reads stdin |
 
-If stdin is not a terminal, rustcalc3 runs in script mode, so `echo '2^10' | rustcalc3` prints
-`1024`. Run `rustcalc3 --help` for all the options.
+If stdin is not a terminal, rustcalc3 runs in script mode, so `echo '2^10' | rustcalc3` works
+too. Run `rustcalc3 --help` for all the options.
+
+**Output for people and for programs.** One-shot and script mode show each statement with its
+result when the output goes to a terminal. When it goes to a pipe or a file, they print only the
+plain value: one number with its units, without `≈` or an exact form, ready for another program.
+
+```
+$ rustcalc3 '2/3'
+[ 2 ÷ 3 ] => ≈ 0.6666666667
+$ x=$(rustcalc3 '2/3'); echo $x
+0.6666666667
+$ rustcalc3 'sqrt 8' | cat
+2.828427125
+```
+
+`--echo` and `--no-echo` choose one or the other wherever the output goes.
 
 | Option | Effect |
 |---|---|
 | `--precision N` | show N significant digits (1–1000, default 10) |
 | `--strict` | start with `compare strict` (see [Settings](#settings)) |
 | `--seed N` | make random numbers repeatable |
-| `--echo` | script mode: show each statement with its result, and copy comments |
+| `--echo[=auto\|always\|never]`, `--no-echo` | show each statement with its result, or only plain values (default `auto`: echo at a terminal) |
 | `--rc FILE`, `--no-rc` | use another RC file, or none |
 | `--color auto\|always\|never` | colour output; `NO_COLOR` also turns it off |
 
@@ -322,11 +337,12 @@ A script has one statement on each line; a `{ … }` block can span several line
 run in one session, so later lines can use earlier variables and functions. An error is reported
 as `FILE:LINE:` and the script continues. The exit code is 1 if any statement failed.
 
-By default only the values are printed. `--echo` also shows each statement, copies comment
-lines, and shows commands before their output:
+At a terminal, each statement is shown with its result, comment lines are copied, and commands
+are shown before their output. Into a pipe or a file, only the plain values are written:
 
 ```
-$ rustcalc3 -f examples/exact.calc --echo
+$ rustcalc3 -f examples/exact.calc
+$ rustcalc3 -f data.calc > results.txt
 ```
 
 ### Shell quoting
@@ -348,7 +364,7 @@ Most calculators store every number as a 64-bit float. That gives about 16 digit
 errors appear as soon as a number has no exact binary form. rustcalc3 does not use floats. Each
 value is one of three kinds, and every operation gives the most exact kind it can.
 
-The examples here show statements as `rustcalc3 --echo` prints them, with the input in brackets
+The examples here show statements as rustcalc3 echoes them, with the input in brackets
 and the result after `=>`.
 
 ### Rationals: exact fractions
@@ -481,7 +497,7 @@ The [examples/](examples/) folder has scripts that show the main features:
 | [functions.calc](examples/functions.calc) | recursion, `if` and local bindings |
 | [bases.calc](examples/bases.calc) | number bases and bitwise functions |
 
-Run one with `rustcalc3 -f examples/physics.calc --echo`.
+Run one with `rustcalc3 -f examples/physics.calc`.
 
 ## Documentation
 

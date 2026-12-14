@@ -63,7 +63,8 @@ fn start(args: &cli::Args) -> u8 {
     }
 
     if !args.expression.is_empty() {
-        return one_shot(&mut session, &args.expression.join(" "), painter);
+        let echo = args.echo(std::io::stdout().is_terminal());
+        return one_shot(&mut session, &args.expression.join(" "), echo, painter);
     }
     let script = match &args.file {
         Some(path) if path != Path::new("-") => match std::fs::read_to_string(path) {
@@ -78,7 +79,7 @@ fn start(args: &cli::Args) -> u8 {
         None => None,
     };
     if let Some((text, name)) = script {
-        let echo = args.echo && !args.no_echo;
+        let echo = args.echo(std::io::stdout().is_terminal());
         let ok = run::run(
             &mut session,
             &text,
@@ -99,13 +100,17 @@ fn read_stdin() -> String {
     text
 }
 
-/// One-shot mode (spec §5.6): the value only; definitions and lists as in the REPL.
-fn one_shot(session: &mut Session, statement: &str, painter: Painter) -> u8 {
+/// One-shot mode (spec §5.6): with `echo`, the output of the REPL; otherwise the plain value
+/// only. Definitions and lists print as in the REPL.
+fn one_shot(session: &mut Session, statement: &str, echo: bool, painter: Painter) -> u8 {
     match session.execute(statement) {
         Ok(outcome) => {
             let text = match &outcome {
                 Outcome::Empty | Outcome::Quit => None,
-                Outcome::Value { value, .. } => Some(painter.value(value)),
+                Outcome::Value { plain, .. } if !echo => Some(painter.value(plain)),
+                Outcome::Message(text) if echo => {
+                    Some(painter.command(run::command_text(statement), text))
+                }
                 other => Some(painter.outcome(other)),
             };
             if let Some(text) = text {

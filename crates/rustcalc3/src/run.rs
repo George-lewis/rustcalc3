@@ -83,7 +83,7 @@ pub(crate) fn run(
                     // With --echo, comment lines and blank lines are copied, for context.
                     Outcome::Empty if echo => Some(statement.text.clone()),
                     Outcome::Empty => None,
-                    Outcome::Value { value, .. } if !echo => Some(painter.value(value)),
+                    Outcome::Value { plain, .. } if !echo => Some(painter.value(plain)),
                     Outcome::Defined { .. } if !echo => None,
                     // With --echo, a command is shown before its output, so that the output
                     // cannot be mistaken for a line of the script.
@@ -113,7 +113,7 @@ pub(crate) fn run(
 }
 
 /// The text of a command statement without a trailing comment, for the echo.
-fn command_text(statement: &str) -> &str {
+pub(crate) fn command_text(statement: &str) -> &str {
     statement
         .split_once("//")
         .map_or(statement, |(command, _)| command)
@@ -164,7 +164,7 @@ mod tests {
     fn script_output_spec_5_4() {
         assert_eq!(
             script("$r = 2\npi $r^2\n", false),
-            ("2\n4π ≈ 12.56637061\n".into(), String::new(), true)
+            ("2\n12.56637061\n".into(), String::new(), true)
         );
         assert_eq!(
             script("#f $x = $x\n$\n#\n:set precision 4\n", false).0,
@@ -214,7 +214,7 @@ mod tests {
     #[test]
     fn notes_and_quit() {
         let (out, err, ok) = script("sqrt 2 + sqrt 3 == sqrt(5 + 2 sqrt 6)\n:quit\n1/0", false);
-        assert_eq!(out, "≈ 1\n");
+        assert_eq!(out, "1\n");
         assert_eq!(err, "f:1: note: decided by comparing 100 digits\n");
         assert!(ok);
     }

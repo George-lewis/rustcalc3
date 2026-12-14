@@ -192,13 +192,16 @@ impl State {
 
     /// The value in the result format with its units, and the note for an approximately
     /// decided value (spec §3.2.1, §6.4, §7.5.3).
-    fn show(&self, value: &Quantity, span: Span) -> Result<(String, Option<String>), Diagnostic> {
+    fn show(
+        &self,
+        value: &Quantity,
+        span: Span,
+    ) -> Result<(display::ShownValue, Option<String>), Diagnostic> {
         let uc = self.unit_ctx();
-        let (text, display_mark) =
-            display::show(value, &uc).map_err(|e| vm::number_diagnostic(e, span))?;
-        let note = (value.value.is_marked() || display_mark)
+        let shown = display::show(value, &uc).map_err(|e| vm::number_diagnostic(e, span))?;
+        let note = (value.value.is_marked() || shown.marked)
             .then(|| format!("decided by comparing {} digits", uc.ctx.compare_digits));
-        Ok((text, note))
+        Ok((shown, note))
     }
 
     pub(crate) fn execute(&mut self, statement: &str) -> Result<Outcome, Diagnostic> {
@@ -213,23 +216,25 @@ impl State {
             Stmt::Expr(body) => {
                 let code = compile::body(&body, &[], 0);
                 let value = self.run(&code, statement)?;
-                let (text, note) = self.show(&value, whole)?;
+                let (shown, note) = self.show(&value, whole)?;
                 self.env.vars.insert("ans".to_owned(), value);
                 Ok(Outcome::Value {
                     echo: echo.unwrap_or_default(),
-                    value: text,
+                    value: shown.text,
+                    plain: shown.plain,
                     note,
                 })
             }
             Stmt::Assign { name, body, .. } => {
                 let code = compile::body(&body, &[], 0);
                 let value = self.run(&code, statement)?;
-                let (text, note) = self.show(&value, whole)?;
+                let (shown, note) = self.show(&value, whole)?;
                 self.env.vars.insert(name, value.clone());
                 self.env.vars.insert("ans".to_owned(), value);
                 Ok(Outcome::Value {
                     echo: echo.unwrap_or_default(),
-                    value: text,
+                    value: shown.text,
+                    plain: shown.plain,
                     note,
                 })
             }
@@ -274,7 +279,7 @@ impl State {
     fn list_vars(&self) -> Result<Outcome, Diagnostic> {
         let mut list = Vec::new();
         for (name, value) in &self.env.vars {
-            let (text, _) = self.show(value, Span::new(0, 0))?;
+            let text = self.show(value, Span::new(0, 0))?.0.text;
             list.push((name.clone(), text));
         }
         Ok(Outcome::Variables(list))

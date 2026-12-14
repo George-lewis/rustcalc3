@@ -5,9 +5,11 @@ use std::path::PathBuf;
 
 const AFTER_HELP: &str = "\
 Modes:
-  rustcalc3 EXPRESSION...   one-shot: print the value of one statement
+  rustcalc3 EXPRESSION...   one-shot: run one statement
   rustcalc3 -f FILE         script: run each statement of FILE (- for stdin)
   rustcalc3                 interactive, or script mode if stdin is not a terminal
+  One-shot and script mode show each statement with its result when stdout is a terminal,
+  and only the value otherwise, without ≈: rustcalc3 '2/3' | cat prints 0.6666666667.
 
 Quoting:
   Shells give special meaning to * ! $ # ( ) { } ; and '. Put the expression in single
@@ -26,6 +28,28 @@ pub(crate) enum ColorWhen {
     Auto,
     Always,
     Never,
+}
+
+/// When to echo each statement in one-shot and script mode (spec §5.2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub(crate) enum EchoWhen {
+    Auto,
+    Always,
+    Never,
+}
+
+impl Args {
+    /// Whether to echo, after `--no-echo` and, for `auto`, whether stdout is a terminal.
+    pub(crate) fn echo(&self, stdout_is_terminal: bool) -> bool {
+        if self.no_echo {
+            return false;
+        }
+        match self.echo {
+            EchoWhen::Auto => stdout_is_terminal,
+            EchoWhen::Always => true,
+            EchoWhen::Never => false,
+        }
+    }
 }
 
 /// A calculator with exact numbers, units and user functions.
@@ -75,11 +99,21 @@ pub(crate) struct Args {
     #[arg(long)]
     pub init_rc: bool,
 
-    /// Script mode: print the full echo line for each statement
-    #[arg(long, overrides_with = "no_echo")]
-    pub echo: bool,
+    /// Show each statement with its result: auto (if stdout is a terminal), always or never;
+    /// --echo alone means always
+    #[arg(
+        long,
+        value_enum,
+        value_name = "WHEN",
+        default_value_t = EchoWhen::Auto,
+        num_args = 0..=1,
+        require_equals = true,
+        default_missing_value = "always",
+        overrides_with = "no_echo"
+    )]
+    pub echo: EchoWhen,
 
-    /// Script mode: print only values (the default)
+    /// The same as --echo=never: print only plain values
     #[arg(long, overrides_with = "echo")]
     pub no_echo: bool,
 

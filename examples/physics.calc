@@ -1,5 +1,5 @@
 // Units: quantities carry their dimension, mix freely, and convert with `to`.
-// Run with: rustcalc3 -f examples/physics.calc --echo
+// Run with: rustcalc3 -f examples/physics.calc
 
 // A road trip.
 $distance = 380 km
