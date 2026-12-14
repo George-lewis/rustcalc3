@@ -417,6 +417,23 @@ $ rustcalc3 -f examples/exact.calc
 $ rustcalc3 -f data.calc > results.txt
 ```
 
+**Load a file into a session** with `:load`. It works at the prompt, in scripts, in one-shot
+mode and in the RC file. Keep functions and constants in files and load them when you need them:
+
+```
+> :load ~/calc/physics.calc
+// Free fall.
+[ $g = 9.80665 ] => 9.80665
+[ #fall($t) = $g × $t^2 ÷ 2 ]
+loaded /home/me/calc/physics.calc: 2 statements
+> #fall(3)
+[ #fall(3) ] => 44.129925
+```
+
+A relative path starts from the folder of the file that holds the `:load`, so files can load
+their neighbours. Errors are reported with the loaded file's name and line, and the rest of the
+file still runs.
+
 ### Shell quoting
 
 The shell gives special meaning to `*`, `!`, `$`, `#`, `(`, `)`, `{`, `}`, `;` and `'`, so put

@@ -123,6 +123,9 @@ pub enum Outcome {
     Message(String),
     /// `:quit`. The caller decides what that means (spec §5.3).
     Quit,
+    /// `:load PATH`: the caller reads the file and runs its statements (spec §3.9, §5.11).
+    /// `span` is the path in the statement, for an error about the file.
+    Load { path: String, span: Span },
 }
 
 /// Facts about a session, for a prompt (spec §5.10).

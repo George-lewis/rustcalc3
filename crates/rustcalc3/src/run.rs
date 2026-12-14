@@ -1,8 +1,9 @@
-//! Script mode and the RC file (spec §5.4, §5.5): statements read from a text.
+//! Script mode, the RC file and `:load` (spec §5.4, §5.5, §5.11): statements read from a text.
 
 use crate::style::Painter;
-use rustcalc3_core::{Diagnostic, Outcome, Session};
+use rustcalc3_core::{Diagnostic, Kind, Outcome, Session, Span};
 use std::io::Write;
+use std::path::{Path, PathBuf};
 
 /// One statement and the line it starts on, counting from 1.
 #[derive(Debug, PartialEq, Eq)]
@@ -60,56 +61,223 @@ pub(crate) enum Mode {
     Rc,
 }
 
-/// Runs every statement of `source` in order. Errors are reported with `name:LINE: ` in front,
-/// and running continues. Returns true if every statement succeeded. `:quit` stops reading.
-pub(crate) fn run(
-    session: &mut Session,
-    source: &str,
-    name: &str,
+/// Where a text came from.
+pub(crate) struct Origin {
+    /// The name in diagnostics: the path as given, `stdin` or `rc`.
+    pub name: String,
+    /// The file, if the text is one. Relative `:load` paths start from its folder, and loading
+    /// it again while it runs is a loop.
+    pub path: Option<PathBuf>,
+}
+
+/// What running a text gave.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Ran {
+    /// Statements run, not counting empty ones. A `:load` counts as one.
+    pub statements: usize,
+    /// Statements that failed. A `:load` fails if any statement of its file fails.
+    pub failed: usize,
+    /// Ctrl-C stopped the text.
+    pub interrupted: bool,
+}
+
+impl Ran {
+    pub(crate) fn ok(self) -> bool {
+        self.failed == 0
+    }
+}
+
+/// How deeply `:load` can nest (spec §5.11).
+const MAX_LOAD_DEPTH: usize = 16;
+
+/// Runs texts in a session: script files, the RC file, and the files of `:load`.
+pub(crate) struct Runner<'a> {
+    session: &'a mut Session,
     mode: Mode,
     painter: Painter,
-    out: &mut dyn Write,
-    err: &mut dyn Write,
-) -> bool {
-    let mut ok = true;
-    for statement in statements(source) {
-        match session.execute(&statement.text) {
-            Ok(Outcome::Quit) => break,
-            Ok(outcome) => {
-                let Mode::Script { echo } = mode else {
-                    continue;
-                };
-                let text = match &outcome {
-                    // With --echo, comment lines and blank lines are copied, for context.
-                    Outcome::Empty if echo => Some(statement.text.clone()),
-                    Outcome::Empty => None,
-                    Outcome::Value { plain, .. } if !echo => Some(painter.value(plain)),
-                    Outcome::Defined { .. } if !echo => None,
-                    // With --echo, a command is shown before its output, so that the output
-                    // cannot be mistaken for a line of the script.
-                    Outcome::Message(text) if echo => {
-                        Some(painter.command(command_text(&statement.text), text))
-                    }
-                    other => Some(painter.outcome(other)),
-                };
-                if let Some(text) = text {
-                    let _ = writeln!(out, "{text}");
-                }
-                if let Outcome::Value {
-                    note: Some(note), ..
-                } = &outcome
-                {
-                    let _ = writeln!(err, "{name}:{}: note: {note}", statement.line);
-                }
-            }
-            Err(d) => {
-                ok = false;
-                let prefix = format!("{name}:{}: ", line_of(&d, &statement));
-                let _ = writeln!(err, "{}", painter.diagnostic(&d, &statement.text, &prefix));
-            }
+    out: &'a mut dyn Write,
+    err: &'a mut dyn Write,
+    /// The files that are running, outermost first, as canonical paths.
+    loading: Vec<PathBuf>,
+}
+
+impl<'a> Runner<'a> {
+    pub(crate) fn new(
+        session: &'a mut Session,
+        mode: Mode,
+        painter: Painter,
+        out: &'a mut dyn Write,
+        err: &'a mut dyn Write,
+    ) -> Self {
+        Self {
+            session,
+            mode,
+            painter,
+            out,
+            err,
+            loading: Vec::new(),
         }
     }
-    ok
+
+    /// Runs every statement of `source` in order. Errors are reported with `NAME:LINE: ` in
+    /// front, and running continues. `:quit` stops reading this text, and Ctrl-C stops it and
+    /// every text that loaded it.
+    pub(crate) fn run(&mut self, source: &str, origin: &Origin) -> Ran {
+        let canonical = origin
+            .path
+            .as_ref()
+            .and_then(|p| std::fs::canonicalize(p).ok());
+        if let Some(path) = &canonical {
+            self.loading.push(path.clone());
+        }
+        let dir = origin.path.as_ref().and_then(|p| p.parent());
+        let mut ran = Ran::default();
+        for statement in statements(source) {
+            let result = self.session.execute(&statement.text);
+            if !matches!(result, Ok(Outcome::Empty)) {
+                ran.statements += 1;
+            }
+            match result {
+                Ok(Outcome::Quit) => break,
+                Ok(Outcome::Load { path, span }) => match self.load(&path, span, dir) {
+                    Ok(inner) => {
+                        ran.failed += usize::from(!inner.ok());
+                        if inner.interrupted {
+                            ran.interrupted = true;
+                            break;
+                        }
+                    }
+                    Err(d) => {
+                        ran.failed += 1;
+                        self.report(&d, &statement, &origin.name);
+                    }
+                },
+                Ok(outcome) => self.print(&outcome, &statement, &origin.name),
+                Err(d) => {
+                    ran.failed += 1;
+                    self.report(&d, &statement, &origin.name);
+                    if d.kind == Kind::Interrupted {
+                        ran.interrupted = true;
+                        break;
+                    }
+                }
+            }
+        }
+        if canonical.is_some() {
+            self.loading.pop();
+        }
+        ran
+    }
+
+    /// `:load PATH` (spec §5.11): runs the file's statements. `dir` is the folder of the file
+    /// that holds the command, if any. A file that cannot be read, a loop, or nesting too deep
+    /// is an error about the command, at `span`.
+    pub(crate) fn load(
+        &mut self,
+        path: &str,
+        span: Span,
+        dir: Option<&Path>,
+    ) -> Result<Ran, Diagnostic> {
+        let failed = |message: String| Diagnostic::new(Kind::LoadFailed, message, span);
+        let path = resolve(path, dir);
+        let shown = path.display().to_string();
+        let text = std::fs::read_to_string(&path)
+            .map_err(|e| failed(format!("cannot read {shown}: {}", io_message(&e))))?;
+        let canonical = std::fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
+        if self.loading.contains(&canonical) {
+            return Err(failed(format!("{shown} is already being loaded"))
+                .with_hint("a file cannot load itself, directly or through other files"));
+        }
+        if self.loading.len() >= MAX_LOAD_DEPTH {
+            return Err(failed(format!(
+                "files are loaded too deeply (limit {MAX_LOAD_DEPTH})"
+            )));
+        }
+        let ran = self.run(
+            &text,
+            &Origin {
+                name: shown.clone(),
+                path: Some(path),
+            },
+        );
+        if self.mode == (Mode::Script { echo: true }) {
+            let count = |n: usize| format!("{n} statement{}", if n == 1 { "" } else { "s" });
+            let failed = match ran.failed {
+                0 => String::new(),
+                n => format!(", {n} failed"),
+            };
+            let stopped = if ran.interrupted { ", interrupted" } else { "" };
+            let _ = writeln!(
+                self.err,
+                "loaded {shown}: {}{failed}{stopped}",
+                count(ran.statements)
+            );
+        }
+        Ok(ran)
+    }
+
+    fn print(&mut self, outcome: &Outcome, statement: &Statement, name: &str) {
+        let Mode::Script { echo } = self.mode else {
+            return;
+        };
+        let painter = self.painter;
+        let text = match outcome {
+            // With --echo, comment lines and blank lines are copied, for context.
+            Outcome::Empty if echo => Some(statement.text.clone()),
+            Outcome::Empty => None,
+            Outcome::Value { plain, .. } if !echo => Some(painter.value(plain)),
+            Outcome::Defined { .. } if !echo => None,
+            // With --echo, a command is shown before its output, so that the output cannot be
+            // mistaken for a line of the script.
+            Outcome::Message(text) if echo => {
+                Some(painter.command(command_text(&statement.text), text))
+            }
+            other => Some(painter.outcome(other)),
+        };
+        if let Some(text) = text {
+            let _ = writeln!(self.out, "{text}");
+            let _ = self.out.flush();
+        }
+        if let Outcome::Value {
+            note: Some(note), ..
+        } = outcome
+        {
+            let _ = writeln!(self.err, "{name}:{}: note: {note}", statement.line);
+        }
+    }
+
+    fn report(&mut self, d: &Diagnostic, statement: &Statement, name: &str) {
+        let prefix = format!("{name}:{}: ", line_of(d, statement));
+        let _ = writeln!(
+            self.err,
+            "{}",
+            self.painter.diagnostic(d, &statement.text, &prefix)
+        );
+    }
+}
+
+/// The file that a `:load` path names: `~/` is the home folder, and a relative path starts from
+/// `dir`, or else the current folder.
+fn resolve(path: &str, dir: Option<&Path>) -> PathBuf {
+    if let Some(rest) = path.strip_prefix("~/")
+        && let Some(home) = directories::BaseDirs::new()
+    {
+        return home.home_dir().join(rest);
+    }
+    let path = Path::new(path);
+    match dir {
+        Some(dir) if path.is_relative() => dir.join(path),
+        _ => path.to_path_buf(),
+    }
+}
+
+/// An I/O error for people: `No such file or directory`, without `(os error 2)`.
+fn io_message(e: &std::io::Error) -> String {
+    let text = e.to_string();
+    match text.find(" (os error") {
+        Some(i) => text[..i].to_owned(),
+        None => text,
+    }
 }
 
 /// The text of a command statement without a trailing comment, for the echo.
@@ -141,18 +309,25 @@ mod tests {
         );
     }
 
+    fn origin(name: &str) -> Origin {
+        Origin {
+            name: name.to_owned(),
+            path: None,
+        }
+    }
+
     fn script(source: &str, echo: bool) -> (String, String, bool) {
         let mut session = Session::new(Config::default());
         let (mut out, mut err) = (Vec::new(), Vec::new());
-        let ok = run(
+        let ok = Runner::new(
             &mut session,
-            source,
-            "f",
             Mode::Script { echo },
             Painter::plain(),
             &mut out,
             &mut err,
-        );
+        )
+        .run(source, &origin("f"))
+        .ok();
         (
             String::from_utf8(out).unwrap(),
             String::from_utf8(err).unwrap(),
@@ -224,15 +399,9 @@ mod tests {
         let mut session = Session::new(Config::default());
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let source = "$g = 9.8\nsqrt 2 + sqrt 3 == sqrt(5 + 2 sqrt 6)\n$oops";
-        let ok = run(
-            &mut session,
-            source,
-            "rc",
-            Mode::Rc,
-            Painter::plain(),
-            &mut out,
-            &mut err,
-        );
+        let ok = Runner::new(&mut session, Mode::Rc, Painter::plain(), &mut out, &mut err)
+            .run(source, &origin("rc"))
+            .ok();
         assert!(!ok);
         assert_eq!(out, b"");
         assert!(

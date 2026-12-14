@@ -45,6 +45,7 @@ Every failure in the core is a **diagnostic**, never a panic. A diagnostic has:
 | `too-complex` | evaluator | the operation | `this value is too complex to compute (more than 10000 levels deep)` | `simplify the expression, or use fewer nested steps` |
 | `interrupted` | evaluator, REPL only | the whole statement | `interrupted` | |
 | `recursion-limit` | evaluator | the call that passed the limit | `recursion limit reached (256 calls deep)` | ``check that the recursion stops; to allow deeper calls, :set max_depth, or --max-depth`` (the second part only below the highest limit, 10000) |
+| `load-failed` | CLI (`:load`, §5.11) | the path | ``cannot read lib.calc: No such file or directory``, ``lib.calc is already being loaded``, ``files are loaded too deeply (limit 16)`` | for a loop: `a file cannot load itself, directly or through other files` |
 
 Builtin arity is known in advance, so arity errors for builtins MUST be reported before
 evaluation starts.

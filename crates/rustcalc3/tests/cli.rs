@@ -482,3 +482,86 @@ fn examples_run_cleanly() {
     }
     assert!(count >= 4, "found {count} examples");
 }
+
+/// `:load` (spec §5.11): paths, nesting, errors, loops and the summary line.
+#[test]
+fn load_files() {
+    let env = Env::new();
+    Env::write(&env.path("lib/consts.calc"), "// constants\n$g = 9.8\n");
+    // A relative path in a loaded file starts from that file's folder.
+    Env::write(
+        &env.path("lib/funcs.calc"),
+        ":load consts.calc\n#fall $t = $g $t^2 / 2\n",
+    );
+    Env::write(&env.path("lib/bad.calc"), "1\n1/0\n2\n");
+    Env::write(&env.path("lib/loop.calc"), ":load ../lib/loop.calc\n");
+    Env::write(&env.path("lib/quits.calc"), "$q = 1\n:quit\n$q = 2\n");
+    Env::write(
+        &env.path("work/main.calc"),
+        ":load ../lib/funcs.calc\n#fall(2)\n:load ../lib/quits.calc\n$q\n",
+    );
+
+    // A script: relative to the script's folder, whatever the current folder is. `:quit` in a
+    // loaded file stops only that file.
+    let (out, err, code) = output(
+        env.cmd()
+            .args(["--no-rc", "--file"])
+            .arg(env.path("work/main.calc"))
+            .current_dir(env.path("")),
+    );
+    assert_eq!(
+        (out.as_str(), err.as_str(), code),
+        ("9.8\n19.6\n1\n1\n", "", 0)
+    );
+
+    // With echo: the statements as in script mode, then a summary on stderr.
+    let (out, err, code) = output(
+        env.cmd()
+            .args(["--no-rc", "--echo", ":load lib/funcs.calc"])
+            .current_dir(env.path("")),
+    );
+    assert_eq!(code, 0);
+    assert_eq!(
+        out,
+        "// constants\n[ $g = 9.8 ] => 9.8\n[ #fall($t) = $g × $t^2 ÷ 2 ]\n"
+    );
+    assert_eq!(
+        err,
+        "loaded lib/consts.calc: 1 statement\nloaded lib/funcs.calc: 2 statements\n"
+    );
+
+    // Errors in a loaded file have its name and line; the rest of it still runs.
+    let (out, err, code) = output(
+        env.cmd()
+            .args(["--no-rc", ":load ~/lib/bad.calc"])
+            .current_dir(env.path("")),
+    );
+    let bad = env.path("lib/bad.calc");
+    assert_eq!(code, 1);
+    assert_eq!(out, "1\n2\n");
+    assert!(
+        err.starts_with(&format!("{}:2: error: division by zero", bad.display())),
+        "{err}"
+    );
+
+    // A file that cannot be read, and a loop, are errors of the command.
+    let (_, err, code) = output(
+        env.cmd()
+            .args(["--no-rc", ":load nope.calc"])
+            .current_dir(env.path("")),
+    );
+    assert_eq!(code, 1);
+    assert!(
+        err.starts_with("error: cannot read nope.calc: No such file or directory\n  :load nope.calc\n        ^^^^^^^^^"),
+        "{err}"
+    );
+    let (_, err, code) = output(
+        env.cmd()
+            .args(["--no-rc", ":load lib/loop.calc"])
+            .current_dir(env.path("")),
+    );
+    assert_eq!(code, 1);
+    assert!(err.contains("loop.calc:1: error: "), "{err}");
+    assert!(err.contains("is already being loaded"), "{err}");
+    assert!(err.contains("hint: a file cannot load itself"), "{err}");
+}

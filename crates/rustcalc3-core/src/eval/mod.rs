@@ -345,6 +345,7 @@ impl State {
         Ok(match command {
             Command::Help => Outcome::Message(HELP.trim_end().to_owned()),
             Command::Quit => Outcome::Quit,
+            Command::Load(path, span) => Outcome::Load { path, span },
             Command::Vars => self.list_vars()?,
             Command::Funcs => self.list_funcs(),
             Command::Clear => {
@@ -482,5 +483,6 @@ Type an expression to evaluate it: 2 + 3 × 4, sqrt 2, sin(pi/6).
   #name $a $b = expr    define a function; call it as #name(1, 2)
   expr where $x = …     name intermediate values; or { $x = …; expr }
   $   #                 list variables and functions
-Commands: :set, :set NAME VALUE, :unset $x #f, :clear, :vars, :funcs, :help, :quit
+Commands: :set, :set NAME VALUE, :unset $x #f, :clear, :vars, :funcs, :load FILE,
+  :help, :quit
 ";

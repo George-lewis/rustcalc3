@@ -89,6 +89,18 @@ pub(crate) fn run(
                 }
                 match result {
                     Ok(Outcome::Quit) => return,
+                    Ok(Outcome::Load { path, span }) => {
+                        let mode = crate::run::Mode::Script { echo: true };
+                        let loaded = crate::run::Runner::new(session, mode, painter, out, err)
+                            .load(&path, span, None);
+                        match loaded {
+                            Ok(ran) => failed = !ran.ok(),
+                            Err(d) => {
+                                failed = true;
+                                let _ = writeln!(err, "{}", painter.diagnostic(&d, &statement, ""));
+                            }
+                        }
+                    }
                     Ok(Outcome::Empty) => {}
                     Ok(outcome) => {
                         let _ = writeln!(out, "{}", painter.outcome(&outcome));
@@ -458,6 +470,34 @@ mod tests {
             theme.paint(Part::Paren, "("),
             theme.paint(Part::Number, "2")
         )));
+    }
+
+    /// `:load` in the REPL: statements as in script mode with echo, a summary, and the status
+    /// for the prompt (spec §5.11).
+    #[test]
+    fn load_in_the_repl() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("lib.calc");
+        std::fs::write(&file, "$a = 2\n$a / 0\n").unwrap();
+        let prompts = Prompts {
+            main: Template::parse("{status}> ").unwrap(),
+            continuation: Template::parse("… ").unwrap(),
+        };
+        let (out, err, script) = repl_with(
+            vec![line(&format!(":load {}", file.display())), line("$a")],
+            &prompts,
+        );
+        assert_eq!(out, "[ $a = 2 ] => 2\n[ $a ] => 2\n");
+        let name = file.display();
+        assert!(
+            err.starts_with(&format!("{name}:2: error: division by zero\n")),
+            "{err}"
+        );
+        assert!(
+            err.ends_with(&format!("loaded {name}: 2 statements, 1 failed\n")),
+            "{err}"
+        );
+        assert_eq!(script.prompts, ["> ", "✗ > ", "> "]);
     }
 
     #[test]

@@ -7,7 +7,7 @@ use crate::settings::{self, Setting};
 use crate::{Compare, Display, UnitDisplay};
 
 const COMMANDS: &[&str] = &[
-    "help", "quit", "q", "vars", "funcs", "unset", "clear", "set",
+    "help", "quit", "q", "vars", "funcs", "unset", "clear", "set", "load",
 ];
 
 /// A whitespace-separated word of the command line, with its char span.
@@ -58,6 +58,25 @@ pub(crate) fn parse(source: &str) -> Result<Command, Diagnostic> {
         "clear" => Command::Clear,
         "unset" => return unset(&args, end),
         "set" => return set(&args, end),
+        // The path is the rest of the line, so it may hold spaces (spec §2.5.1).
+        "load" => {
+            let start = (name_end..line_end)
+                .find(|&i| !chars[i].is_whitespace())
+                .unwrap_or(line_end);
+            let stop = (start..line_end)
+                .rev()
+                .find(|&i| !chars[i].is_whitespace())
+                .map_or(start, |i| i + 1);
+            if start == stop {
+                return Err(Diagnostic::new(
+                    Kind::InvalidArgument,
+                    "`:load` needs a file",
+                    end,
+                ));
+            }
+            let path = chars[start..stop].iter().collect();
+            return Ok(Command::Load(path, Span::new(start, stop)));
+        }
         _ => {
             let mut diag = Diagnostic::new(
                 Kind::UnknownCommand,
@@ -232,6 +251,15 @@ mod tests {
         assert_eq!(parse(":help"), Ok(Command::Help));
         assert_eq!(parse("  :Q"), Ok(Command::Quit));
         assert_eq!(parse(":quit // bye"), Ok(Command::Quit));
+        assert_eq!(
+            parse(":load  my lib.calc  // functions"),
+            Ok(Command::Load("my lib.calc".into(), Span::new(7, 18)))
+        );
+        assert_eq!(parse(":load").unwrap_err().message, "`:load` needs a file");
+        assert_eq!(
+            parse(":lod x").unwrap_err().hints,
+            ["did you mean `:load`?"]
+        );
         assert_eq!(parse(":VARS"), Ok(Command::Vars));
         assert_eq!(parse(":funcs"), Ok(Command::Funcs));
         assert_eq!(parse(":clear"), Ok(Command::Clear));

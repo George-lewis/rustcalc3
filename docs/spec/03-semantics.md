@@ -523,13 +523,16 @@ The text for an empty list is `No variables` or `No functions`.
 
 ## 3.9 Commands
 
-Commands (§2.5.1) manage the session. They do not compute values and never change `$ans`. Like
-every other statement, a command is atomic: if it fails, nothing changes.
+Commands (§2.5.1) manage the session. They do not compute values and never change `$ans`
+themselves. Like every other statement, a command is atomic: if it fails, nothing changes.
+`:load` is the exception: each statement of the file is a statement of its own, so the ones that
+ran stay done, and the file's statements can change `$ans`.
 
 | Command | Arguments | Effect | Output |
 |---|---|---|---|
 | `:help` | none | — | a short help text (content is not specified) |
-| `:quit`, `:q` | none | REPL: exit with code 0. Script or RC file: stop reading that file | none |
+| `:quit`, `:q` | none | REPL: exit with code 0. Script, RC file or loaded file: stop reading that file | none |
+| `:load` | a file path | runs the statements of the file in this session (§5.11) | the output of the file's statements |
 | `:vars` | none | same as `$` | the variable list |
 | `:funcs` | none | same as `#` | the function list |
 | `:unit`, `:units` | — | reserved for user-defined units (§7.11); currently an *unknown command* error | — |

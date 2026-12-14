@@ -355,3 +355,44 @@ Example:
 prompt = "{dim}{time:%H:%M}{reset} {@hint}{status}{reset}{@result}{ans}{reset} > "
 continuation_prompt = "{dim}{depth}…{reset} "
 ```
+
+## 5.11 Loading files
+
+`:load PATH` (§3.9) runs the statements of a file in the current session, in every mode: the
+REPL, script mode, one-shot mode, the RC file and files that are loaded. Variables, functions and
+settings that the file makes stay afterwards, as if its lines had been typed.
+
+- **The path.** `~/` at the start is the home folder. A relative path starts from the folder of
+  the file that holds the `:load`: the script, the RC file or a loaded file. In the REPL, in
+  one-shot mode and for a script read from stdin, it starts from the current folder.
+- **Running.** The file is split into statements and run as in script mode (§5.4). Errors are
+  reported with `FILE:LINE:` in front, where FILE is the path as resolved, and running continues
+  with the next statement. `:quit` in a loaded file stops reading that file only.
+- **Output.** Statements print as in script mode: in the REPL with the echo, elsewhere as
+  `--echo` says (§5.2); in the RC file, nothing. When the echo is on, a line on stderr follows
+  the file's output: `loaded PATH: N statements`, with `, E failed` if any statement failed and
+  `, interrupted` if Ctrl-C stopped it. A nested `:load` counts as one statement, and empty
+  statements are not counted.
+- **Failure.** The `:load` statement fails if any statement of the file failed: the exit code of
+  a script or one-shot run is then 1, and in the REPL, `{status}` (§5.10.1) shows it.
+- **Errors of the command.** A file that cannot be read, a file that is already being loaded (a
+  loop, directly or through other files), or nesting deeper than 16 files is a *load failed*
+  error (§6.1) at the path, and nothing of the file runs. The script and the RC file count as
+  being loaded while they run.
+- **Ctrl-C** stops the statement that is running and the rest of the file, and of every file
+  that loaded it. The statements that ran stay done.
+
+```
+$ cat lib/physics.calc
+// Free fall.
+$g = 9.80665
+#fall $t = $g $t^2 / 2
+$ rustcalc3
+> :load lib/physics.calc
+// Free fall.
+[ $g = 9.80665 ] => 9.80665
+[ #fall($t) = $g × $t^2 ÷ 2 ]
+loaded lib/physics.calc: 2 statements
+> #fall(3)
+[ #fall(3) ] => 44.129925
+```

@@ -55,6 +55,7 @@ pub enum Kind {
     TooComplex,
     Interrupted,
     RecursionLimit,
+    LoadFailed,
     /// Not part of the spec: returned for features that are not built yet. Removed when the
     /// last stage of the implementation plan is done.
     NotImplemented,
@@ -95,6 +96,7 @@ impl Kind {
         Kind::TooComplex,
         Kind::Interrupted,
         Kind::RecursionLimit,
+        Kind::LoadFailed,
     ];
 
     /// The stable identifier, as written in spec §6.1.
@@ -133,6 +135,7 @@ impl Kind {
             Kind::TooComplex => "too-complex",
             Kind::Interrupted => "interrupted",
             Kind::RecursionLimit => "recursion-limit",
+            Kind::LoadFailed => "load-failed",
             Kind::NotImplemented => "not-implemented",
         }
     }

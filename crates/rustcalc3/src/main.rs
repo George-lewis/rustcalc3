@@ -59,15 +59,12 @@ fn start(args: &cli::Args) -> u8 {
     if !args.no_rc {
         match rc::read(args.rc.as_ref()) {
             Ok(Some(text)) => {
-                run::run(
-                    &mut session,
-                    &text,
-                    "rc",
-                    run::Mode::Rc,
-                    painter,
-                    &mut out,
-                    &mut err,
-                );
+                let origin = run::Origin {
+                    name: "rc".to_owned(),
+                    path: rc::path(args.rc.as_ref()).map(|rc| rc.path),
+                };
+                run::Runner::new(&mut session, run::Mode::Rc, painter, &mut out, &mut err)
+                    .run(&text, &origin);
             }
             Ok(None) => {}
             Err(message) => {
@@ -87,28 +84,22 @@ fn start(args: &cli::Args) -> u8 {
     }
     let script = match &args.file {
         Some(path) if path != Path::new("-") => match std::fs::read_to_string(path) {
-            Ok(text) => Some((text, path.display().to_string())),
+            Ok(text) => Some((text, path.display().to_string(), Some(path.clone()))),
             Err(e) => {
                 eprintln!("error: cannot read {}: {e}", path.display());
                 return 2;
             }
         },
-        Some(_) => Some((read_stdin(), "stdin".to_owned())),
-        None if !std::io::stdin().is_terminal() => Some((read_stdin(), "stdin".to_owned())),
+        Some(_) => Some((read_stdin(), "stdin".to_owned(), None)),
+        None if !std::io::stdin().is_terminal() => Some((read_stdin(), "stdin".to_owned(), None)),
         None => None,
     };
-    if let Some((text, name)) = script {
+    if let Some((text, name, path)) = script {
         let echo = args.echo(std::io::stdout().is_terminal());
-        let ok = run::run(
-            &mut session,
-            &text,
-            &name,
-            run::Mode::Script { echo },
-            painter,
-            &mut out,
-            &mut err,
-        );
-        return u8::from(!ok);
+        let mode = run::Mode::Script { echo };
+        let ran = run::Runner::new(&mut session, mode, painter, &mut out, &mut err)
+            .run(&text, &run::Origin { name, path });
+        return u8::from(!ran.ok());
     }
     interactive(&mut session, &file, painter)
 }
@@ -123,6 +114,19 @@ fn read_stdin() -> String {
 /// only. Definitions and lists print as in the REPL.
 fn one_shot(session: &mut Session, statement: &str, echo: bool, painter: Painter) -> u8 {
     match session.execute(statement) {
+        Ok(Outcome::Load { path, span }) => {
+            let (mut out, mut err) = (std::io::stdout(), std::io::stderr());
+            let mode = run::Mode::Script { echo };
+            match run::Runner::new(session, mode, painter, &mut out, &mut err)
+                .load(&path, span, None)
+            {
+                Ok(ran) => u8::from(!ran.ok()),
+                Err(d) => {
+                    eprintln!("{}", painter.diagnostic(&d, statement, ""));
+                    1
+                }
+            }
+        }
         Ok(outcome) => {
             let text = match &outcome {
                 Outcome::Empty | Outcome::Quit => None,

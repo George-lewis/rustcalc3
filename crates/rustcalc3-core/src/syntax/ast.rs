@@ -251,6 +251,8 @@ pub(crate) enum Command {
     /// `:set` with no arguments.
     ShowSettings,
     Set(Setting),
+    /// `:load PATH`: the path as written, and its span.
+    Load(String, Span),
 }
 
 #[derive(Clone, Debug)]

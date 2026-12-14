@@ -411,6 +411,9 @@ expression lexer. After the `:`:
 - The arguments are the remaining words, separated by whitespace, up to a `//` comment or the end
   of the line. Each argument is a variable (`$x`), a function (`#f`), a setting name, a setting
   value word (`fraction`, `hex`, `strict`, …), or a decimal integer, depending on the command.
+- `:load` is the exception: its one argument is the rest of the line up to a `//` comment,
+  without leading and trailing whitespace, so a path may contain spaces. A path that contains
+  `//` cannot be loaded.
 
 The commands and what they do are in §3.9.
 

@@ -62,7 +62,7 @@ crates/
       cli/
         args.rs           clap definitions (§5.1–5.2)
         repl.rs           line-editor loop, Ctrl-C/Ctrl-D, history, styled prompt, colours while typing (§5.3)
-        script.rs         script and one-shot modes (§5.4, §5.6)
+        script.rs         script and one-shot modes, and :load (§5.4, §5.6, §5.11)
         rc.rs             RC file discovery and silent run (§5.5)
         paths.rs          XDG and platform paths (§5.9)
         style.rs          role → colour; NO_COLOR, tty checks (§5.7)
