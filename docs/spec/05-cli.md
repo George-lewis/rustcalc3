@@ -53,16 +53,16 @@ over a `:set` in the RC file. A value out of range is a usage error.
 ## 5.3 REPL
 
 - Before the first prompt, the RC file runs (§5.5).
-- The prompt is `> `. Line editing, history navigation and history search come from the line
-  editor.
+- The prompt is `> `, or the `prompt` template of the config file (§5.10.1). Line editing,
+  history navigation and history search come from the line editor.
 - Each line is one statement, except while a block is open (below). On success, the output (§5.6) goes to **stdout**. On error, the
   diagnostic (§6) goes to **stderr**. Both are followed by a newline. Then the prompt is shown
   again.
 - Empty statements (§2.1) print nothing and are not added to history.
-- **Blocks.** While a block is open (§2.1, §2.5.2), the prompt is `… ` (U+2026 and a space), and
-  each line is added to the same statement. The statement runs when the block is closed.
-  **Ctrl-C** discards the whole statement. **Ctrl-D** in an open block discards it and shows `> `
-  again; it does not exit.
+- **Blocks.** While a block is open (§2.1, §2.5.2), the prompt is `… ` (U+2026 and a space), or
+  the `continuation_prompt` template, and each line is added to the same statement. The
+  statement runs when the block is closed. **Ctrl-C** discards the whole statement. **Ctrl-D** in
+  an open block discards it and shows the prompt again; it does not exit.
 - **Ctrl-C** discards the current line and shows a new prompt. It does not exit. While a statement
   is running, Ctrl-C cancels it: the statement fails with the message `interrupted`, and the
   session is unchanged (§3.3). This is an escape for the user, not part of the semantics: the
@@ -239,15 +239,18 @@ With colour off, the output MUST be exactly the plain text in the examples of th
 ## 5.10 Config file and themes
 
 The **config file** holds settings of the program itself, as opposed to the RC file (§5.5),
-which holds statements. It is a TOML file with one setting:
+which holds statements. It is a TOML file with these settings, all strings:
 
 | Key | Value |
 |---|---|
 | `theme` | the name of a theme, as for `--theme` |
+| `prompt` | the template of the REPL prompt (§5.10.1); default `> ` |
+| `continuation_prompt` | the template of the prompt while a block is open; default `… ` |
 
 A missing config file is not a problem. A file that cannot be read or is not valid TOML, an
-unknown key, or a theme that cannot be found gives one **warning** on stderr for each problem,
-and the program continues with the `default` theme. Problems with the config file MUST NOT stop
+unknown key, a value that is not a string, or a theme that cannot be found gives one
+**warning** on stderr for each problem, and the program continues with the `default` theme and
+the default prompts. Problems with the config file MUST NOT stop
 the program, and do not change the exit code.
 
 A **theme** is a TOML file that sets a style for each part of the output:
@@ -292,3 +295,54 @@ Otherwise `themes/NAME.toml` in the folder of the config file is used if it exis
 `--theme` wins over the config file. A theme named with `--theme` that cannot be found or read,
 or that is not valid TOML, is an error (exit code 2). `--dump-theme` prints a built-in theme as
 a complete, commented file, from which users can make their own.
+
+### 5.10.1 Prompt templates
+
+A prompt template is text with **brace groups**. Text outside braces is shown as written; `{{`
+and `}}` show a brace. A brace group is one of:
+
+| Group | Shows |
+|---|---|
+| `{time}`, `{time:FORMAT}` | the local time, by default `%H:%M:%S`; FORMAT is a `strftime` format |
+| `{date}`, `{date:FORMAT}` | the local date, by default `%Y-%m-%d` |
+| `{n}` | the number of the next statement, from 1; empty statements do not count |
+| `{ans}`, `{ans:WIDTH}` | `$ans` in at most WIDTH display columns (below), by default 5; nothing if there is no `$ans` |
+| `{status}`, `{status:TEXT}` | TEXT if the last statement failed, otherwise nothing; by default `✗ ` |
+| `{precision}`, `{display}`, `{base}`, `{units}`, `{compare}` | the value of the setting, as `:set` shows it |
+| `{vars}`, `{funcs}` | the number of variables, not counting `$ans`, and of user functions |
+| `{depth}` | the number of open blocks; 0 in `prompt` |
+| a style, such as `{bold green}` or `{#cba6f7}` | the text after it in that style, in the words of a theme (§5.10) |
+| `{@PART}`, such as `{@keyword}` | the text after it in the style that the theme gives PART |
+| `{reset}` | the text after it without a style |
+
+- A style lasts until the next style group or `{reset}`, and the prompt always ends without a
+  style. When colour is off (§5.7), style groups show nothing.
+- Each value is shown on one line: a control character in a value is shown as a space.
+- `{ans}` shows the plain value of `$ans` (§5.6), units included, if it fits in WIDTH columns.
+  If it does not, the value is rounded to fewer significant digits: for each number of digits P
+  from `precision` down to 1, first in the usual notation (§3.2.1), then in scientific notation
+  (`1.2e5`). The first text that fits is shown. If none fits, or if the value is shown in another
+  base, the plain value is cut to WIDTH − 1 columns and `…` is added. `{ans:0}` shows the plain
+  value without a limit.
+
+  | `$ans` | `{ans}` | `{ans:8}` |
+  |---|---|---|
+  | `2/3` | `0.667` | `0.666667` |
+  | `2^1000` | `1e301` | `1.07e301` |
+  | `123456` | `1.2e5` | `123456` |
+  | `3 * pi cm^2` | `9 cm²` | `9.42 cm²` |
+  | `2/3`, with `display fraction` | `2/3` | `2/3` |
+
+- An unknown group, an unknown part, an argument to a group that takes none, a bad FORMAT or
+  WIDTH, a lone `{` or `}`, or a line break is a problem with the template: the REPL gives a
+  warning and uses the default prompt for that key. Templates are only read in the REPL, so
+  these warnings are not given in other modes.
+- The time is the local time of the system, read before each prompt is shown. Tests MUST NOT
+  depend on it.
+
+Example:
+
+```toml
+prompt = "{dim}{time:%H:%M}{reset} {@hint}{status}{reset}{@result}{ans}{reset} > "
+continuation_prompt = "{dim}{depth}…{reset} "
+```

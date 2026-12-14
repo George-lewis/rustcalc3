@@ -214,6 +214,16 @@ impl Number {
         format::parts(self, style, ctx)
     }
 
+    /// The value rounded to `precision` digits, without `≈` (spec §5.10, `{ans}`).
+    pub(crate) fn compact(
+        &self,
+        precision: u32,
+        scientific: bool,
+        ctx: &Ctx,
+    ) -> Result<String, Error> {
+        format::compact(self, precision, scientific, ctx)
+    }
+
     /// ⌊log10 |x|⌋ of the value as shown, after rounding to P digits; `None` for 0.
     pub(crate) fn shown_exponent(&self, style: Style, ctx: &Ctx) -> Result<Option<i64>, Error> {
         format::shown_exponent(self, style, ctx)

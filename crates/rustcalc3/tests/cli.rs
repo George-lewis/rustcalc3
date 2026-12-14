@@ -122,7 +122,7 @@ fn themes_and_config() {
     // A --theme that cannot be used is an error.
     let (_, err, code) = paint(&["--theme", "ghost"]);
     assert_eq!(code, 2);
-    assert!(err.starts_with("error: unknown theme `ghost`"), "{err}");
+    assert!(err.contains("error: unknown theme `ghost`"), "{err}");
     assert_eq!(output(env.cmd().arg("--dump-theme=ghost")).2, 2);
     // --init-config writes a template once.
     std::fs::remove_file(env.path("config/rustcalc3/config.toml")).unwrap();

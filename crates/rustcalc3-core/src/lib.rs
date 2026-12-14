@@ -124,6 +124,17 @@ pub enum Outcome {
     Quit,
 }
 
+/// Facts about a session, for a prompt (spec §5.10).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Summary {
+    /// `$ans` as a plain value in at most the width asked for; `None` if there is no `$ans`.
+    pub ans: Option<String>,
+    /// The number of variables, not counting `$ans`.
+    pub variables: usize,
+    /// The number of user functions.
+    pub functions: usize,
+}
+
 /// A calculator session: variables, functions, settings and the random number generator
 /// (spec §3.7).
 ///
@@ -171,6 +182,20 @@ impl Session {
         let (result, config) = self.runner.execute(statement);
         self.config = config;
         result
+    }
+
+    /// `$ans` in at most `ans_width` display columns (0 for no limit), and the numbers of
+    /// variables and functions, for a prompt (spec §5.10). A value that does not fit is shown
+    /// with fewer significant digits.
+    pub fn summary(&mut self, ans_width: usize) -> Summary {
+        self.runner.summary(ans_width)
+    }
+
+    /// The number of `{` in `input` that are not closed, for `{depth}` in a prompt
+    /// (spec §5.10). Comments are skipped.
+    #[must_use]
+    pub fn open_blocks(input: &str) -> usize {
+        syntax::lexer::open_blocks(input)
     }
 
     /// True while `input` has a `{` that is not closed, so the caller should read another line

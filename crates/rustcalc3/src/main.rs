@@ -1,6 +1,8 @@
 //! The `rustcalc3` command-line program (spec chapter 5).
 
 mod cli;
+mod config;
+mod prompt;
 mod rc;
 mod repl;
 mod run;
@@ -27,12 +29,14 @@ fn start(args: &cli::Args) -> u8 {
         return rc::init(args.rc.as_ref());
     }
     if args.init_config {
-        return theme::init_config();
+        return config::init();
     }
     if let Some(name) = &args.dump_theme {
         return theme::dump(name);
     }
-    let theme = match theme::load(args.theme.as_deref(), &mut |w| eprintln!("warning: {w}")) {
+    let mut warn = |w: String| eprintln!("warning: {w}");
+    let file = config::read(&mut warn);
+    let theme = match theme::load(args.theme.as_deref(), file.theme.as_deref(), &mut warn) {
         Ok(theme) => theme,
         Err(e) => {
             eprintln!("error: {e}");
@@ -106,7 +110,7 @@ fn start(args: &cli::Args) -> u8 {
         );
         return u8::from(!ok);
     }
-    interactive(&mut session, painter)
+    interactive(&mut session, &file, painter)
 }
 
 fn read_stdin() -> String {
@@ -144,7 +148,14 @@ fn one_shot(session: &mut Session, statement: &str, echo: bool, painter: Painter
 }
 
 /// The REPL (spec §5.3). Ctrl-C while a statement runs cancels it.
-fn interactive(session: &mut Session, painter: Painter) -> u8 {
+fn interactive(session: &mut Session, file: &config::ConfigFile, painter: Painter) -> u8 {
+    // Prompts are only shown here, so problems with them are only reported here.
+    let (main, continuation) = prompt::templates(
+        file.prompt.as_deref(),
+        file.continuation_prompt.as_deref(),
+        &mut |w| eprintln!("warning: {w}"),
+    );
+    let prompts = repl::Prompts { main, continuation };
     let interrupter = session.interrupter();
     // If the handler cannot be set, Ctrl-C keeps its default effect.
     let _ = ctrlc::set_handler(move || interrupter.interrupt());
@@ -159,6 +170,7 @@ fn interactive(session: &mut Session, painter: Painter) -> u8 {
     repl::run(
         session,
         &mut editor,
+        &prompts,
         painter,
         &mut std::io::stdout(),
         &mut err,

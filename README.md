@@ -42,6 +42,7 @@ Exact fractions, roots and π · units with checked dimensions · variables and 
   - [The RC file](#the-rc-file)
   - [Colour themes](#colour-themes)
   - [The interactive prompt](#the-interactive-prompt)
+  - [Custom prompts](#custom-prompts)
   - [Scripts](#scripts)
   - [Shell quoting](#shell-quoting)
 - [How numbers work](#how-numbers-work)
@@ -374,6 +375,31 @@ RC file.
 - **Blocks:** after an open `{`, the prompt changes to `… ` until the block is closed.
 - **Ctrl-C** clears the line, or stops a long calculation. The session is not changed.
 - **Ctrl-D** on an empty line, or `:quit`, exits.
+
+### Custom prompts
+
+Set `prompt` and `continuation_prompt` in the config file. Brace groups add values and styles:
+
+```toml
+prompt = "{dim}{time:%H:%M}{reset} {@hint}{status}{reset}{@result}{ans}{reset} > "
+continuation_prompt = "{dim}{depth}…{reset} "
+```
+
+gives a prompt like `14:05 0.667 > `, with `✗ ` after an error.
+
+| Group | Shows |
+|---|---|
+| `{time}`, `{date}` | the local time and date; `{time:%H:%M}` takes a `strftime` format |
+| `{n}` | the number of the next statement |
+| `{ans}` | the last result in at most 5 columns, rounded to fit: `0.667`, `1.2e5`, `9 cm²`. `{ans:12}` sets the width, `{ans:0}` shows all of it |
+| `{status}` | `✗ ` after an error, otherwise nothing; `{status:ERR }` sets the text |
+| `{precision}`, `{display}`, `{base}`, `{units}`, `{compare}` | the settings |
+| `{vars}`, `{funcs}`, `{depth}` | how many variables, functions and open blocks there are |
+| `{bold green}`, `{#cba6f7}` | a style, in the words of a theme |
+| `{@keyword}`, `{@result}` | the style that the current theme gives that part, so the prompt changes with the theme |
+| `{reset}` | back to plain text; `{{` and `}}` show braces |
+
+A mistake in a template gives a warning, and the default prompt is used.
 
 ### Scripts
 

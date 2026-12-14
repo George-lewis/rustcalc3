@@ -63,13 +63,39 @@ fn place(n: &BigInt, e10: i64) -> String {
         };
         format!("{sign}{body}")
     } else {
-        let (first, rest) = digits.split_at(1);
-        if rest.is_empty() {
-            format!("{sign}{first}e{e10}")
-        } else {
-            format!("{sign}{first}.{rest}e{e10}")
-        }
+        scientific(sign, digits, e10)
     }
+}
+
+/// `d.ddde<exponent>`, from the significant digits without trailing zeros.
+fn scientific(sign: &str, digits: &str, e10: i64) -> String {
+    let (first, rest) = digits.split_at(1);
+    if rest.is_empty() {
+        format!("{sign}{first}e{e10}")
+    } else {
+        format!("{sign}{first}.{rest}e{e10}")
+    }
+}
+
+/// The value rounded to `precision` significant digits, without `≈`: in the notation of the
+/// result format (§3.2.1), or with `scientific` always as `d.ddde<exponent>`. For a short
+/// rendering of `$ans` (spec §5.10).
+pub(crate) fn compact(
+    x: &Number,
+    precision: u32,
+    scientific_notation: bool,
+    ctx: &Ctx,
+) -> Result<String, Error> {
+    Ok(match rounded(x, precision, ctx)? {
+        Some((n, e10, _)) if scientific_notation => {
+            let sign = if n.is_negative() { "-" } else { "" };
+            let all = n.abs().to_string();
+            let digits = all.trim_end_matches('0');
+            scientific(sign, if digits.is_empty() { "0" } else { digits }, e10)
+        }
+        Some((n, e10, _)) => place(&n, e10),
+        None => "0".to_owned(),
+    })
 }
 
 /// ⌊log10 |q|⌋ for q ≠ 0.

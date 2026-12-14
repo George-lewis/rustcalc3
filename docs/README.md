@@ -6,7 +6,7 @@ operators, and a startup script.
 
 These documents are the source of truth for how rustcalc3 behaves; the code follows them.
 
-**Status: DRAFT.** Q1–Q22 are settled (see [decisions/](decisions/)). No questions are open.
+**Status: DRAFT.** Q1–Q23 are settled (see [decisions/](decisions/)).
 
 ## Contents
 

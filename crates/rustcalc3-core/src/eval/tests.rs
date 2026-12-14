@@ -1,7 +1,7 @@
 //! Evaluator and session tests for what the spec transcripts do not show.
 
 use crate::text::{format_diagnostic, format_outcome};
-use crate::{Config, Kind, Session};
+use crate::{Config, Kind, Session, Summary};
 
 fn session() -> Session {
     Session::new(Config {
@@ -317,4 +317,59 @@ fn interrupt_cancels_the_running_statement() {
     // The session is unchanged, and the next statement runs normally.
     assert_eq!(run(&mut s, &["$x"]), "[ $x ] => 1");
     assert_eq!(run(&mut s, &["#f(3)"]), "[ #f(3) ] => 0");
+}
+
+/// `$ans` in a limited width, for `{ans}` in a prompt (spec §5.10).
+#[test]
+fn summary_for_a_prompt() {
+    let mut s = Session::new(Config::default());
+    assert_eq!(
+        s.summary(5),
+        Summary {
+            ans: None,
+            variables: 0,
+            functions: 0
+        }
+    );
+    let within = |s: &mut Session, statement: &str, width: usize| {
+        s.execute(statement).unwrap();
+        s.summary(width).ans.unwrap()
+    };
+    // Rounded to fewer digits until it fits; never cut while a digit fits.
+    assert_eq!(within(&mut s, "2/3", 12), "0.6666666667");
+    assert_eq!(within(&mut s, "2/3", 8), "0.666667");
+    assert_eq!(within(&mut s, "2/3", 5), "0.667");
+    assert_eq!(within(&mut s, "-2/3", 5), "-0.67");
+    assert_eq!(within(&mut s, "14", 5), "14");
+    assert_eq!(within(&mut s, "2^1000", 12), "1.071509e301");
+    assert_eq!(within(&mut s, "2^1000", 5), "1e301");
+    // Scientific notation when the usual notation cannot get short enough.
+    assert_eq!(within(&mut s, "123456", 5), "1.2e5");
+    assert_eq!(within(&mut s, "0.000123456", 5), "1e-4");
+    // Units count, and stay.
+    assert_eq!(within(&mut s, "3 pi cm^2", 12), "9.424778 cm²");
+    assert_eq!(within(&mut s, "3 pi cm^2", 5), "9 cm²");
+    // If not even one digit fits, the plain value is cut.
+    assert_eq!(within(&mut s, "3 pi cm^2", 4), "9.4…");
+    // The examples of spec §5.10.1, at width 8.
+    assert_eq!(within(&mut s, "2^1000", 8), "1.07e301");
+    assert_eq!(within(&mut s, "123456", 8), "123456");
+    assert_eq!(within(&mut s, "3 * pi cm^2", 8), "9.42 cm²");
+    // 0 means no limit.
+    assert_eq!(within(&mut s, "2/3", 0), "0.6666666667");
+    // A fraction that fits is kept; one that does not is rounded.
+    s.execute(":set display fraction").unwrap();
+    assert_eq!(within(&mut s, "2/3", 5), "2/3");
+    assert_eq!(within(&mut s, "1/7 + 1/11", 5), "18/77");
+    assert_eq!(within(&mut s, "1/7 + 1/111", 5), "0.152");
+    // Another base: cut, since rounding would change the base.
+    s.execute(":set display decimal").unwrap();
+    s.execute(":set base hex").unwrap();
+    assert_eq!(within(&mut s, "255", 5), "0xff");
+    assert_eq!(within(&mut s, "2^64", 6), "0x100…");
+    // Counts leave out $ans.
+    s.execute("$x = 1").unwrap();
+    s.execute("#f $y = $y").unwrap();
+    let summary = s.summary(5);
+    assert_eq!((summary.variables, summary.functions), (1, 1));
 }

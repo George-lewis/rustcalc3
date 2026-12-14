@@ -1,10 +1,17 @@
 //! The interactive loop (spec §5.3) and its history (§5.3.1).
 
+use crate::prompt::{Context, Template};
 use crate::style::Painter;
 use rustcalc3_core::text::format_note;
 use rustcalc3_core::{Outcome, Session};
+use rustyline::completion::Completer;
 use rustyline::error::ReadlineError;
-use rustyline::{Config, DefaultEditor};
+use rustyline::highlight::Highlighter;
+use rustyline::hint::Hinter;
+use rustyline::history::DefaultHistory;
+use rustyline::validate::Validator;
+use rustyline::{Config, Helper};
+use std::borrow::Cow;
 use std::io::Write;
 use std::path::PathBuf;
 
@@ -20,24 +27,50 @@ pub(crate) enum Read {
 
 /// A source of lines with history: the line editor, or a script in tests.
 pub(crate) trait LineReader {
-    fn read(&mut self, prompt: &str) -> Read;
+    /// Reads a line after `prompt`, which is shown as `styled`.
+    fn read(&mut self, prompt: &str, styled: &str) -> Read;
     /// Adds an accepted statement to the history.
     fn remember(&mut self, entry: &str, err: &mut dyn Write);
+}
+
+/// The prompt templates: the main one, and the one while a block is open (spec §5.3, §5.10).
+pub(crate) struct Prompts {
+    pub main: Template,
+    pub continuation: Template,
 }
 
 /// Runs the REPL until Ctrl-D on an empty line or `:quit`.
 pub(crate) fn run(
     session: &mut Session,
     reader: &mut dyn LineReader,
+    prompts: &Prompts,
     painter: Painter,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) {
     let mut statement = String::new();
+    // For `{n}` and `{status}`.
+    let mut number = 1;
+    let mut failed = false;
     loop {
-        // `… ` while a block is open (spec §5.3).
-        let prompt = if statement.is_empty() { "> " } else { "… " };
-        match reader.read(prompt) {
+        // The continuation prompt while a block is open (spec §5.3).
+        let template = if statement.is_empty() {
+            &prompts.main
+        } else {
+            &prompts.continuation
+        };
+        let config = session.config().clone();
+        let mut summary = |width| session.summary(width);
+        let mut context = Context {
+            now: jiff::ZonedDateTime::now(),
+            number,
+            failed,
+            depth: Session::open_blocks(&statement),
+            config: &config,
+            summary: &mut summary,
+        };
+        let (prompt, styled) = template.render(&mut context, painter.theme, painter.out);
+        match reader.read(&prompt, &styled) {
             Read::Line(line) => {
                 if !statement.is_empty() {
                     statement.push('\n');
@@ -50,6 +83,8 @@ pub(crate) fn run(
                 let result = session.execute(&statement);
                 if !matches!(result, Ok(Outcome::Empty)) {
                     reader.remember(&statement, err);
+                    number += 1;
+                    failed = result.is_err();
                 }
                 match result {
                     Ok(Outcome::Quit) => return,
@@ -77,9 +112,42 @@ pub(crate) fn run(
 
 /// The line editor, with history kept in a file when one can be found (spec §5.3.1).
 pub(crate) struct Editor {
-    editor: DefaultEditor,
+    editor: rustyline::Editor<StyledPrompt, DefaultHistory>,
     history: Option<PathBuf>,
 }
+
+/// Shows the prompt with its styles. The editor is given the plain prompt, so that it measures
+/// the prompt's width without the escape codes (decision 0009).
+#[derive(Default)]
+struct StyledPrompt {
+    styled: String,
+}
+
+impl Highlighter for StyledPrompt {
+    fn highlight_prompt<'b, 's: 'b, 'p: 'b>(
+        &'s self,
+        prompt: &'p str,
+        _default: bool,
+    ) -> Cow<'b, str> {
+        if self.styled.is_empty() {
+            Cow::Borrowed(prompt)
+        } else {
+            Cow::Borrowed(&self.styled)
+        }
+    }
+}
+
+impl Completer for StyledPrompt {
+    type Candidate = String;
+}
+
+impl Hinter for StyledPrompt {
+    type Hint = String;
+}
+
+impl Validator for StyledPrompt {}
+
+impl Helper for StyledPrompt {}
 
 impl Editor {
     pub(crate) fn new(history: Option<PathBuf>, err: &mut dyn Write) -> Result<Self, String> {
@@ -89,7 +157,8 @@ impl Editor {
             .map_err(|e| e.to_string())?
             .auto_add_history(false)
             .build();
-        let mut editor = DefaultEditor::with_config(config).map_err(|e| e.to_string())?;
+        let mut editor = rustyline::Editor::with_config(config).map_err(|e| e.to_string())?;
+        editor.set_helper(Some(StyledPrompt::default()));
         let mut history = history;
         if let Some(path) = &history {
             let problem = match path.parent() {
@@ -119,7 +188,10 @@ fn warn(err: &mut dyn Write, path: &std::path::Path, problem: &str) {
 }
 
 impl LineReader for Editor {
-    fn read(&mut self, prompt: &str) -> Read {
+    fn read(&mut self, prompt: &str, styled: &str) -> Read {
+        if let Some(helper) = self.editor.helper_mut() {
+            styled.clone_into(&mut helper.styled);
+        }
         match self.editor.readline(prompt) {
             Ok(line) => Read::Line(line),
             Err(ReadlineError::Interrupted) => Read::Interrupted,
@@ -155,7 +227,7 @@ mod tests {
     }
 
     impl LineReader for Script {
-        fn read(&mut self, prompt: &str) -> Read {
+        fn read(&mut self, prompt: &str, _styled: &str) -> Read {
             self.prompts.push(prompt.to_owned());
             self.input.pop_front().unwrap_or(Read::Eof)
         }
@@ -169,7 +241,18 @@ mod tests {
         Read::Line(s.to_owned())
     }
 
+    fn default_prompts() -> Prompts {
+        Prompts {
+            main: Template::parse(crate::prompt::DEFAULT).unwrap(),
+            continuation: Template::parse(crate::prompt::DEFAULT_CONTINUATION).unwrap(),
+        }
+    }
+
     fn repl(input: Vec<Read>) -> (String, String, Script) {
+        repl_with(input, &default_prompts())
+    }
+
+    fn repl_with(input: Vec<Read>, prompts: &Prompts) -> (String, String, Script) {
         let mut session = Session::new(SessionConfig::default());
         let mut script = Script {
             input: input.into(),
@@ -179,6 +262,7 @@ mod tests {
         run(
             &mut session,
             &mut script,
+            prompts,
             Painter::plain(),
             &mut out,
             &mut err,
@@ -238,6 +322,39 @@ mod tests {
         ]);
         assert_eq!(out, "[ 3 ] => 3\n");
         assert_eq!(script.prompts, ["> ", "> ", "… ", "> ", "… ", "> ", "> "]);
+    }
+
+    /// Templates see the session: statement numbers, the last status, `$ans`, settings and
+    /// open blocks (spec §5.10).
+    #[test]
+    fn prompt_templates() {
+        let prompts = Prompts {
+            main: Template::parse("[{n}] {status}{ans} {precision}> ").unwrap(),
+            continuation: Template::parse("{depth}… ").unwrap(),
+        };
+        let (_, _, script) = repl_with(
+            vec![
+                line("2/3"),
+                line(""),
+                line("1/0"),
+                line(":set precision 4"),
+                line("{ $a = 1"),
+                line("$a }"),
+            ],
+            &prompts,
+        );
+        assert_eq!(
+            script.prompts,
+            [
+                "[1]  10> ",
+                "[2] 0.667 10> ",
+                "[2] 0.667 10> ",
+                "[3] ✗ 0.667 10> ",
+                "[4] 0.667 4> ",
+                "1… ",
+                "[5] 1 4> ",
+            ]
+        );
     }
 
     #[test]

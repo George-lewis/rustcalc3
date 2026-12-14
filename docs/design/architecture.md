@@ -60,12 +60,14 @@ crates/
       main.rs             CLI entry point
       cli/
         args.rs           clap definitions (§5.1–5.2)
-        repl.rs           line-editor loop, Ctrl-C/Ctrl-D, history (§5.3)
+        repl.rs           line-editor loop, Ctrl-C/Ctrl-D, history, styled prompt (§5.3)
         script.rs         script and one-shot modes (§5.4, §5.6)
         rc.rs             RC file discovery and silent run (§5.5)
         paths.rs          XDG and platform paths (§5.9)
         style.rs          role → colour; NO_COLOR, tty checks (§5.7)
-        theme.rs          themes and the config file; built-in themes in themes/*.toml (§5.10)
+        config.rs         the config file and --init-config (§5.10)
+        prompt.rs         prompt templates (§5.10.1)
+        theme.rs          themes; built-in themes in themes/*.toml (§5.10)
         report.rs         colour for diagnostics; the text itself comes from rustcalc3_core::text (§6.3)
     tests/
       cli.rs              process-level tests (exit codes, files, env)
@@ -164,8 +166,9 @@ exactly.
 | Platform directories | `directories` | gives XDG config and state dirs, and macOS/Windows equivalents |
 | Colour | none: ANSI codes in `style.rs` and `theme.rs` | the §5.7 rules (`NO_COLOR`, a terminal check per stream) are a few lines; theme styles are turned into escape codes by hand |
 | Config file and themes | `toml` (parsing only, no `display`) | reads `config.toml` and theme files into a table (§5.10); no derive, so unknown keys can be reported as warnings |
+| Local time in prompts | `jiff` | `{time}` and `{date}` (§5.10.1): the system time zone and `strftime` formats; tests use a fixed time |
 | Identifiers | `unicode-ident` | XID_Start / XID_Continue (§2.2.3) |
-| Display width | `unicode-width` | caret alignment (§6.3) |
+| Display width | `unicode-width` | caret alignment (§6.3), the width of `{ans}` (§5.10.1) |
 | RNG | `rand` + `rand_chacha` | seeded, reproducible |
 | Tests | `proptest`, `assert_cmd`, `predicates` | |
 

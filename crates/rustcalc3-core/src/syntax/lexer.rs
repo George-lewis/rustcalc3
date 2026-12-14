@@ -35,6 +35,11 @@ pub(crate) fn lex(source: &str) -> Vec<Token> {
 
 /// True while `input` has a `{` that is not closed (spec §2.1).
 pub(crate) fn is_incomplete(input: &str) -> bool {
+    open_blocks(input) > 0
+}
+
+/// The number of `{` in `input` that are not closed. Comments are skipped.
+pub(crate) fn open_blocks(input: &str) -> usize {
     let mut depth: usize = 0;
     for token in lex(input) {
         match token.kind {
@@ -43,7 +48,7 @@ pub(crate) fn is_incomplete(input: &str) -> bool {
             _ => {}
         }
     }
-    depth > 0
+    depth
 }
 
 /// Identifier characters (spec §2.2.3): XID plus `_`. `·` (U+00B7) is `XID_Continue` in Unicode,

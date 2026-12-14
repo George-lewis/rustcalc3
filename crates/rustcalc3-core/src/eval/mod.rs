@@ -17,7 +17,7 @@ use crate::syntax::ast::{Command, NameArg, Stmt};
 use crate::syntax::{parser, render};
 use crate::units::display;
 use crate::units::quantity::{Quantity, UnitCtx};
-use crate::{Compare, Config, Display, Outcome, Rendered, UnitDisplay};
+use crate::{Compare, Config, Display, Outcome, Rendered, Summary, UnitDisplay};
 use compile::Code;
 use rand::SeedableRng as _;
 use rand_chacha::ChaCha8Rng;
@@ -33,13 +33,27 @@ const STACK_SIZE: usize = 64 * 1024 * 1024;
 
 type Reply = (Result<Outcome, Diagnostic>, Config);
 
+/// A request to the evaluation thread.
+#[derive(Debug)]
+pub(crate) enum Request {
+    Execute(String),
+    Summary { ans_width: usize },
+}
+
+/// The evaluation thread's answer to a [`Request`].
+#[derive(Debug)]
+pub(crate) enum Answer {
+    Execute(Reply),
+    Summary(Summary),
+}
+
 /// Runs statements on a thread of its own with a big stack. The session state is created on
 /// that thread and never leaves it; statements go in and results come out as plain data.
 #[derive(Debug)]
 pub(crate) enum Runner {
     Thread {
-        requests: Option<mpsc::Sender<String>>,
-        replies: mpsc::Receiver<Reply>,
+        requests: Option<mpsc::Sender<Request>>,
+        replies: mpsc::Receiver<Answer>,
         thread: Option<thread::JoinHandle<()>>,
     },
     /// If the thread cannot be started, statements run on the caller's stack.
@@ -49,8 +63,8 @@ pub(crate) enum Runner {
 impl Runner {
     pub(crate) fn new(config: Config, interrupter: &crate::Interrupter) -> Self {
         let flag = interrupter.0.clone();
-        let (requests, inbox) = mpsc::channel::<String>();
-        let (outbox, replies) = mpsc::channel::<Reply>();
+        let (requests, inbox) = mpsc::channel::<Request>();
+        let (outbox, replies) = mpsc::channel::<Answer>();
         let thread_config = config.clone();
         let spawned = thread::Builder::new()
             .name("rustcalc3-eval".to_owned())
@@ -58,9 +72,15 @@ impl Runner {
             .spawn(move || {
                 crate::interrupt::install(flag);
                 let mut state = State::new(thread_config);
-                while let Ok(statement) = inbox.recv() {
-                    let result = state.execute(&statement);
-                    if outbox.send((result, state.config.clone())).is_err() {
+                while let Ok(request) = inbox.recv() {
+                    let answer = match request {
+                        Request::Execute(statement) => {
+                            let result = state.execute(&statement);
+                            Answer::Execute((result, state.config.clone()))
+                        }
+                        Request::Summary { ans_width } => Answer::Summary(state.summary(ans_width)),
+                    };
+                    if outbox.send(answer).is_err() {
                         break;
                     }
                 }
@@ -79,21 +99,39 @@ impl Runner {
 
     /// Runs a statement; returns its result and the settings after it.
     pub(crate) fn execute(&mut self, statement: &str) -> Reply {
+        match self.ask(Request::Execute(statement.to_owned())) {
+            Answer::Execute(reply) => reply,
+            Answer::Summary(_) => unreachable!("an answer to another request"),
+        }
+    }
+
+    /// Facts about the session for a prompt (spec §5.10).
+    pub(crate) fn summary(&mut self, ans_width: usize) -> Summary {
+        match self.ask(Request::Summary { ans_width }) {
+            Answer::Summary(summary) => summary,
+            Answer::Execute(_) => unreachable!("an answer to another request"),
+        }
+    }
+
+    fn ask(&mut self, request: Request) -> Answer {
         match self {
-            Runner::Here(state) => {
-                let result = state.execute(statement);
-                (result, state.config.clone())
-            }
+            Runner::Here(state) => match request {
+                Request::Execute(statement) => {
+                    let result = state.execute(&statement);
+                    Answer::Execute((result, state.config.clone()))
+                }
+                Request::Summary { ans_width } => Answer::Summary(state.summary(ans_width)),
+            },
             Runner::Thread {
                 requests,
                 replies,
                 thread,
             } => {
                 if let Some(requests) = requests
-                    && requests.send(statement.to_owned()).is_ok()
-                    && let Ok(reply) = replies.recv()
+                    && requests.send(request).is_ok()
+                    && let Ok(answer) = replies.recv()
                 {
-                    return reply;
+                    return answer;
                 }
                 // The thread has stopped, so it panicked: pass the panic on.
                 if let Some(thread) = thread.take()
@@ -178,6 +216,20 @@ impl State {
         Style {
             precision: u32::from(self.config.precision),
             fraction: self.config.display == Display::Fraction,
+        }
+    }
+
+    /// `$ans` in at most `ans_width` columns, and the numbers of variables and functions.
+    fn summary(&self, ans_width: usize) -> Summary {
+        let ans = self
+            .env
+            .vars
+            .get("ans")
+            .and_then(|q| display::show_within(q, &self.unit_ctx(), ans_width).ok());
+        Summary {
+            ans,
+            variables: self.env.vars.keys().filter(|name| *name != "ans").count(),
+            functions: self.env.funcs.len(),
         }
     }
 

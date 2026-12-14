@@ -11,6 +11,7 @@ repository.workspace = true
 clap = { version = "4.6.10", features = ["derive"] }
 ctrlc = "3.5.4"
 directories = "6.0.0"
+jiff = "1"
 rustcalc3-core = { path = "../rustcalc3-core", version = "0.1.0" }
 rustyline = "19.0.0"
 toml = { version = "1.2.3", default-features = false, features = ["std", "parse", "serde"] }

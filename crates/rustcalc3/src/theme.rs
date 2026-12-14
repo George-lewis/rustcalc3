@@ -1,4 +1,4 @@
-//! Colour themes and the config file (spec §5.7, §5.10).
+//! Colour themes (spec §5.7, §5.10).
 //!
 //! A theme is a TOML file with one style per part of the output. Themes are found in the
 //! `themes` folder next to the config file, then among the built-in themes.
@@ -51,6 +51,14 @@ const PARTS: [(Part, &str); 18] = [
     (Part::Hint, "hint"),
 ];
 
+/// The part with this key in a theme file, such as `keyword`.
+pub(crate) fn part_named(name: &str) -> Option<Part> {
+    PARTS
+        .iter()
+        .find(|(_, key)| *key == name)
+        .map(|(part, _)| *part)
+}
+
 /// The built-in themes, as the files that `--dump-theme` prints.
 const BUILT_IN: [(&str, &str); 6] = [
     ("default", include_str!("themes/default.toml")),
@@ -78,7 +86,7 @@ pub(crate) fn built_in_names() -> Vec<&'static str> {
     BUILT_IN.iter().map(|(name, _)| *name).collect()
 }
 
-const RESET: &str = "\x1b[0m";
+pub(crate) const RESET: &str = "\x1b[0m";
 
 /// A style for each part: the escape sequence that starts it, or empty for plain text.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -100,6 +108,11 @@ impl Theme {
         &DEFAULT
     }
 
+    /// The escape sequence that starts the style of `part`; empty for plain text.
+    pub(crate) fn style(&self, part: Part) -> &str {
+        &self.styles[part as usize]
+    }
+
     /// `text` in the style of `part`.
     pub(crate) fn paint(&self, part: Part, text: &str) -> String {
         let style = &self.styles[part as usize];
@@ -114,7 +127,8 @@ impl Theme {
     /// and a warning for each key or style that was not understood; a file that is not TOML
     /// is an error.
     fn parse(text: &str, base: &Self) -> Result<(Self, Vec<String>), String> {
-        let table: toml::Table = toml::from_str(text).map_err(|e| toml_error(&e, text))?;
+        let table: toml::Table =
+            toml::from_str(text).map_err(|e| crate::config::toml_error(&e, text))?;
         let mut theme = base.clone();
         let mut warnings = Vec::new();
         for (key, value) in &table {
@@ -135,25 +149,8 @@ impl Theme {
     }
 }
 
-/// A TOML syntax error on one line: `line 3: invalid array`.
-fn toml_error(e: &toml::de::Error, text: &str) -> String {
-    let message = e
-        .message()
-        .lines()
-        .next()
-        .unwrap_or("")
-        .trim_end_matches('.');
-    match e.span() {
-        Some(span) => {
-            let line = text[..span.start.min(text.len())].matches('\n').count() + 1;
-            format!("line {line}: {message}")
-        }
-        None => message.to_owned(),
-    }
-}
-
 /// The escape sequence for a style such as `bold red`, `#ff8800 on black`, `208` or `none`.
-fn sgr(style: &str) -> Result<String, String> {
+pub(crate) fn sgr(style: &str) -> Result<String, String> {
     let mut codes: Vec<String> = Vec::new();
     let mut words = style.split_whitespace();
     while let Some(word) = words.next() {
@@ -212,11 +209,6 @@ fn colour_code(word: &str, background: bool) -> Result<String, String> {
     ))
 }
 
-/// The config file: `config.toml` in the config folder.
-pub(crate) fn config_path() -> Option<PathBuf> {
-    Some(crate::rc::dirs()?.config_dir().join("config.toml"))
-}
-
 fn themes_dir() -> Option<PathBuf> {
     Some(crate::rc::dirs()?.config_dir().join("themes"))
 }
@@ -263,10 +255,14 @@ fn read(name: &str) -> Result<(String, String), String> {
     }
 }
 
-/// The theme to use (spec §5.10): `--theme`, else the config file's `theme`, else `default`.
-/// Problems with the config file or its theme are warnings, written to `warn`; a `--theme`
+/// The theme to use (spec §5.10): `--theme`, else `configured` (the config file's `theme`), else
+/// `default`. Problems with the configured theme are warnings, written to `warn`; a `--theme`
 /// that cannot be used is an error (exit code 2).
-pub(crate) fn load(option: Option<&str>, warn: &mut dyn FnMut(String)) -> Result<Theme, String> {
+pub(crate) fn load(
+    option: Option<&str>,
+    configured: Option<&str>,
+    warn: &mut dyn FnMut(String),
+) -> Result<Theme, String> {
     let default = Theme::default_theme();
     if let Some(name) = option {
         let (text, label) = read(name)?;
@@ -277,10 +273,10 @@ pub(crate) fn load(option: Option<&str>, warn: &mut dyn FnMut(String)) -> Result
         }
         return Ok(theme);
     }
-    let Some(name) = config_theme(warn) else {
+    let Some(name) = configured else {
         return Ok(default.clone());
     };
-    let theme = read(&name).and_then(|(text, label)| {
+    let theme = read(name).and_then(|(text, label)| {
         let (theme, warnings) =
             Theme::parse(&text, default).map_err(|e| format!("{label}: {e}"))?;
         for w in warnings {
@@ -294,36 +290,6 @@ pub(crate) fn load(option: Option<&str>, warn: &mut dyn FnMut(String)) -> Result
     }))
 }
 
-/// The `theme` named in the config file, if any. A missing file is not a problem.
-fn config_theme(warn: &mut dyn FnMut(String)) -> Option<String> {
-    let path = config_path()?;
-    let text = match std::fs::read_to_string(&path) {
-        Ok(text) => text,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return None,
-        Err(e) => {
-            warn(format!("cannot read {}: {e}", path.display()));
-            return None;
-        }
-    };
-    let label = path.display();
-    let table: toml::Table = match toml::from_str(&text) {
-        Ok(table) => table,
-        Err(e) => {
-            warn(format!("{label}: {}", toml_error(&e, &text)));
-            return None;
-        }
-    };
-    let mut theme = None;
-    for (key, value) in &table {
-        match (key.as_str(), value.as_str()) {
-            ("theme", Some(name)) => theme = Some(name.to_owned()),
-            ("theme", None) => warn(format!("{label}: `theme` must be a string")),
-            _ => warn(format!("{label}: unknown setting `{key}`")),
-        }
-    }
-    theme
-}
-
 /// `--dump-theme`: prints a theme file. Returns the exit code.
 pub(crate) fn dump(name: &str) -> u8 {
     match read(name) {
@@ -333,50 +299,6 @@ pub(crate) fn dump(name: &str) -> u8 {
         }
         Err(e) => {
             eprintln!("error: {e}");
-            2
-        }
-    }
-}
-
-const CONFIG_TEMPLATE: &str = "\
-# rustcalc3 configuration: settings of the terminal program. Calculator statements and
-# :set settings go in the RC file instead, next to this file.
-
-# The colour theme: a built-in theme (default, mono, catppuccin-latte, catppuccin-frappe,
-# catppuccin-macchiato, catppuccin-mocha), or the name of a file in the themes folder next
-# to this file, without .toml. To make your own theme, start from a
-# copy of a built-in one:
-#
-#   rustcalc3 --dump-theme > themes/mine.toml
-#
-# then edit it and set theme = \"mine\". --theme NAME tries a theme for one run.
-# theme = \"default\"
-";
-
-/// `--init-config`: writes a commented config file, unless it exists. Returns the exit code.
-pub(crate) fn init_config() -> u8 {
-    let Some(path) = config_path() else {
-        eprintln!("error: no location for the config file was found");
-        return 2;
-    };
-    if path.exists() {
-        eprintln!(
-            "error: config file {} already exists; it was not changed",
-            path.display()
-        );
-        return 2;
-    }
-    let written = path
-        .parent()
-        .map_or(Ok(()), std::fs::create_dir_all)
-        .and_then(|()| std::fs::write(&path, CONFIG_TEMPLATE));
-    match written {
-        Ok(()) => {
-            println!("{}", path.display());
-            0
-        }
-        Err(e) => {
-            eprintln!("error: cannot write config file {}: {e}", path.display());
             2
         }
     }

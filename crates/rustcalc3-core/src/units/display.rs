@@ -123,8 +123,6 @@ fn shown_suffix(shown: &Shown, plural: bool) -> String {
     }
 }
 
-/// A quantity in the result format with its units (spec §3.2.1, §7.5.3), and whether rounding
-/// it could not be decided.
 /// A value as shown after `=>` (spec §3.2.1), and the plain value (spec §5.6): a single number,
 /// without `≈` and without an exact form, with its units.
 pub(crate) struct ShownValue {
@@ -134,12 +132,69 @@ pub(crate) struct ShownValue {
     pub marked: bool,
 }
 
-pub(crate) fn show(q: &Quantity, uc: &UnitCtx) -> Result<ShownValue, Error> {
-    let shown = q.shown(uc).map_err(|e| match e {
+/// The display unit of a quantity (spec §7.5.2).
+fn shown_unit(q: &Quantity, uc: &UnitCtx) -> Result<Shown, Error> {
+    q.shown(uc).map_err(|e| match e {
         super::quantity::Error::Number(e) => e,
         // Choosing a display unit only fails on number errors.
         super::quantity::Error::Unit(..) => Error::domain("cannot choose a display unit"),
-    })?;
+    })
+}
+
+/// The plain value (spec §5.6) in at most `width` display columns, units included, for `{ans}`
+/// in a prompt (spec §5.10). A value that does not fit is shown with fewer significant digits,
+/// first in the usual notation, then in scientific notation. If even one digit does not fit,
+/// the plain value is cut and ends with `…`. A width of 0 means no limit.
+pub(crate) fn show_within(q: &Quantity, uc: &UnitCtx, width: usize) -> Result<String, Error> {
+    use unicode_width::UnicodeWidthStr as _;
+    let plain = show(q, uc)?.plain;
+    if width == 0 || plain.width() <= width {
+        return Ok(plain);
+    }
+    let shown = shown_unit(q, uc)?;
+    let radix = q.base.unwrap_or(uc.base);
+    let other_base = radix != 10
+        && q.is_dimensionless()
+        && matches!(&shown, Shown::List(list) if list.is_empty());
+    if !other_base {
+        let n = q.in_shown(&shown, &uc.ctx)?;
+        let suffix = shown_suffix(&shown, !n.is_exactly_one());
+        // A number of p significant digits takes at least p columns.
+        let most = uc
+            .style
+            .precision
+            .min(u32::try_from(width).unwrap_or(u32::MAX));
+        for precision in (1..=most).rev() {
+            for scientific in [false, true] {
+                let text = format!("{}{suffix}", n.compact(precision, scientific, &uc.ctx)?);
+                if text.width() <= width {
+                    return Ok(text);
+                }
+            }
+        }
+    }
+    Ok(cut(&plain, width))
+}
+
+/// `text` cut to `width` columns, the last of them `…`.
+fn cut(text: &str, width: usize) -> String {
+    use unicode_width::UnicodeWidthChar as _;
+    let mut out = String::new();
+    let mut used = 0;
+    for c in text.chars() {
+        let w = c.width().unwrap_or(0);
+        if used + w + 1 > width {
+            break;
+        }
+        out.push(c);
+        used += w;
+    }
+    out.push('…');
+    out
+}
+
+pub(crate) fn show(q: &Quantity, uc: &UnitCtx) -> Result<ShownValue, Error> {
+    let shown = shown_unit(q, uc)?;
     // A dimensionless value without units is shown in its own base, or the `base` setting
     // (spec §3.2.3). Values with units are always decimal.
     let radix = q.base.unwrap_or(uc.base);
