@@ -528,26 +528,33 @@ themselves. Like every other statement, a command is atomic: if it fails, nothin
 `:load` is the exception: each statement of the file is a statement of its own, so the ones that
 ran stay done, and the file's statements can change `$ans`.
 
-| Command | Arguments | Effect | Output |
-|---|---|---|---|
-| `:help` | none | — | a short help text (content is not specified) |
-| `:quit`, `:q` | none | REPL: exit with code 0. Script, RC file or loaded file: stop reading that file | none |
-| `:load` | a file path | runs the statements of the file in this session (§5.11) | the output of the file's statements |
-| `:vars` | none | same as `$` | the variable list |
-| `:funcs` | none | same as `#` | the function list |
-| `:unit`, `:units` | — | reserved for user-defined units (§7.11); currently an *unknown command* error | — |
-| `:unset` | one or more `$var` / `#func` | removes each one. All must exist; otherwise the error is *unknown variable* / *unknown function* and nothing is removed | `Removed $x, #f` |
-| `:clear` | none | removes all variables (including `$ans`) and all functions | `Cleared` |
-| `:set` | none | — | one `name = value` line per setting |
-| `:set` | `precision N` | sets the display precision *P* (1–1000, §3.2.1) | `precision = N` |
-| `:set` | `display decimal` / `display fraction` | how rationals are shown (§3.2.1) | `display = fraction` |
-| `:set` | `base dec` / `hex` / `oct` / `bin` / `N` (2–36) | default output base for dimensionless results (§3.2.3) | `base = hex` |
-| `:set` | `units written` / `units best` / `units base` | default display unit of quantities (§7.5.2) | `units = best` |
-| `:set` | `compare tolerant` / `compare strict` | what happens when a decision cannot be made (§3.1.3) | `compare = strict` |
-| `:set` | `compare_digits N` | digits computed before a decision counts as undecidable (10–10000, §3.1.3) | `compare_digits = N` |
-| `:set` | `exact_bits N` | size limit for exact numbers (1024–16777216, §3.1) | `exact_bits = N` |
-| `:set` | `max_depth N` | sets the recursion limit (1–10000) | `max_depth = N` |
-| `:set` | `seed N` | seeds the random number generator again (§3.8) | `seed = N` |
+There are two kinds of command. **Session commands** are carried out by the session itself.
+**Program commands** (`:help`, `:examples`, `:quit`, `:load`) concern the program around the session: its
+help text, its input and its files. The session passes any command that is not a session command
+to the program, with the rest of the line as its argument (§2.5.1). A name that the program does
+not know either is an *unknown command* error, with a hint from both lists of names.
+
+| Command | Kind | Arguments | Effect | Output |
+|---|---|---|---|---|
+| `:help` | program | none | — | a help text with examples, the syntax and the commands; the content is not specified |
+| `:examples` | program | none, or a topic | — | examples by topic, each topic run in a new session with the default settings so that the values are what the calculator gives; with a topic, only that topic. A topic may be shortened to a prefix that names only it; another topic is an *invalid argument* error. The topics and examples are not specified |
+| `:quit`, `:q` | program | none | REPL: exit with code 0. Script, RC file or loaded file: stop reading that file | none |
+| `:load` | program | a file path | runs the statements of the file in this session (§5.11) | the output of the file's statements |
+| `:vars` | session | none | same as `$` | the variable list |
+| `:funcs` | session | none | same as `#` | the function list |
+| `:unit`, `:units` | session | — | reserved for user-defined units (§7.11); currently an *unknown command* error | — |
+| `:unset` | session | one or more `$var` / `#func` | removes each one. All must exist; otherwise the error is *unknown variable* / *unknown function* and nothing is removed | `Removed $x, #f` |
+| `:clear` | session | none | removes all variables (including `$ans`) and all functions | `Cleared` |
+| `:set` | session | none | — | one `name = value` line per setting |
+| `:set` | session | `precision N` | sets the display precision *P* (1–1000, §3.2.1) | `precision = N` |
+| `:set` | session | `display decimal` / `display fraction` | how rationals are shown (§3.2.1) | `display = fraction` |
+| `:set` | session | `base dec` / `hex` / `oct` / `bin` / `N` (2–36) | default output base for dimensionless results (§3.2.3) | `base = hex` |
+| `:set` | session | `units written` / `units best` / `units base` | default display unit of quantities (§7.5.2) | `units = best` |
+| `:set` | session | `compare tolerant` / `compare strict` | what happens when a decision cannot be made (§3.1.3) | `compare = strict` |
+| `:set` | session | `compare_digits N` | digits computed before a decision counts as undecidable (10–10000, §3.1.3) | `compare_digits = N` |
+| `:set` | session | `exact_bits N` | size limit for exact numbers (1024–16777216, §3.1) | `exact_bits = N` |
+| `:set` | session | `max_depth N` | sets the recursion limit (1–10000) | `max_depth = N` |
+| `:set` | session | `seed N` | seeds the random number generator again (§3.8) | `seed = N` |
 
 `:set` with no arguments lists every setting, in the order of the table above. The `seed` line shows
 `seed = random` if no seed was set.

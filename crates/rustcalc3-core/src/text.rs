@@ -8,7 +8,7 @@ use std::fmt::Write as _;
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 /// The text printed for a successful statement (spec §5.6), without a trailing newline. Empty
-/// for [`Outcome::Empty`] and [`Outcome::Quit`]. A note goes elsewhere: see [`format_note`].
+/// for [`Outcome::Empty`] and [`Outcome::Command`]. A note goes elsewhere: see [`format_note`].
 #[must_use]
 pub fn format_outcome(outcome: &Outcome) -> String {
     match outcome {
@@ -39,7 +39,17 @@ pub fn format_outcome(outcome: &Outcome) -> String {
 pub fn format_command(statement: &str, output: &str) -> String {
     let command = command_text(statement);
     if output.contains('\n') {
-        let lines: Vec<String> = output.lines().map(|line| format!("  {line}")).collect();
+        // Empty lines stay empty, without trailing spaces.
+        let lines: Vec<String> = output
+            .lines()
+            .map(|line| {
+                if line.is_empty() {
+                    String::new()
+                } else {
+                    format!("  {line}")
+                }
+            })
+            .collect();
         format!("[ {command} ]\n{}", lines.join("\n"))
     } else {
         format!("[ {command} ] => {output}")

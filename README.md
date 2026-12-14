@@ -368,6 +368,8 @@ RC file.
 
 ### The interactive prompt
 
+- **Help:** `:help` shows examples, the syntax and the commands. `:examples` shows more examples
+  by topic, and `:examples units` shows one topic.
 - **Editing:** arrow keys, Home and End, and the usual line-editing keys work. Up and Down step
   through history, and Ctrl-R searches it.
 - **History:** kept in `$XDG_STATE_HOME/rustcalc3/history` (usually

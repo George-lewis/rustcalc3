@@ -6,9 +6,26 @@ use crate::diag::{Diagnostic, Kind, Span};
 use crate::settings::{self, Setting};
 use crate::{Compare, Display, UnitDisplay};
 
-const COMMANDS: &[&str] = &[
-    "help", "quit", "q", "vars", "funcs", "unset", "clear", "set", "load",
-];
+/// The commands the session carries out (spec §3.9). Others are passed to the caller.
+pub(crate) const COMMANDS: &[&str] = &["vars", "funcs", "unset", "clear", "set"];
+
+/// Names kept for later session commands: an *unknown command* error, never passed on.
+const RESERVED: &[&str] = &["unit", "units"];
+
+/// The *unknown command* error for `:name` at `span`, with a hint for a close name among the
+/// session's commands and `others` (spec §6.1).
+pub(crate) fn unknown(name: &str, span: Span, others: &[&str]) -> Diagnostic {
+    let mut diag = Diagnostic::new(
+        Kind::UnknownCommand,
+        format!("unknown command `:{name}`"),
+        span,
+    );
+    let folded = name.to_ascii_lowercase();
+    if let Some(s) = closest(&folded, COMMANDS.iter().chain(others).copied()) {
+        diag = diag.with_hint(format!("did you mean `:{s}`?"));
+    }
+    diag
+}
 
 /// A whitespace-separated word of the command line, with its char span.
 struct Arg {
@@ -51,15 +68,17 @@ pub(crate) fn parse(source: &str) -> Result<Command, Diagnostic> {
 
     let folded = name.to_ascii_lowercase();
     let command = match folded.as_str() {
-        "help" => Command::Help,
-        "quit" | "q" => Command::Quit,
         "vars" => Command::Vars,
         "funcs" => Command::Funcs,
         "clear" => Command::Clear,
         "unset" => return unset(&args, end),
         "set" => return set(&args, end),
-        // The path is the rest of the line, so it may hold spaces (spec §2.5.1).
-        "load" => {
+        _ if name.is_empty() || RESERVED.contains(&folded.as_str()) => {
+            return Err(unknown(&name, name_span, &[]));
+        }
+        // Another command is for the program around the session (spec §3.9). Its argument is
+        // the rest of the line, so it may hold spaces (spec §2.5.1).
+        _ => {
             let start = (name_end..line_end)
                 .find(|&i| !chars[i].is_whitespace())
                 .unwrap_or(line_end);
@@ -67,26 +86,12 @@ pub(crate) fn parse(source: &str) -> Result<Command, Diagnostic> {
                 .rev()
                 .find(|&i| !chars[i].is_whitespace())
                 .map_or(start, |i| i + 1);
-            if start == stop {
-                return Err(Diagnostic::new(
-                    Kind::InvalidArgument,
-                    "`:load` needs a file",
-                    end,
-                ));
-            }
-            let path = chars[start..stop].iter().collect();
-            return Ok(Command::Load(path, Span::new(start, stop)));
-        }
-        _ => {
-            let mut diag = Diagnostic::new(
-                Kind::UnknownCommand,
-                format!("unknown command `:{name}`"),
+            return Ok(Command::Other {
+                name,
                 name_span,
-            );
-            if let Some(s) = closest(&folded, COMMANDS.iter().copied()) {
-                diag = diag.with_hint(format!("did you mean `:{s}`?"));
-            }
-            return Err(diag);
+                argument: chars[start..stop].iter().collect(),
+                argument_span: Span::new(start, stop),
+            });
         }
     };
     no_more(&args, 0)?;
@@ -248,17 +253,24 @@ mod tests {
 
     #[test]
     fn simple_commands() {
-        assert_eq!(parse(":help"), Ok(Command::Help));
-        assert_eq!(parse("  :Q"), Ok(Command::Quit));
-        assert_eq!(parse(":quit // bye"), Ok(Command::Quit));
+        // Commands of the program are passed on, with the rest of the line.
         assert_eq!(
-            parse(":load  my lib.calc  // functions"),
-            Ok(Command::Load("my lib.calc".into(), Span::new(7, 18)))
+            parse("  :Load  my lib.calc  // functions"),
+            Ok(Command::Other {
+                name: "Load".into(),
+                name_span: Span::new(2, 7),
+                argument: "my lib.calc".into(),
+                argument_span: Span::new(9, 20),
+            })
         );
-        assert_eq!(parse(":load").unwrap_err().message, "`:load` needs a file");
         assert_eq!(
-            parse(":lod x").unwrap_err().hints,
-            ["did you mean `:load`?"]
+            parse(":q"),
+            Ok(Command::Other {
+                name: "q".into(),
+                name_span: Span::new(0, 2),
+                argument: String::new(),
+                argument_span: Span::new(2, 2),
+            })
         );
         assert_eq!(parse(":VARS"), Ok(Command::Vars));
         assert_eq!(parse(":funcs"), Ok(Command::Funcs));
@@ -268,16 +280,23 @@ mod tests {
 
     #[test]
     fn unknown_commands() {
+        let d = unknown("frobnicate", Span::new(0, 11), &[]);
         assert_eq!(
-            err(":frobnicate"),
+            (d.kind, d.message, d.hints),
             (
                 Kind::UnknownCommand,
                 "unknown command `:frobnicate`".into(),
-                (0, 11),
                 vec![]
             )
         );
-        assert_eq!(err(":sett").3, ["did you mean `:set`?"]);
+        assert_eq!(
+            unknown("sett", Span::new(0, 5), &[]).hints,
+            ["did you mean `:set`?"]
+        );
+        assert_eq!(
+            unknown("lod", Span::new(0, 4), &["load"]).hints,
+            ["did you mean `:load`?"]
+        );
         // reserved for user-defined units (spec §3.9)
         assert_eq!(err(":units").0, Kind::UnknownCommand);
         assert_eq!(err(":unit").0, Kind::UnknownCommand);
@@ -341,7 +360,7 @@ mod tests {
             err(":set display sometimes").1,
             "display must be one of `decimal`, `fraction`, got `sometimes`"
         );
-        assert_eq!(err(":help me").1, "unexpected argument `me`");
+        assert_eq!(err(":vars me").1, "unexpected argument `me`");
     }
 
     #[test]

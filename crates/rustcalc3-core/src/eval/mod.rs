@@ -343,9 +343,17 @@ impl State {
 
     fn command(&mut self, command: Command) -> Result<Outcome, Diagnostic> {
         Ok(match command {
-            Command::Help => Outcome::Message(HELP.trim_end().to_owned()),
-            Command::Quit => Outcome::Quit,
-            Command::Load(path, span) => Outcome::Load { path, span },
+            Command::Other {
+                name,
+                name_span,
+                argument,
+                argument_span,
+            } => Outcome::Command {
+                name,
+                name_span,
+                argument,
+                argument_span,
+            },
             Command::Vars => self.list_vars()?,
             Command::Funcs => self.list_funcs(),
             Command::Clear => {
@@ -476,13 +484,3 @@ impl State {
         format!("{name} = {value}")
     }
 }
-
-const HELP: &str = "\
-Type an expression to evaluate it: 2 + 3 × 4, sqrt 2, sin(pi/6).
-  $name = expr          set a variable ($ans is the last result)
-  #name $a $b = expr    define a function; call it as #name(1, 2)
-  expr where $x = …     name intermediate values; or { $x = …; expr }
-  $   #                 list variables and functions
-Commands: :set, :set NAME VALUE, :unset $x #f, :clear, :vars, :funcs, :load FILE,
-  :help, :quit
-";

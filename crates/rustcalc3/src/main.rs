@@ -1,7 +1,9 @@
 //! The `rustcalc3` command-line program (spec chapter 5).
 
 mod cli;
+mod commands;
 mod config;
+mod help;
 mod prompt;
 mod rc;
 mod repl;
@@ -113,23 +115,26 @@ fn read_stdin() -> String {
 /// One-shot mode (spec §5.6): with `echo`, the output of the REPL; otherwise the plain value
 /// only. Definitions and lists print as in the REPL.
 fn one_shot(session: &mut Session, statement: &str, echo: bool, painter: Painter) -> u8 {
-    match session.execute(statement) {
-        Ok(Outcome::Load { path, span }) => {
-            let (mut out, mut err) = (std::io::stdout(), std::io::stderr());
-            let mode = run::Mode::Script { echo };
-            match run::Runner::new(session, mode, painter, &mut out, &mut err)
-                .load(&path, span, None)
-            {
-                Ok(ran) => u8::from(!ran.ok()),
-                Err(d) => {
-                    eprintln!("{}", painter.diagnostic(&d, statement, ""));
-                    1
-                }
+    let result = session.execute(statement);
+    if let Some(command) = result.as_ref().ok().and_then(commands::parse) {
+        let (mut out, mut err) = (std::io::stdout(), std::io::stderr());
+        let mode = run::Mode::Script { echo };
+        let done = command.and_then(|c| {
+            run::Runner::new(session, mode, painter, &mut out, &mut err).program(c, statement, None)
+        });
+        return match done {
+            Ok(run::Done::Quit) => 0,
+            Ok(run::Done::Ran(ran)) => u8::from(!ran.ok()),
+            Err(d) => {
+                eprintln!("{}", painter.diagnostic(&d, statement, ""));
+                1
             }
-        }
+        };
+    }
+    match result {
         Ok(outcome) => {
             let text = match &outcome {
-                Outcome::Empty | Outcome::Quit => None,
+                Outcome::Empty | Outcome::Command { .. } => None,
                 Outcome::Value { plain, .. } if !echo => Some(painter.value(plain)),
                 Outcome::Message(text) if echo => Some(painter.command(statement, text)),
                 other => Some(painter.outcome(other)),

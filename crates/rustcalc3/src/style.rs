@@ -1,7 +1,8 @@
 //! Colour (spec §5.7, §6.3). With colour off, the text is exactly the core's plain text.
 
+use crate::help::{Help, RowKind};
 use rustcalc3_core::text::{format_diagnostic, format_outcome};
-use rustcalc3_core::{Diagnostic, Outcome, Rendered, Role};
+use rustcalc3_core::{Diagnostic, Highlight, Outcome, Rendered, Role};
 use std::io::IsTerminal;
 
 use crate::theme::{Part, Theme};
@@ -76,6 +77,45 @@ impl Painter {
                 .join("\n"),
             other => format_outcome(other),
         }
+    }
+
+    /// `:help`, with the input of each row coloured as it is while typing, and the values of
+    /// the examples in the result style.
+    pub(crate) fn help(self, help: &Help) -> String {
+        if !self.out {
+            return help.lines().join("\n");
+        }
+        let t = self.theme;
+        let mut lines = Vec::new();
+        if !help.intro.is_empty() {
+            lines.push(help.intro.clone());
+        }
+        for section in &help.sections {
+            if !lines.is_empty() {
+                lines.push(String::new());
+            }
+            lines.push(t.paint(Part::Hint, &format!("{}:", section.title)));
+            let width = section.column_width();
+            for row in &section.rows {
+                let mut line = format!("  {}", input(t, &row.input, None));
+                if !row.text.is_empty() {
+                    line.push_str(&" ".repeat(row.padding(width)));
+                    match row.kind {
+                        RowKind::Example => {
+                            line.push_str("=> ");
+                            line.push_str(&t.paint(Part::Result, &row.text));
+                        }
+                        RowKind::Syntax | RowKind::Command => line.push_str(&row.text),
+                    }
+                }
+                lines.push(line);
+            }
+        }
+        if !help.outro.is_empty() {
+            lines.push(String::new());
+            lines.push(help.outro.clone());
+        }
+        lines.join("\n")
     }
 
     /// The output of a command after the command (spec §5.6), as
@@ -186,6 +226,45 @@ fn rendered(theme: &Theme, r: &Rendered, definition: bool) -> String {
         out.push_str(&styled);
     }
     out
+}
+
+/// Input in the colours of the theme, as it is shown while typing (spec §5.3). `pair` is a
+/// bracket pair to show in the `bracket_match` style.
+pub(crate) fn input(theme: &Theme, line: &str, pair: Option<(usize, usize)>) -> String {
+    let is_pair = |start: usize| pair.is_some_and(|(a, b)| a == start || b == start);
+    let mut out = String::with_capacity(line.len() * 2);
+    let mut done = 0;
+    for (range, kind) in rustcalc3_core::highlight(line) {
+        out.push_str(&line[done..range.start]);
+        let part = if is_pair(range.start) {
+            Part::BracketMatch
+        } else {
+            highlight_part(kind)
+        };
+        out.push_str(&theme.paint(part, &line[range.clone()]));
+        done = range.end;
+    }
+    out.push_str(&line[done..]);
+    out
+}
+
+fn highlight_part(kind: Highlight) -> Part {
+    match kind {
+        Highlight::Number => Part::Number,
+        Highlight::Operator => Part::Operator,
+        Highlight::Function => Part::Function,
+        Highlight::UserFunction => Part::UserFunction,
+        Highlight::UserFunctionSigil => Part::UserFunctionSigil,
+        Highlight::Variable => Part::Variable,
+        Highlight::VariableSigil => Part::VariableSigil,
+        Highlight::Constant => Part::Constant,
+        Highlight::Unit => Part::Unit,
+        Highlight::Keyword => Part::Keyword,
+        Highlight::Paren => Part::Paren,
+        Highlight::Punctuation => Part::Punctuation,
+        Highlight::Definition => Part::Definition,
+        Highlight::Command => Part::Command,
+    }
 }
 
 #[cfg(test)]

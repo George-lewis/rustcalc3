@@ -1,10 +1,11 @@
 //! The interactive loop (spec §5.3) and its history (§5.3.1).
 
 use crate::prompt::{Context, Template};
+use crate::run::Done;
 use crate::style::Painter;
-use crate::theme::{Part, Theme};
+use crate::theme::Theme;
 use rustcalc3_core::text::format_note;
-use rustcalc3_core::{Highlight, Outcome, Session};
+use rustcalc3_core::{Outcome, Session};
 use rustyline::completion::Completer;
 use rustyline::error::ReadlineError;
 use rustyline::highlight::{CmdKind, Highlighter};
@@ -87,22 +88,25 @@ pub(crate) fn run(
                     number += 1;
                     failed = result.is_err();
                 }
-                match result {
-                    Ok(Outcome::Quit) => return,
-                    Ok(Outcome::Load { path, span }) => {
+                let command = result.as_ref().ok().and_then(crate::commands::parse);
+                match (result, command) {
+                    (_, Some(command)) => {
                         let mode = crate::run::Mode::Script { echo: true };
-                        let loaded = crate::run::Runner::new(session, mode, painter, out, err)
-                            .load(&path, span, None);
-                        match loaded {
-                            Ok(ran) => failed = !ran.ok(),
+                        let done = command.and_then(|c| {
+                            crate::run::Runner::new(session, mode, painter, out, err)
+                                .program(c, &statement, None)
+                        });
+                        match done {
+                            Ok(Done::Quit) => return,
+                            Ok(Done::Ran(ran)) => failed = !ran.ok(),
                             Err(d) => {
                                 failed = true;
                                 let _ = writeln!(err, "{}", painter.diagnostic(&d, &statement, ""));
                             }
                         }
                     }
-                    Ok(Outcome::Empty) => {}
-                    Ok(outcome) => {
+                    (Ok(Outcome::Empty), None) => {}
+                    (Ok(outcome), None) => {
                         // A command is shown before its output, as everywhere (spec §5.6).
                         let text = match &outcome {
                             Outcome::Message(text) => painter.command(&statement, text),
@@ -114,7 +118,7 @@ pub(crate) fn run(
                             let _ = writeln!(err, "{note}");
                         }
                     }
-                    Err(d) => {
+                    (Err(d), None) => {
                         let _ = writeln!(err, "{}", painter.diagnostic(&d, &statement, ""));
                     }
                 }
@@ -185,41 +189,7 @@ impl Helper for LineStyle {}
 /// `line` with the colours of the theme, and the bracket pair at the cursor `pos` (a byte
 /// position) in the `bracket_match` style. The text is not changed, only coloured.
 fn paint_line(theme: &Theme, line: &str, pos: usize) -> String {
-    let pair = rustcalc3_core::matching_bracket(line, pos);
-    let is_pair = |start: usize| pair.is_some_and(|(a, b)| a == start || b == start);
-    let mut out = String::with_capacity(line.len() * 2);
-    let mut done = 0;
-    for (range, kind) in rustcalc3_core::highlight(line) {
-        out.push_str(&line[done..range.start]);
-        let part = if is_pair(range.start) {
-            Part::BracketMatch
-        } else {
-            part(kind)
-        };
-        out.push_str(&theme.paint(part, &line[range.clone()]));
-        done = range.end;
-    }
-    out.push_str(&line[done..]);
-    out
-}
-
-fn part(kind: Highlight) -> Part {
-    match kind {
-        Highlight::Number => Part::Number,
-        Highlight::Operator => Part::Operator,
-        Highlight::Function => Part::Function,
-        Highlight::UserFunction => Part::UserFunction,
-        Highlight::UserFunctionSigil => Part::UserFunctionSigil,
-        Highlight::Variable => Part::Variable,
-        Highlight::VariableSigil => Part::VariableSigil,
-        Highlight::Constant => Part::Constant,
-        Highlight::Unit => Part::Unit,
-        Highlight::Keyword => Part::Keyword,
-        Highlight::Paren => Part::Paren,
-        Highlight::Punctuation => Part::Punctuation,
-        Highlight::Definition => Part::Definition,
-        Highlight::Command => Part::Command,
-    }
+    crate::style::input(theme, line, rustcalc3_core::matching_bracket(line, pos))
 }
 
 impl Editor {
@@ -298,6 +268,7 @@ impl LineReader for Editor {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::theme::Part;
     use rustcalc3_core::Config as SessionConfig;
     use std::collections::VecDeque;
 

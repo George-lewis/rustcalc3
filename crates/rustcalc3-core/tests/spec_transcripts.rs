@@ -14,7 +14,7 @@
 
 use rustcalc3_core::Outcome;
 use rustcalc3_core::text::{format_command, format_diagnostic, format_note, format_outcome};
-use rustcalc3_core::{Config, Session, echo};
+use rustcalc3_core::{Config, Session, echo, unknown_command};
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -140,6 +140,11 @@ fn run(transcript: &Transcript) -> Option<String> {
         let actual = match session.execute(&step.input) {
             // A command is shown before its output, as in the REPL (spec §5.6).
             Ok(Outcome::Message(text)) => format_command(&step.input, &text),
+            // The session passes other commands to the program; one it does not know is an
+            // unknown command (spec §3.9).
+            Ok(Outcome::Command {
+                name, name_span, ..
+            }) => format_diagnostic(&unknown_command(&name, name_span, &[]), &step.input),
             Ok(outcome) => match format_note(&outcome) {
                 Some(note) => format!("{}\n{note}", format_outcome(&outcome)),
                 None => format_outcome(&outcome),

@@ -63,6 +63,8 @@ crates/
         args.rs           clap definitions (§5.1–5.2)
         repl.rs           line-editor loop, Ctrl-C/Ctrl-D, history, styled prompt, colours while typing (§5.3)
         script.rs         script and one-shot modes, and :load (§5.4, §5.6, §5.11)
+        commands.rs       program commands that the session passes on: :help, :examples, :quit, :load (§3.9)
+        help.rs           the :help and :examples texts; their examples run in a new session
         rc.rs             RC file discovery and silent run (§5.5)
         paths.rs          XDG and platform paths (§5.9)
         style.rs          role → colour; NO_COLOR, tty checks (§5.7)

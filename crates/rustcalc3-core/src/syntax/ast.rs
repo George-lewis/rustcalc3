@@ -242,8 +242,6 @@ pub(crate) enum NameArg {
 /// A command (spec §2.5.1, §3.9).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Command {
-    Help,
-    Quit,
     Vars,
     Funcs,
     Unset(Vec<(NameArg, Span)>),
@@ -251,8 +249,14 @@ pub(crate) enum Command {
     /// `:set` with no arguments.
     ShowSettings,
     Set(Setting),
-    /// `:load PATH`: the path as written, and its span.
-    Load(String, Span),
+    /// A command for the program around the session, such as `:quit` (spec §3.9): its name as
+    /// written, and the rest of the line without a comment or surrounding spaces.
+    Other {
+        name: String,
+        name_span: Span,
+        argument: String,
+        argument_span: Span,
+    },
 }
 
 #[derive(Clone, Debug)]

@@ -121,12 +121,28 @@ pub enum Outcome {
     Functions(Vec<Rendered>),
     /// Command output, such as `precision = 4` (spec §3.9).
     Message(String),
-    /// `:quit`. The caller decides what that means (spec §5.3).
-    Quit,
-    /// `:load PATH`: the caller reads the file and runs its statements (spec §3.9, §5.11).
-    /// `span` is the path in the statement, for an error about the file.
-    Load { path: String, span: Span },
+    /// A command that the session does not carry out, such as `:quit` or `:load FILE`: it is
+    /// for the program around the session (spec §3.9). The name is as written; the argument is
+    /// the rest of the line, without a comment or surrounding spaces. A program that does not
+    /// know the name reports [`unknown_command`].
+    Command {
+        name: String,
+        name_span: Span,
+        argument: String,
+        argument_span: Span,
+    },
 }
+
+/// The *unknown command* error for `:name` (spec §6.1), for a program that does not know a
+/// [`Outcome::Command`]. The hint suggests a close name among the session's commands and
+/// `others`, the program's own.
+#[must_use]
+pub fn unknown_command(name: &str, span: Span, others: &[&str]) -> Diagnostic {
+    syntax::command::unknown(name, span, others)
+}
+
+/// The names of the settings, in the order of `:set` (spec §3.9).
+pub const SETTING_NAMES: &[&str] = settings::NAMES;
 
 /// Facts about a session, for a prompt (spec §5.10).
 #[derive(Clone, Debug, PartialEq, Eq)]

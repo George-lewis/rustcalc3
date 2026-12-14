@@ -1,5 +1,6 @@
 //! Script mode, the RC file and `:load` (spec §5.4, §5.5, §5.11): statements read from a text.
 
+use crate::commands::{self, Program};
 use crate::style::Painter;
 use rustcalc3_core::{Diagnostic, Kind, Outcome, Session, Span};
 use std::io::Write;
@@ -87,6 +88,15 @@ impl Ran {
     }
 }
 
+/// What a command of the program did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Done {
+    /// `:quit`: stop reading.
+    Quit,
+    /// `:help` (nothing ran) or `:load` (the file ran).
+    Ran(Ran),
+}
+
 /// How deeply `:load` can nest (spec §5.11).
 const MAX_LOAD_DEPTH: usize = 16;
 
@@ -137,22 +147,25 @@ impl<'a> Runner<'a> {
             if !matches!(result, Ok(Outcome::Empty)) {
                 ran.statements += 1;
             }
+            let result = match result {
+                Ok(outcome) => {
+                    let Some(command) = commands::parse(&outcome) else {
+                        self.print(&outcome, &statement, &origin.name);
+                        continue;
+                    };
+                    command.and_then(|c| self.program(c, &statement.text, dir))
+                }
+                Err(d) => Err(d),
+            };
             match result {
-                Ok(Outcome::Quit) => break,
-                Ok(Outcome::Load { path, span }) => match self.load(&path, span, dir) {
-                    Ok(inner) => {
-                        ran.failed += usize::from(!inner.ok());
-                        if inner.interrupted {
-                            ran.interrupted = true;
-                            break;
-                        }
+                Ok(Done::Quit) => break,
+                Ok(Done::Ran(inner)) => {
+                    ran.failed += usize::from(!inner.ok());
+                    if inner.interrupted {
+                        ran.interrupted = true;
+                        break;
                     }
-                    Err(d) => {
-                        ran.failed += 1;
-                        self.report(&d, &statement, &origin.name);
-                    }
-                },
-                Ok(outcome) => self.print(&outcome, &statement, &origin.name),
+                }
                 Err(d) => {
                     ran.failed += 1;
                     self.report(&d, &statement, &origin.name);
@@ -167,6 +180,44 @@ impl<'a> Runner<'a> {
             self.loading.pop();
         }
         ran
+    }
+
+    /// Carries out a command of the program (spec §3.9). `statement` is the command as
+    /// written, and `dir` the folder of the file that holds it, if any.
+    pub(crate) fn program(
+        &mut self,
+        program: Program,
+        statement: &str,
+        dir: Option<&Path>,
+    ) -> Result<Done, Diagnostic> {
+        match program {
+            Program::Quit => Ok(Done::Quit),
+            Program::Help => {
+                self.show(statement, &crate::help::help());
+                Ok(Done::Ran(Ran::default()))
+            }
+            Program::Examples { topic, span } => {
+                let examples = crate::help::examples(topic.as_deref())
+                    .map_err(|message| Diagnostic::new(Kind::InvalidArgument, message, span))?;
+                self.show(statement, &examples);
+                Ok(Done::Ran(Ran::default()))
+            }
+            Program::Load { path, span } => self.load(&path, span, dir).map(Done::Ran),
+        }
+    }
+
+    /// Prints help text for `statement`, as command output (spec §5.6). The RC file prints
+    /// nothing.
+    fn show(&mut self, statement: &str, help: &crate::help::Help) {
+        if let Mode::Script { echo } = self.mode {
+            let text = self.painter.help(help);
+            let text = if echo {
+                self.painter.command(statement, &text)
+            } else {
+                text
+            };
+            let _ = writeln!(self.out, "{text}");
+        }
     }
 
     /// `:load PATH` (spec §5.11): runs the file's statements. `dir` is the folder of the file
