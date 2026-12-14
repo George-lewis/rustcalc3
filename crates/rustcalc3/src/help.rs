@@ -57,6 +57,7 @@ const EXAMPLES: &[&str] = &[
 
 const SYNTAX: &[(&str, &str)] = &[
     ("$name = expr", "set a variable; $ans is the last result"),
+    ("_  _2  _3", "the last result, the one before it, and so on"),
     (
         "#name $a $b = expr",
         "define a function; call it as #name(1, 2)",

@@ -386,3 +386,55 @@ fn summary_for_a_prompt() {
     let summary = s.summary(5);
     assert_eq!((summary.variables, summary.functions), (1, 1));
 }
+
+/// `_` and `_N`: earlier results, counted back from the last (spec §3.5).
+#[test]
+fn earlier_results() {
+    assert_eq!(value(&["6 * 7", "_"]), "42");
+    assert_eq!(value(&["6 * 7", "_1 + 1"]), "43");
+    assert_eq!(value(&["1", "2", "3", "_3 * 10 + _2"]), "12");
+    // Assignments are results; definitions, commands and failed statements are not.
+    let mut s = session();
+    for statement in ["$a = 5", "#f $x = $x", ":vars", "1/0", "7"] {
+        let _ = s.execute(statement);
+    }
+    assert_eq!(run(&mut s, &["_2"]), "[ _2 ] => 5");
+    // The value is kept, not its text: more digits are there later.
+    let mut s = session();
+    run(&mut s, &["sin 1", "1"]);
+    let out = run(&mut s, &[":set precision 30", "_2"]);
+    assert!(
+        out.ends_with("[ _2 ] => ≈ 0.84147098480789650665250232163"),
+        "{out}"
+    );
+    // Errors say how far back results go.
+    let out = eval(&["_"]);
+    assert!(out.starts_with("error: no result `_`"), "{out}");
+    assert!(out.contains("hint: no result yet"), "{out}");
+    let out = eval(&["1", "2", "_5"]);
+    assert!(
+        out.contains("hint: there are only 2 results so far"),
+        "{out}"
+    );
+    let out = eval(&["1", "_0"]);
+    assert!(
+        out.contains("hint: `_1`, or `_`, is the last result"),
+        "{out}"
+    );
+    // :clear forgets them; `_foo` is still an ordinary word.
+    assert!(eval(&["1", ":clear", "_"]).contains("no result yet"));
+    assert!(eval(&["_foo"]).starts_with("error: unknown name `_foo`"));
+}
+
+/// Only the last `MAX_RESULTS` results are kept.
+#[test]
+fn earlier_results_are_capped() {
+    let mut s = session();
+    for i in 1..=super::MAX_RESULTS + 5 {
+        s.execute(&i.to_string()).unwrap();
+    }
+    let n = super::MAX_RESULTS;
+    assert_eq!(run(&mut s, &[&format!("_{n}")]), format!("[ _{n} ] => 6"));
+    let out = run(&mut s, &[&format!("_{}", n + 2)]);
+    assert!(out.contains("only the last 1000 results are kept"), "{out}");
+}

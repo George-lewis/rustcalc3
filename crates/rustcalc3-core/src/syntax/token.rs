@@ -64,6 +64,11 @@ pub(crate) enum TokenKind {
     Constant(Const),
     /// A unit word or unit symbol (`km`, `°`, `°C`, `hours`).
     Unit(UnitWord),
+    /// `_` or `_N`: the result `back` results ago, 1 for the last (spec §3.5). `bare` for `_`.
+    Previous {
+        back: usize,
+        bare: bool,
+    },
     /// Any other word. The parser reports it (spec §2.2.4).
     Word(String),
     LParen,

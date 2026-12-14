@@ -34,6 +34,11 @@ pub(crate) enum ExprKind {
     Constant(Const),
     /// A variable, without the `$`.
     Variable(String),
+    /// `_` or `_N`: an earlier result, `back` results ago (spec §3.5).
+    Previous {
+        back: usize,
+        bare: bool,
+    },
     /// Parentheses the user wrote.
     Group(Box<Expr>),
     Call(Box<Call>),

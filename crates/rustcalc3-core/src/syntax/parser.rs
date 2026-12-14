@@ -98,6 +98,7 @@ fn starts_operand(kind: &TokenKind) -> bool {
         TokenKind::Number(_)
             | TokenKind::Constant(_)
             | TokenKind::Variable(_)
+            | TokenKind::Previous { .. }
             | TokenKind::Function(_)
             | TokenKind::Builtin(_)
             | TokenKind::LParen
@@ -725,6 +726,11 @@ impl Parser {
                 self.bump();
                 ExprKind::Variable(name)
             }
+            TokenKind::Previous { back, bare } => {
+                let (back, bare) = (*back, *bare);
+                self.bump();
+                ExprKind::Previous { back, bare }
+            }
             TokenKind::LParen => {
                 self.enter()?;
                 let open = self.bump().span;
@@ -1224,7 +1230,8 @@ pub(crate) fn visit<'a>(expr: &'a Expr, f: &mut dyn FnMut(&'a Expr) -> bool) {
         | ExprKind::Quantity(_)
         | ExprKind::Unit(_)
         | ExprKind::Constant(_)
-        | ExprKind::Variable(_) => {}
+        | ExprKind::Variable(_)
+        | ExprKind::Previous { .. } => {}
         ExprKind::Group(inner) => visit(inner, f),
         ExprKind::Call(call) => {
             for arg in &call.args {

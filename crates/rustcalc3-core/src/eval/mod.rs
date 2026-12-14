@@ -21,7 +21,7 @@ use crate::{Compare, Config, Display, Outcome, Rendered, Summary, UnitDisplay};
 use compile::Code;
 use rand::SeedableRng as _;
 use rand_chacha::ChaCha8Rng;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::rc::Rc;
 use std::sync::mpsc;
 use std::thread;
@@ -177,6 +177,22 @@ pub(crate) struct Function {
 pub(crate) struct Env {
     pub vars: BTreeMap<String, Quantity>,
     pub funcs: BTreeMap<String, Rc<Function>>,
+    /// The latest results, oldest first; the last is `$ans` (spec §3.5).
+    pub results: VecDeque<Quantity>,
+}
+
+/// How many results `_N` can reach back (spec §3.5).
+pub(crate) const MAX_RESULTS: usize = 1000;
+
+impl Env {
+    /// Sets `$ans` to a statement's result, and keeps it for `_N` (spec §3.5).
+    fn set_ans(&mut self, value: Quantity) {
+        if self.results.len() == MAX_RESULTS {
+            self.results.pop_front();
+        }
+        self.results.push_back(value.clone());
+        self.vars.insert("ans".to_owned(), value);
+    }
 }
 
 /// The session's state (spec §3.7).
@@ -269,7 +285,7 @@ impl State {
                 let code = compile::body(&body, &[], 0);
                 let value = self.run(&code, statement)?;
                 let (shown, note) = self.show(&value, whole)?;
-                self.env.vars.insert("ans".to_owned(), value);
+                self.env.set_ans(value);
                 Ok(Outcome::Value {
                     echo: echo.unwrap_or_default(),
                     value: shown.text,
@@ -282,7 +298,7 @@ impl State {
                 let value = self.run(&code, statement)?;
                 let (shown, note) = self.show(&value, whole)?;
                 self.env.vars.insert(name, value.clone());
-                self.env.vars.insert("ans".to_owned(), value);
+                self.env.set_ans(value);
                 Ok(Outcome::Value {
                     echo: echo.unwrap_or_default(),
                     value: shown.text,

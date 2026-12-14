@@ -55,7 +55,7 @@ digit     = "0" … "9" ;
   is `0` followed by a lowercase `x`, `o` or `b`, or is followed directly by `'`, it is a based
   literal instead (see *Other bases* below). Otherwise, if the run does not match `number`, the
   whole run is one *malformed number* error. Examples: `1.2.3`,
-  `1..2`, `.`, `1__0`, `_1` (the last one is a name, not a number).
+  `1..2`, `.`, `1__0`, `_1` (the last one is not a number but an earlier result, §2.2.4).
 - A number is always non-negative. `-3` is the prefix operator `-` applied to `3`.
 - The value of a literal is the **exact** decimal value, as a rational (§3.1): `0.1` is exactly
   1/10. A literal whose exact value would pass the size limit (§3.1) is a *size limit* error.
@@ -119,8 +119,13 @@ The words after `to` that name a target (`written`, `best`, `base`, `hex`, `oct`
 case (`SIN`, `Sin` and `sin` are the same word). Unit symbols (step 4) match case exactly
 (§7.2.3).
 
-One rule comes before the steps: the word `min`, spelled exactly so (lowercase) and **not**
-followed by `(`, is the minute unit. Every other `min` (`min(3, 4)`, `MIN 3 4`) is the function.
+Two rules come before the steps:
+
+- The word `_`, and `_` followed only by ASCII digits (`_1`, `_25`), is an **earlier result**
+  (§3.5), an operand like a variable. Other words that start with `_`, such as `_x1`, are not.
+- The word `min`, spelled exactly so (lowercase) and **not** followed by `(`, is the minute unit.
+  Every other `min` (`min(3, 4)`, `MIN 3 4`) is the function.
+
 Otherwise a word is:
 
 1. a **word operator** (§4.1), for example `plus` or `times` — an infix or postfix operator token;

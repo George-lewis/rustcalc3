@@ -33,6 +33,18 @@ pub(crate) fn lex(source: &str) -> Vec<Token> {
     lexer.tokens
 }
 
+/// For `_`, 1; for `_N` with ASCII digits N, N (as large as fits). Otherwise `None`.
+fn previous_result(word: &str) -> Option<usize> {
+    let digits = word.strip_prefix('_')?;
+    if digits.is_empty() {
+        return Some(1);
+    }
+    if !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    Some(digits.parse().unwrap_or(usize::MAX))
+}
+
 /// True while `input` has a `{` that is not closed (spec §2.1).
 pub(crate) fn is_incomplete(input: &str) -> bool {
     open_blocks(input) > 0
@@ -312,6 +324,12 @@ impl Lexer {
     fn word(&mut self) {
         let start = self.pos;
         let word = self.ident();
+        // `_` and `_N` name earlier results (spec §2.2.4, §3.5).
+        if let Some(back) = previous_result(&word) {
+            let bare = word == "_";
+            self.push(TokenKind::Previous { back, bare }, start);
+            return;
+        }
         // The `min` rule comes before the tables (spec §2.2.4).
         if word == "min"
             && self.next_on_line() != Some('(')
@@ -476,6 +494,7 @@ mod tests {
             TokenKind::Constant(c) => format!("const:{c:?}"),
             TokenKind::Unit(u) => format!("unit:{}", u.unit.symbol()),
             TokenKind::Word(w) => format!("word:{w}"),
+            TokenKind::Previous { back, bare } => format!("prev:{back}:{bare}"),
             TokenKind::Superscript(s) => {
                 format!("sup:{}{}", if s.negative { "-" } else { "" }, s.digits)
             }
@@ -527,8 +546,10 @@ mod tests {
                 "{bad}"
             );
         }
-        // `_1` is a name, not a number
-        assert_eq!(toks("_1"), ["word:_1"]);
+        // `_1` is a name, not a number: an earlier result (spec §3.5)
+        assert_eq!(toks("_1"), ["prev:1:false"]);
+        assert_eq!(toks("_"), ["prev:1:true"]);
+        assert_eq!(toks("_x1"), ["word:_x1"]);
         // the whole run is one error
         assert_eq!(spans("1.2.3 + 1"), [(0, 5), (6, 7), (8, 9)]);
     }

@@ -156,6 +156,9 @@ cannot be read.
   `if and or not`. A comparison gives 1 or 0, and any non-zero value counts as true.
 - **Constants:** `pi` (`π`), `tau` (`τ`), `e` and `phi` (`φ`). All of them are exact.
 - **`$ans`** is the result of the last statement.
+- **`_`** is the same as `$ans`, and **`_2`**, **`_3`**, … reach further back: `_2` is the result
+  before the last. The exact values are kept, so an earlier result shows more digits after
+  `:set precision`.
 - **Comments** start with `//`.
 
 A result shown without `≈` is exact. A result with `≈` is rounded for display only. See

@@ -161,6 +161,9 @@ impl Out {
             ExprKind::Unit(u) => self.push(Role::Unit, unit_text(u, false)),
             ExprKind::Constant(c) => self.push(Role::Constant, constant(*c)),
             ExprKind::Variable(name) => self.push(Role::Variable, format!("${name}")),
+            ExprKind::Previous { back, bare } => {
+                self.push(Role::Variable, previous_name(*back, *bare));
+            }
             ExprKind::Group(inner) => {
                 self.push(Role::Paren, "(");
                 self.expr(inner);
@@ -537,6 +540,15 @@ pub(crate) fn literal(lit: &NumberLit) -> String {
                 "0".repeat(usize::try_from(-point).unwrap_or(0))
             )
         }
+    }
+}
+
+/// How `_` or `_N` is written (spec §3.5).
+pub(crate) fn previous_name(back: usize, bare: bool) -> String {
+    if bare {
+        "_".to_owned()
+    } else {
+        format!("_{back}")
     }
 }
 

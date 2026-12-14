@@ -347,6 +347,33 @@ error: cannot show a value with units in another base
 [ $ans + 1 ] => 44
 ```
 
+**Earlier results.** The session also keeps the last 1000 results, the values that `$ans` was
+set to, in order. `_N` is the result N results back: `_1` is the last one, the same as `$ans`,
+`_2` the one before it, and so on. `_` is the same as `_1`.
+
+- What is kept is the value, not its text, so an earlier result loses no precision: after
+  `:set precision 30`, an earlier `sin(1)` shows 30 digits.
+- Results are counted when `_N` is evaluated. Inside a function body, that is when the function
+  is called.
+- `_N` cannot be assigned, and it is not in the variable list.
+- `_0`, or an N past the earliest result kept, is an *unknown variable* error (§6.1).
+- `:clear` forgets the earlier results, as it removes `$ans`.
+- The echo shows `_` and `_N` as written.
+
+```
+> 6 × 7
+[ 6 × 7 ] => 42
+> _ + 1
+[ _ + 1 ] => 43
+> _2 × 2
+[ _2 × 2 ] => 84
+> _5
+error: no result `_5`
+  _5
+  ^^
+  hint: there are only 3 results so far
+```
+
 ## 3.6 User functions
 
 ### 3.6.1 Definition
@@ -544,7 +571,7 @@ not know either is an *unknown command* error, with a hint from both lists of na
 | `:funcs` | session | none | same as `#` | the function list |
 | `:unit`, `:units` | session | — | reserved for user-defined units (§7.11); currently an *unknown command* error | — |
 | `:unset` | session | one or more `$var` / `#func` | removes each one. All must exist; otherwise the error is *unknown variable* / *unknown function* and nothing is removed | `Removed $x, #f` |
-| `:clear` | session | none | removes all variables (including `$ans`) and all functions | `Cleared` |
+| `:clear` | session | none | removes all variables (including `$ans`), the earlier results (§3.5) and all functions | `Cleared` |
 | `:set` | session | none | — | one `name = value` line per setting |
 | `:set` | session | `precision N` | sets the display precision *P* (1–1000, §3.2.1) | `precision = N` |
 | `:set` | session | `display decimal` / `display fraction` | how rationals are shown (§3.2.1) | `display = fraction` |

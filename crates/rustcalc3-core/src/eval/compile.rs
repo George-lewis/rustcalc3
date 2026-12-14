@@ -37,6 +37,12 @@ pub(crate) enum Instr {
     Local(usize),
     /// A session variable, without `$`.
     Global(String, Span),
+    /// An earlier result, `back` results ago (spec §3.5).
+    Previous {
+        back: usize,
+        bare: bool,
+        span: Span,
+    },
     SetLocal(usize),
     Neg(Span),
     Binary(BinOp, Span),
@@ -195,6 +201,13 @@ impl Compiler {
                     Instr::Global(name.clone(), span)
                 };
                 self.emit(instr);
+            }
+            ExprKind::Previous { back, bare } => {
+                self.emit(Instr::Previous {
+                    back: *back,
+                    bare: *bare,
+                    span,
+                });
             }
             ExprKind::Group(inner) => self.expr(inner),
             ExprKind::Prefix { op, operand } => {

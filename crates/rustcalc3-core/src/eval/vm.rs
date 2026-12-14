@@ -128,6 +128,35 @@ fn literal(lit: &NumberLit, ctx: &Ctx) -> number::Outcome {
 }
 
 impl Machine<'_> {
+    /// `_` or `_N`: the result `back` results ago, 1 for the last (spec §3.5).
+    fn previous(&self, back: usize, bare: bool, span: Span) -> Result<Quantity, Diagnostic> {
+        let results = &self.env.results;
+        if let Some(i) = back.checked_sub(1)
+            && i < results.len()
+        {
+            return Ok(results[results.len() - 1 - i].clone());
+        }
+        let name = crate::syntax::render::previous_name(back, bare);
+        let hint = if back == 0 {
+            "`_1`, or `_`, is the last result".to_owned()
+        } else if results.is_empty() {
+            "no result yet".to_owned()
+        } else if results.len() == super::MAX_RESULTS {
+            format!("only the last {} results are kept", super::MAX_RESULTS)
+        } else {
+            let n = results.len();
+            format!(
+                "there {} only {n} result{} so far",
+                if n == 1 { "is" } else { "are" },
+                if n == 1 { "" } else { "s" }
+            )
+        };
+        Err(
+            Diagnostic::new(Kind::UnknownVariable, format!("no result `{name}`"), span)
+                .with_hint(hint),
+        )
+    }
+
     /// Evaluates the input statement's code.
     pub(crate) fn run(&mut self) -> Result<Quantity, Diagnostic> {
         let mut frames = vec![Activation {
@@ -325,6 +354,9 @@ impl Machine<'_> {
                     }
                     return Err(d.into());
                 }
+            }
+            Instr::Previous { back, bare, span } => {
+                stack.push(self.previous(back, bare, span)?);
             }
             Instr::Neg(span) => {
                 let v = pop(stack);
