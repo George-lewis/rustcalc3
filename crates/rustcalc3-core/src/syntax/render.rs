@@ -1,11 +1,11 @@
 //! Canonical rendering: the echo (spec §2.7, §7.5.4).
 
 use super::ast::{
-    Binding, Body, BodyStyle, Call, Callee, ChainOp, CmpOp, Expr, ExprKind, MulStyle, PowerStyle,
-    Sign, Stmt, Target, UnitFactor, UnitUse,
+    Binding, Body, BodyStyle, Call, Callee, Chain, ChainOp, CmpOp, Expr, ExprKind, MulStyle,
+    PowerStyle, Sign, Stmt, Target, UnitFactor, UnitUse,
 };
 use super::token::NumberLit;
-use crate::builtins::Const;
+use crate::builtins::{Const, Func};
 use num_bigint::BigInt;
 use std::fmt;
 
@@ -202,26 +202,7 @@ impl Out {
                     }
                 }
             }
-            ExprKind::Chain(chain) => {
-                self.expr(&chain.first);
-                let mut previous = &chain.first;
-                for link in &chain.rest {
-                    match (link.op, link.style) {
-                        (ChainOp::Mul, MulStyle::Implicit)
-                            if starts_with_unit(&link.operand) && !ends_with_literal(previous) =>
-                        {
-                            self.space();
-                        }
-                        (ChainOp::Add, _) => self.op(" + "),
-                        (ChainOp::Sub, _) => self.op(" - "),
-                        (ChainOp::Mul, _) => self.op(" × "),
-                        (ChainOp::Div, _) => self.op(" ÷ "),
-                        (ChainOp::Mod, _) => self.op(" % "),
-                    }
-                    self.expr(&link.operand);
-                    previous = &link.operand;
-                }
-            }
+            ExprKind::Chain(chain) => self.chain(chain),
             ExprKind::Compare(c) => {
                 self.expr(&c.lhs);
                 self.op(match c.op {
@@ -241,6 +222,42 @@ impl Out {
                 self.space();
                 self.target(&c.target);
             }
+        }
+    }
+
+    fn chain(&mut self, chain: &Chain) {
+        self.expr(&chain.first);
+        let mut previous = &chain.first;
+        // Whether `previous` is a factor of a product, and not a divisor (`1 ÷ 2π`
+        // would read as 1 ÷ (2π)).
+        let mut factor = true;
+        for link in &chain.rest {
+            match (link.op, link.style) {
+                (ChainOp::Mul, MulStyle::Implicit)
+                    if starts_with_unit(&link.operand) && !ends_with_literal(previous) =>
+                {
+                    self.space();
+                }
+                // A coefficient next to a constant or a root, as in maths: `2π`, `3√(2)`,
+                // `2 e` (spec §2.7 rule 2).
+                (ChainOp::Mul, _) if factor && is_coefficient(previous) => {
+                    if let Some(spaced) = coefficient_target(&link.operand) {
+                        if spaced {
+                            self.space();
+                        }
+                    } else {
+                        self.op(" × ");
+                    }
+                }
+                (ChainOp::Add, _) => self.op(" + "),
+                (ChainOp::Sub, _) => self.op(" - "),
+                (ChainOp::Mul, _) => self.op(" × "),
+                (ChainOp::Div, _) => self.op(" ÷ "),
+                (ChainOp::Mod, _) => self.op(" % "),
+            }
+            self.expr(&link.operand);
+            factor = link.op == ChainOp::Mul;
+            previous = &link.operand;
         }
     }
 
@@ -372,6 +389,31 @@ fn superscript_of(exponent: &Expr) -> Option<String> {
                 .all(|b| b.is_ascii_digit())
                 .then(|| superscript(negative, &text))
         }
+        _ => None,
+    }
+}
+
+/// True if `expr` is a decimal number, possibly signed, that can be shown as a coefficient.
+fn is_coefficient(expr: &Expr) -> bool {
+    match &expr.kind {
+        ExprKind::Number(NumberLit::Decimal { .. }) => true,
+        ExprKind::Prefix { operand, .. } => {
+            matches!(&operand.kind, ExprKind::Number(NumberLit::Decimal { .. }))
+        }
+        _ => false,
+    }
+}
+
+/// If the rendering of `expr` starts with a constant or `√`, so that a coefficient can be shown
+/// next to it: `Some(true)` when a space is needed (before `e`, which would otherwise read as an
+/// exponent), `Some(false)` when not.
+fn coefficient_target(expr: &Expr) -> Option<bool> {
+    match &expr.kind {
+        ExprKind::Constant(Const::E) => Some(true),
+        ExprKind::Constant(_) => Some(false),
+        ExprKind::Call(call) if matches!(call.callee, Callee::Builtin(Func::Sqrt)) => Some(false),
+        ExprKind::Power { base, .. } => coefficient_target(base),
+        ExprKind::Factorial { operand, .. } => coefficient_target(operand),
         _ => None,
     }
 }

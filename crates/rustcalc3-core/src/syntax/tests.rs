@@ -622,7 +622,19 @@ fn long_flat_chains_do_not_nest() {
 fn echo_examples() {
     let examples = [
         // §2.4
-        ("2 pi", "2 × π"),
+        ("2 pi", "2π"),
+        // A coefficient is shown next to a constant or a root, but not after `÷` or `%`.
+        ("2 * pi * 3", "2π × 3"),
+        ("-2 pi^2", "-2π^2"),
+        ("3 sqrt 2", "3√(2)"),
+        ("2.5 tau", "2.5τ"),
+        ("2 e", "2 e"),
+        ("1/2 pi", "1 ÷ 2 × π"),
+        ("1/3 * 2 pi", "1 ÷ 3 × 2π"),
+        ("2 3 pi", "2 × 3π"),
+        ("2 * -pi", "2 × -π"),
+        ("0xff pi", "0xff × π"),
+        ("2 pi m", "2π m"),
         ("1 2 3", "1 × 2 × 3"),
         ("2(3 + 4)", "2 × (3 + 4)"),
         ("(1 + 1)(2 + 2)", "(1 + 1) × (2 + 2)"),
@@ -757,6 +769,9 @@ fn atom() -> impl Strategy<Value = String> {
         Just("pi"),
         Just("π"),
         Just("e"),
+        Just("tau"),
+        Just("φ"),
+        Just("1e-7"),
         Just("$a"),
         Just("$b"),
         Just("km"),

@@ -262,7 +262,7 @@ Juxtaposition has the same precedence as `×` and associates to the left with it
 
 ```
 > 2 pi
-[ 2 × π ] => 2π ≈ 6.283185307
+[ 2π ] => 2π ≈ 6.283185307
 > 1 2 3
 [ 1 × 2 × 3 ] => 6
 > 2(3 + 4)
@@ -429,7 +429,12 @@ from the parsed structure, not from the source text, using these rules:
 1. Each builtin is shown with its **primary symbol** (§4): `+ - × ÷ % ^ ! √ π τ φ e` and
    `< ≤ > ≥ == ≠`. Builtin function names, keywords and target words are shown in lower case;
    `->` is shown as `to`, with one space on each side.
-2. Juxtaposition is shown as an explicit ` × `, except before a unit (§7.5.4).
+2. Juxtaposition is shown as an explicit ` × `, except before a unit (§7.5.4). A multiplication,
+   implicit or explicit, is shown with no operator when its left operand is a decimal number,
+   optionally signed, and its right operand starts with `π`, `τ`, `φ`, `e` or `√`, as in maths:
+   `2π`, `-3√(2)`, `2.5τ^2`. Before `e` there is one space (`2 e`), so that it does not read as
+   an exponent. This applies only when the number is the first operand of a product or follows
+   `×`: `1/2 pi` is shown as `1 ÷ 2 × π`, never `1 ÷ 2π`, which would read as 1 ÷ (2π).
 3. Paren-less applications and bare calls are shown as calls with parentheses: `sin(π)`,
    `#two()`. `√` is followed directly by `(`: `√(2)`.
 4. Parentheses the user wrote are kept, including redundant ones: `((1))` is shown as `((1))`.

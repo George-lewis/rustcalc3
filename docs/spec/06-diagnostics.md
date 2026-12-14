@@ -138,7 +138,7 @@ is marked approximately decided (§3.1.3):
 
 ```
 > sqrt 2 + sqrt 3 == sqrt(5 + 2 sqrt 6)
-[ √(2) + √(3) == √(5 + 2 × √(6)) ] => ≈ 1
+[ √(2) + √(3) == √(5 + 2√(6)) ] => ≈ 1
   note: decided by comparing 100 digits
 ```
 

@@ -119,7 +119,7 @@ cannot be read.
 > 2 + 3 * 4
 [ 2 + 3 × 4 ] => 14
 > 2pi * 3
-[ 2 × π × 3 ] => 6π ≈ 18.84955592
+[ 2π × 3 ] => 6π ≈ 18.84955592
 > sqrt 2
 [ √(2) ] => √2 ≈ 1.414213562
 > $ans^2
@@ -128,7 +128,8 @@ cannot be read.
 
 - **Operators:** `+ - * / % ^ !` and comparisons `< <= > >= == !=`. Unicode forms
   (`× ÷ ≤ ≥ ≠`) and words (`plus`, `minus`, `times`, `over`, `mod`, `pow`) also work. The echo
-  always shows the Unicode forms, so `2 * pi` is shown as `2 × π`.
+  always shows the Unicode forms, so `3 * pi / 4` is shown as `3π ÷ 4`: a number next to a
+  constant or a root is written as in maths.
 - **Implicit multiplication:** `2pi`, `3 $x`, `2(1 + 1)`.
 - **Function calls:** `sqrt(2)`, or `sqrt 2` for one argument.
 - **Functions:** `sqrt cbrt exp ln log log2 hypot`, `sin cos tan asin acos atan atan2` and the
@@ -446,7 +447,7 @@ If two sides agree to 100 significant digits, rustcalc3 treats them as equal, an
 result `≈` with a note. `:set compare strict` makes this an error instead.
 
 ```
-[ √(2) + √(3) == √(5 + 2 × √(6)) ] => ≈ 1
+[ √(2) + √(3) == √(5 + 2√(6)) ] => ≈ 1
 note: decided by comparing 100 digits
 ```
 
