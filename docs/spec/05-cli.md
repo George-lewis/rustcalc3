@@ -376,6 +376,9 @@ and `}}` show a brace. A brace group is one of:
   | `3 * pi cm^2` | `9 cm²` | `9.42 cm²` |
   | `2/3`, with `display fraction` | `2/3` | `2/3` |
 
+- When a value group shows nothing, such as `{ans}` before the first result or `{status}` after
+  a success, one space directly after it is dropped. Style groups between them do not count. So
+  `{status}{ans} ❯` shows `❯` with no gap before the first result.
 - An unknown group, an unknown part, an argument to a group that takes none, a bad FORMAT or
   WIDTH, a lone `{` or `}`, or a line break is a problem with the template: the REPL gives a
   warning and uses the default prompt for that key. Templates are only read in the REPL, so

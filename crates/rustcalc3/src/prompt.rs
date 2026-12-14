@@ -132,9 +132,17 @@ impl Template {
             styled.push_str(sequence);
             styled_now = !sequence.is_empty();
         };
+        // A space right after a value that is empty is dropped, so that `{ans} ` leaves no
+        // gap before the first result. Styles in between do not count (spec §5.10.1).
+        let mut after_empty = false;
         for piece in &self.pieces {
             match piece {
                 Piece::Text(text) => {
+                    let text = match text.strip_prefix(' ') {
+                        Some(rest) if after_empty => rest,
+                        _ => text,
+                    };
+                    after_empty = false;
                     plain.push_str(text);
                     styled.push_str(text);
                 }
@@ -144,6 +152,7 @@ impl Template {
                 Piece::Style(_) | Piece::Part(_) | Piece::Reset => {}
                 Piece::Field(field) => {
                     let value = clean(&value(field, context));
+                    after_empty = value.is_empty();
                     plain.push_str(&value);
                     styled.push_str(&value);
                 }
@@ -407,6 +416,33 @@ mod tests {
             "19:54:07 [7] ✗ 0.667 ❯ "
         );
         assert_eq!(render(DEFAULT_CONTINUATION), "2... ❯ ");
+    }
+
+    /// One space after an empty value is dropped, past styles (spec §5.10.1).
+    #[test]
+    fn space_after_an_empty_value() {
+        let config = Config::default();
+        let show = |ans: Option<&str>| {
+            let mut summary = |_: usize| Summary {
+                ans: ans.map(str::to_owned),
+                variables: 0,
+                functions: 0,
+            };
+            let mut context = Context {
+                now: ZonedDateTime::new(Timestamp::from_second(0).unwrap(), TimeZone::UTC),
+                number: 1,
+                failed: false,
+                depth: 0,
+                config: &config,
+                summary: &mut summary,
+            };
+            Template::parse("[{n}] {status}{@result}{ans}{reset} ❯  x")
+                .unwrap()
+                .render(&mut context, Theme::default_theme(), false)
+                .0
+        };
+        assert_eq!(show(None), "[1] ❯  x");
+        assert_eq!(show(Some("2")), "[1] 2 ❯  x");
     }
 
     #[test]
