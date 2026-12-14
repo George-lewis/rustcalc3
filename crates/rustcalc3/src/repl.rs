@@ -2,11 +2,12 @@
 
 use crate::prompt::{Context, Template};
 use crate::style::Painter;
+use crate::theme::{Part, Theme};
 use rustcalc3_core::text::format_note;
-use rustcalc3_core::{Outcome, Session};
+use rustcalc3_core::{Highlight, Outcome, Session};
 use rustyline::completion::Completer;
 use rustyline::error::ReadlineError;
-use rustyline::highlight::Highlighter;
+use rustyline::highlight::{CmdKind, Highlighter};
 use rustyline::hint::Hinter;
 use rustyline::history::DefaultHistory;
 use rustyline::validate::Validator;
@@ -112,45 +113,106 @@ pub(crate) fn run(
 
 /// The line editor, with history kept in a file when one can be found (spec §5.3.1).
 pub(crate) struct Editor {
-    editor: rustyline::Editor<StyledPrompt, DefaultHistory>,
+    editor: rustyline::Editor<LineStyle, DefaultHistory>,
     history: Option<PathBuf>,
 }
 
-/// Shows the prompt with its styles. The editor is given the plain prompt, so that it measures
-/// the prompt's width without the escape codes (decision 0009).
-#[derive(Default)]
-struct StyledPrompt {
-    styled: String,
+/// Colours for the line editor: the prompt with its styles, and the line as it is typed, with
+/// the bracket that matches the one at the cursor (spec §5.3). The editor is given the plain
+/// prompt and line, so that it measures them without the escape codes (decision 0009).
+struct LineStyle {
+    prompt: String,
+    theme: &'static Theme,
+    colour: bool,
 }
 
-impl Highlighter for StyledPrompt {
+impl Highlighter for LineStyle {
+    fn highlight<'l>(&self, line: &'l str, pos: usize) -> Cow<'l, str> {
+        if self.colour {
+            Cow::Owned(paint_line(self.theme, line, pos))
+        } else {
+            Cow::Borrowed(line)
+        }
+    }
+
     fn highlight_prompt<'b, 's: 'b, 'p: 'b>(
         &'s self,
         prompt: &'p str,
         _default: bool,
     ) -> Cow<'b, str> {
-        if self.styled.is_empty() {
+        if self.prompt.is_empty() {
             Cow::Borrowed(prompt)
         } else {
-            Cow::Borrowed(&self.styled)
+            Cow::Borrowed(&self.prompt)
         }
+    }
+
+    /// Every key and cursor move can change the colours, so the line is always redrawn.
+    fn highlight_char(&self, _line: &str, _pos: usize, _kind: CmdKind) -> bool {
+        self.colour
     }
 }
 
-impl Completer for StyledPrompt {
+impl Completer for LineStyle {
     type Candidate = String;
 }
 
-impl Hinter for StyledPrompt {
+impl Hinter for LineStyle {
     type Hint = String;
 }
 
-impl Validator for StyledPrompt {}
+impl Validator for LineStyle {}
 
-impl Helper for StyledPrompt {}
+impl Helper for LineStyle {}
+
+/// `line` with the colours of the theme, and the bracket pair at the cursor `pos` (a byte
+/// position) in the `bracket_match` style. The text is not changed, only coloured.
+fn paint_line(theme: &Theme, line: &str, pos: usize) -> String {
+    let pair = rustcalc3_core::matching_bracket(line, pos);
+    let is_pair = |start: usize| pair.is_some_and(|(a, b)| a == start || b == start);
+    let mut out = String::with_capacity(line.len() * 2);
+    let mut done = 0;
+    for (range, kind) in rustcalc3_core::highlight(line) {
+        out.push_str(&line[done..range.start]);
+        let part = if is_pair(range.start) {
+            Part::BracketMatch
+        } else {
+            part(kind)
+        };
+        out.push_str(&theme.paint(part, &line[range.clone()]));
+        done = range.end;
+    }
+    out.push_str(&line[done..]);
+    out
+}
+
+fn part(kind: Highlight) -> Part {
+    match kind {
+        Highlight::Number => Part::Number,
+        Highlight::Operator => Part::Operator,
+        Highlight::Function => Part::Function,
+        Highlight::UserFunction => Part::UserFunction,
+        Highlight::UserFunctionSigil => Part::UserFunctionSigil,
+        Highlight::Variable => Part::Variable,
+        Highlight::VariableSigil => Part::VariableSigil,
+        Highlight::Constant => Part::Constant,
+        Highlight::Unit => Part::Unit,
+        Highlight::Keyword => Part::Keyword,
+        Highlight::Paren => Part::Paren,
+        Highlight::Punctuation => Part::Punctuation,
+        Highlight::Definition => Part::Definition,
+        Highlight::Command => Part::Command,
+    }
+}
 
 impl Editor {
-    pub(crate) fn new(history: Option<PathBuf>, err: &mut dyn Write) -> Result<Self, String> {
+    /// `theme` and `colour` colour the prompt and the typed line.
+    pub(crate) fn new(
+        history: Option<PathBuf>,
+        theme: &'static Theme,
+        colour: bool,
+        err: &mut dyn Write,
+    ) -> Result<Self, String> {
         let config = Config::builder()
             .max_history_size(1000)
             .and_then(|b| b.history_ignore_dups(true))
@@ -158,7 +220,11 @@ impl Editor {
             .auto_add_history(false)
             .build();
         let mut editor = rustyline::Editor::with_config(config).map_err(|e| e.to_string())?;
-        editor.set_helper(Some(StyledPrompt::default()));
+        editor.set_helper(Some(LineStyle {
+            prompt: String::new(),
+            theme,
+            colour,
+        }));
         let mut history = history;
         if let Some(path) = &history {
             let problem = match path.parent() {
@@ -190,7 +256,7 @@ fn warn(err: &mut dyn Write, path: &std::path::Path, problem: &str) {
 impl LineReader for Editor {
     fn read(&mut self, prompt: &str, styled: &str) -> Read {
         if let Some(helper) = self.editor.helper_mut() {
-            styled.clone_into(&mut helper.styled);
+            styled.clone_into(&mut helper.prompt);
         }
         match self.editor.readline(prompt) {
             Ok(line) => Read::Line(line),
@@ -355,6 +421,43 @@ mod tests {
                 "[5] 1 4> ",
             ]
         );
+    }
+
+    /// The typed line keeps its text; pieces get their theme parts, and the bracket pair at the
+    /// cursor gets `bracket_match` (spec §5.3).
+    #[test]
+    fn typed_line_colours() {
+        let theme = Theme::default_theme();
+        let strip = |s: &str| {
+            let mut out = String::new();
+            let mut chars = s.chars();
+            while let Some(c) = chars.next() {
+                if c == '\x1b' {
+                    chars.by_ref().find(|&c| c == 'm');
+                } else {
+                    out.push(c);
+                }
+            }
+            out
+        };
+        let line = "sqrt($r) + (2π";
+        let painted = paint_line(theme, line, line.len());
+        assert_eq!(strip(&painted), line);
+        assert!(painted.starts_with(&theme.paint(Part::Function, "sqrt")));
+        assert!(painted.contains(&theme.paint(Part::Constant, "π")));
+        // The cursor is after `)`: it and its `(` are marked; the open `(` is not.
+        let painted = paint_line(theme, line, 8);
+        assert!(painted.contains(&format!(
+            "{}{}",
+            theme.paint(Part::Function, "sqrt"),
+            theme.paint(Part::BracketMatch, "(")
+        )));
+        assert!(painted.contains(&theme.paint(Part::BracketMatch, ")")));
+        assert!(painted.contains(&format!(
+            "{}{}",
+            theme.paint(Part::Paren, "("),
+            theme.paint(Part::Number, "2")
+        )));
     }
 
     #[test]

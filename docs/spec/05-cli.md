@@ -55,6 +55,14 @@ over a `:set` in the RC file. A value out of range is a usage error.
 - Before the first prompt, the RC file runs (§5.5).
 - The prompt is `> `, or the `prompt` template of the config file (§5.10.1). Line editing,
   history navigation and history search come from the line editor.
+- **Colours while typing.** When colour is on for stdout (§5.7), the line being typed is shown in
+  the colours of the theme (§5.10), and it is redrawn after each key. The line is split into
+  tokens (§2.2), not parsed, so a line that is not finished is coloured too; a word is coloured
+  by what it is on its own (`s` as a unit until it becomes `sqrt`). Unknown words, comments and
+  lexical errors have no colour. A command name such as `:set` has the `command` style. If the
+  character just before the cursor, or else the one under it, is `(`, `)`, `{` or `}` and its
+  partner is on the same line, both have the `bracket_match` style. Colours never change the
+  text.
 - Each line is one statement, except while a block is open (below). On success, the output (§5.6) goes to **stdout**. On error, the
   diagnostic (§6) goes to **stderr**. Both are followed by a newline. Then the prompt is shown
   again.
@@ -271,6 +279,7 @@ A **theme** is a TOML file that sets a style for each part of the output:
 | `result` | the value after `=>`, and a plain value (§5.6) |
 | `command` | an echoed command (§5.4) |
 | `error`, `caret`, `hint` | the word `error`, the carets, and the word `hint` (§6.3) |
+| `bracket_match` | a bracket and its partner at the cursor, while typing (§5.3) |
 
 - A **style** is a list of words separated by spaces: `bold`, `dim`, `italic`, `underline`; a
   colour, which is one of `black red green yellow blue magenta cyan white`, the same with

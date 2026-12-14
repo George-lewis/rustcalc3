@@ -16,6 +16,7 @@ mod units;
 
 pub use diag::{Diagnostic, Frame, Kind, Span};
 pub use interrupt::Interrupter;
+pub use syntax::highlight::{Highlight, highlight, matching_bracket};
 pub use syntax::render::{Rendered, Role, Segment};
 
 /// The version of this library.

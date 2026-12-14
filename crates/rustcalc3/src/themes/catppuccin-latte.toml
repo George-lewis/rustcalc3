@@ -34,3 +34,6 @@ command = "#8839ef"                  # mauve: a command such as :set, when it is
 error = "bold #d20f39"               # red: the word error
 caret = "#d20f39"                    # red: the ^^^ under the place of an error
 hint = "bold #179299"                # teal: the word hint
+
+# Typing: the bracket that matches the one at the cursor (yellow).
+bracket_match = "bold underline #df8e1d"

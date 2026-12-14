@@ -31,6 +31,7 @@ crates/
                           every node carries a Span
         parser.rs         recursive descent / Pratt (§2.3–2.5), depth-limited
         render.rs         AST → Vec<Segment { role, text }> (§2.7)
+        highlight.rs      typed line → coloured pieces and the matching bracket (§5.3)
       builtins/
         mod.rs            one static table: names, kind, arity, level, impl fn
         functions.rs      fact, randf, randi, … (domain checks)
@@ -60,7 +61,7 @@ crates/
       main.rs             CLI entry point
       cli/
         args.rs           clap definitions (§5.1–5.2)
-        repl.rs           line-editor loop, Ctrl-C/Ctrl-D, history, styled prompt (§5.3)
+        repl.rs           line-editor loop, Ctrl-C/Ctrl-D, history, styled prompt, colours while typing (§5.3)
         script.rs         script and one-shot modes (§5.4, §5.6)
         rc.rs             RC file discovery and silent run (§5.5)
         paths.rs          XDG and platform paths (§5.9)

@@ -2,6 +2,7 @@
 
 pub(crate) mod ast;
 pub(crate) mod command;
+pub(crate) mod highlight;
 pub(crate) mod lexer;
 pub(crate) mod parser;
 pub(crate) mod render;

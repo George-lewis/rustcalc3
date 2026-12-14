@@ -372,6 +372,8 @@ RC file.
   through history, and Ctrl-R searches it.
 - **History:** kept in `$XDG_STATE_HOME/rustcalc3/history` (usually
   `~/.local/state/rustcalc3/history`), up to 1000 entries.
+- **Colours while typing:** the line is coloured as you type, with the theme's colours. When
+  the cursor is next to a bracket, it and its partner are marked.
 - **Blocks:** after an open `{`, the prompt changes to `… ` until the block is closed.
 - **Ctrl-C** clears the line, or stops a long calculation. The session is not changed.
 - **Ctrl-D** on an empty line, or `:quit`, exits.

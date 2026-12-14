@@ -33,3 +33,6 @@ command = "underline"            # a command such as :set, when it is echoed
 error = "bold"                   # the word error
 caret = "bold"                   # the ^^^ under the place of an error
 hint = "bold"                    # the word hint
+
+# Typing: the bracket that matches the one at the cursor.
+bracket_match = "bold underline"

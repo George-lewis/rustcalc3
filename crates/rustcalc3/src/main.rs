@@ -160,13 +160,14 @@ fn interactive(session: &mut Session, file: &config::ConfigFile, painter: Painte
     // If the handler cannot be set, Ctrl-C keeps its default effect.
     let _ = ctrlc::set_handler(move || interrupter.interrupt());
     let mut err = std::io::stderr();
-    let mut editor = match repl::Editor::new(rc::history_path(), &mut err) {
-        Ok(editor) => editor,
-        Err(e) => {
-            eprintln!("error: cannot start the line editor: {e}");
-            return 2;
-        }
-    };
+    let mut editor =
+        match repl::Editor::new(rc::history_path(), painter.theme, painter.out, &mut err) {
+            Ok(editor) => editor,
+            Err(e) => {
+                eprintln!("error: cannot start the line editor: {e}");
+                return 2;
+            }
+        };
     repl::run(
         session,
         &mut editor,
