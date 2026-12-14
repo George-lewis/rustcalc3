@@ -43,6 +43,33 @@ pub(crate) enum DisplayArg {
     Fraction,
 }
 
+/// The default display unit (spec §7.5.2, setting `units`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub(crate) enum UnitsArg {
+    Written,
+    Best,
+    Base,
+}
+
+/// What happens when a decision cannot be made (spec §3.1.3, setting `compare`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub(crate) enum CompareArg {
+    Tolerant,
+    Strict,
+}
+
+/// A value for `--base`: `dec`, `hex`, `oct`, `bin`, or a radix 2-36 (spec §3.2.3).
+fn parse_base(text: &str) -> Result<String, String> {
+    let word = text.to_ascii_lowercase();
+    if matches!(word.as_str(), "dec" | "hex" | "oct" | "bin")
+        || word.parse::<u8>().is_ok_and(|n| (2..=36).contains(&n))
+    {
+        Ok(word)
+    } else {
+        Err("expected dec, hex, oct, bin or a number from 2 to 36".to_owned())
+    }
+}
+
 /// When to echo each statement in one-shot and script mode (spec §5.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 pub(crate) enum EchoWhen {
@@ -52,8 +79,8 @@ pub(crate) enum EchoWhen {
 }
 
 impl Args {
-    /// The settings given as options, as `:set` commands. They run after the RC file, so that
-    /// options win over it (spec §5.2).
+    /// The settings given as options, as `:set` commands. They run before and after the RC
+    /// file, so that options win over it (spec §5.2).
     pub(crate) fn settings(&self) -> Vec<String> {
         let mut settings = Vec::new();
         if let Some(p) = self.precision {
@@ -66,8 +93,32 @@ impl Args {
             };
             settings.push(format!(":set display {mode}"));
         }
-        if self.strict {
-            settings.push(":set compare strict".to_owned());
+        if let Some(base) = &self.base {
+            settings.push(format!(":set base {base}"));
+        }
+        if let Some(u) = self.units {
+            let mode = match u {
+                UnitsArg::Written => "written",
+                UnitsArg::Best => "best",
+                UnitsArg::Base => "base",
+            };
+            settings.push(format!(":set units {mode}"));
+        }
+        match (self.compare, self.strict) {
+            (Some(CompareArg::Strict), _) | (None, true) => {
+                settings.push(":set compare strict".to_owned());
+            }
+            (Some(CompareArg::Tolerant), _) => settings.push(":set compare tolerant".to_owned()),
+            (None, false) => {}
+        }
+        if let Some(n) = self.compare_digits {
+            settings.push(format!(":set compare_digits {n}"));
+        }
+        if let Some(n) = self.exact_bits {
+            settings.push(format!(":set exact_bits {n}"));
+        }
+        if let Some(n) = self.max_depth {
+            settings.push(format!(":set max_depth {n}"));
         }
         if let Some(seed) = self.seed {
             settings.push(format!(":set seed {seed}"));
@@ -123,9 +174,37 @@ pub(crate) struct Args {
     #[arg(long, value_enum, value_name = "MODE")]
     pub display: Option<DisplayArg>,
 
-    /// Start with `compare strict`
-    #[arg(long)]
+    /// Default output base: dec, hex, oct, bin or 2-36
+    #[arg(long, value_name = "BASE", value_parser = parse_base)]
+    pub base: Option<String>,
+
+    /// Default display unit of quantities
+    #[arg(long, value_enum, value_name = "MODE")]
+    pub units: Option<UnitsArg>,
+
+    /// What to do when a comparison cannot be decided
+    #[arg(long, value_enum, value_name = "MODE", overrides_with = "strict")]
+    pub compare: Option<CompareArg>,
+
+    /// The same as --compare strict
+    #[arg(long, overrides_with = "compare")]
     pub strict: bool,
+
+    /// Digits computed before a comparison counts as undecided, 10-10000
+    #[arg(long, value_name = "N", value_parser = clap::value_parser!(u32).range(10..=10_000))]
+    pub compare_digits: Option<u32>,
+
+    /// Size limit for exact numbers, in bits, 1024-16777216
+    #[arg(
+        long,
+        value_name = "N",
+        value_parser = clap::value_parser!(u32).range(1024..=16_777_216)
+    )]
+    pub exact_bits: Option<u32>,
+
+    /// Limit for nested function calls, 1-10000
+    #[arg(long, value_name = "N", value_parser = clap::value_parser!(u32).range(1..=10_000))]
+    pub max_depth: Option<u32>,
 
     /// Seed the random number generator
     #[arg(long, value_name = "N")]

@@ -157,7 +157,12 @@ fn recursion_limit_and_shortened_trace() {
     assert_eq!(lines[7], "  … 251 more calls …");
     assert_eq!(lines[12], "  called from input: #f(0)");
     assert_eq!(lines[13], format!("{}^^^^^", " ".repeat(21)));
-    assert_eq!(lines.len(), 14);
+    assert_eq!(
+        lines[14],
+        "  hint: check that the recursion stops; to allow deeper calls, :set max_depth, or \
+         --max-depth"
+    );
+    assert_eq!(lines.len(), 15);
 }
 
 #[test]
@@ -193,6 +198,11 @@ fn deep_recursion_does_not_use_the_native_stack() {
     assert_eq!(out, "[ #count(9999) ] => 9999");
     let out = run(&mut s, &["#count(10000)"]);
     assert!(out.starts_with("error: recursion limit reached (10000 calls deep)"));
+    // At the highest limit, raising it is not suggested.
+    assert!(
+        out.ends_with("hint: check that the recursion stops"),
+        "{out}"
+    );
 }
 
 #[test]
@@ -267,7 +277,10 @@ fn settings_change_results() {
     assert_eq!(run(&mut s, &[":set exact_bits 1024"]), "exact_bits = 1024");
     assert!(run(&mut s, &["2^1024"]).starts_with("error: result would exceed 1024 bits"));
     let d = s.execute("2^1024").unwrap_err();
-    assert_eq!(d.hints, [":set exact_bits to raise the limit"]);
+    assert_eq!(
+        d.hints,
+        [":set exact_bits, or --exact-bits, to raise the limit"]
+    );
 }
 
 #[test]
@@ -275,7 +288,9 @@ fn strict_mode_refuses_close_decisions() {
     let mut s = session();
     let d = run(&mut s, &[":set compare strict", "sin(1)^2 + cos(1)^2 == 1"]);
     assert!(d.starts_with("error: cannot decide"), "{d}");
-    assert!(d.ends_with("hint: :set compare tolerant to accept an approximate decision"));
+    assert!(d.ends_with(
+        "hint: :set compare tolerant, or --compare tolerant, to accept an approximate decision"
+    ));
 }
 
 #[test]

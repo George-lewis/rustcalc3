@@ -73,7 +73,7 @@ pub(crate) fn number_diagnostic(error: number::Error, span: Span) -> Diagnostic 
     let message = error.message();
     match error {
         number::Error::SizeLimit(_) => Diagnostic::new(Kind::SizeLimit, message, span)
-            .with_hint(":set exact_bits to raise the limit"),
+            .with_hint(":set exact_bits, or --exact-bits, to raise the limit"),
         number::Error::Domain { note, .. } => {
             let d = Diagnostic::new(Kind::Domain, message, span);
             match note {
@@ -82,7 +82,9 @@ pub(crate) fn number_diagnostic(error: number::Error, span: Span) -> Diagnostic 
             }
         }
         number::Error::Undecidable(_) => Diagnostic::new(Kind::Undecidable, message, span)
-            .with_hint(":set compare tolerant to accept an approximate decision"),
+            .with_hint(
+                ":set compare tolerant, or --compare tolerant, to accept an approximate decision",
+            ),
         number::Error::Interrupted => Diagnostic::new(Kind::Interrupted, message, span),
         number::Error::TooComplex(_) => Diagnostic::new(Kind::TooComplex, message, span)
             .with_hint("simplify the expression, or use fewer nested steps"),
@@ -429,11 +431,19 @@ impl Machine<'_> {
                 }
                 // The input statement is not a call: `depth - 1` calls are active.
                 if depth > self.max_depth as usize {
+                    // Most often the recursion never stops; raising the limit is the other fix.
+                    let hint = if u64::from(self.max_depth) < crate::settings::MAX_DEPTH.1 {
+                        "check that the recursion stops; to allow deeper calls, :set max_depth, \
+                         or --max-depth"
+                    } else {
+                        "check that the recursion stops"
+                    };
                     return Err(Diagnostic::new(
                         Kind::RecursionLimit,
                         format!("recursion limit reached ({} calls deep)", self.max_depth),
                         span,
                     )
+                    .with_hint(hint)
                     .into());
                 }
                 let params = stack.split_off(stack.len().saturating_sub(argc));

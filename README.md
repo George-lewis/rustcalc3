@@ -121,7 +121,7 @@ $ rustcalc3 'sqrt 8' | cat
 |---|---|
 | `--precision N` | show N significant digits (1–1000, default 10) |
 | `--display decimal\|fraction` | show exact fractions as decimals or as `p/q` |
-| `--strict` | start with `compare strict` (see [Settings](#settings)) |
+| `--base`, `--units`, `--compare` (`--strict`), `--compare-digits`, `--exact-bits`, `--max-depth` | the other [settings](#settings), with the same values as `:set` |
 | `--seed N` | make random numbers repeatable |
 | `--echo[=auto\|always\|never]`, `--no-echo` | show each statement with its result, or only plain values (default `auto`: echo at a terminal) |
 | `--rc FILE`, `--no-rc` | use another RC file, or none |
@@ -287,7 +287,9 @@ error: cannot add length and time
 
 ### Settings
 
-`:set NAME VALUE` changes a setting for the session, and `:set` alone lists them all.
+`:set NAME VALUE` changes a setting for the session, and `:set` alone lists them all. Each setting
+also has a command-line option, such as `--max-depth 2000` or `--units best`, which wins over
+the RC file. Options are the only way to change a setting for a single one-shot run.
 
 | Setting | Values | Default | Effect |
 |---|---|---|---|
@@ -321,8 +323,8 @@ $g = 9.80665                 // standard gravity
   not change a file that already exists.
 - **Other files:** `--rc FILE` or the environment variable `RUSTCALC3_RC` selects another file
   (`--rc` wins). `--no-rc` skips the RC file.
-- **Options win:** `--precision`, `--display`, `--strict` and `--seed` override a `:set` in the
-  RC file.
+- **Options win:** a setting given as an option, such as `--precision`, overrides a `:set` in
+  the RC file.
 - **Output:** statements in the RC file print nothing when they succeed. An error is shown as
   `rc:LINE:` with the diagnostic, and the next statement runs.
 
@@ -518,7 +520,7 @@ so a statement that is too large fails at once instead of using all the memory:
 error: result would exceed 65536 bits
   2^2^30
   ^^^^^^
-  hint: :set exact_bits to raise the limit
+  hint: :set exact_bits, or --exact-bits, to raise the limit
 ```
 
 The work to compute digits of a computed real is limited in the same way. The limits count units

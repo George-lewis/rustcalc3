@@ -25,7 +25,13 @@ rustcalc3 [OPTIONS] [EXPRESSION…]
 | `--no-rc` | Do not run any RC file. |
 | `--precision N` | Significant digits in the result format, 1–1000 (§3.2.1). |
 | `--display MODE` | `decimal` or `fraction`: how exact fractions are shown, as `:set display` (§3.2.1). |
-| `--strict` | Start with `compare strict` (§3.1.3). |
+| `--base BASE` | `dec`, `hex`, `oct`, `bin` or a number 2–36: the default output base, as `:set base` (§3.2.3). |
+| `--units MODE` | `written`, `best` or `base`: the default display unit, as `:set units` (§7.5.2). |
+| `--compare MODE` | `tolerant` or `strict`: what happens when a decision cannot be made, as `:set compare` (§3.1.3). |
+| `--strict` | The same as `--compare strict`. Of `--compare` and `--strict`, the last one given wins. |
+| `--compare-digits N` | 10–10000, as `:set compare_digits` (§3.1.3). |
+| `--exact-bits N` | 1024–16777216, as `:set exact_bits` (§3.1). |
+| `--max-depth N` | 1–10000, as `:set max_depth` (§3.6.4). |
 | `--seed N` | Seed the random number generator (§3.8). `N` is an unsigned 64-bit integer. |
 | `--color WHEN` | `auto` (default), `always` or `never` (§5.7). |
 | `--theme NAME` | Use the theme `NAME` (§5.10) for this run. |
@@ -39,8 +45,10 @@ rustcalc3 [OPTIONS] [EXPRESSION…]
 
 An invalid option or value is a usage error: a message on stderr, then exit code 2.
 
-`--precision`, `--display`, `--strict` and `--seed` are settings (§3.9). They are applied before
-the RC file runs (§5.5), and again after it, so an option wins over a `:set` in the RC file.
+Every setting of §3.9 has an option, with the same values: `--precision`, `--display`, `--base`,
+`--units`, `--compare` (or `--strict`), `--compare-digits`, `--exact-bits`, `--max-depth` and
+`--seed`. They are applied before the RC file runs (§5.5), and again after it, so an option wins
+over a `:set` in the RC file. A value out of range is a usage error.
 
 ## 5.3 REPL
 

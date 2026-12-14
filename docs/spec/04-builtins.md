@@ -212,5 +212,5 @@ error: division by zero
 error: result would exceed 65536 bits
   2^2^30
   ^^^^^^
-  hint: :set exact_bits to raise the limit
+  hint: :set exact_bits, or --exact-bits, to raise the limit
 ```

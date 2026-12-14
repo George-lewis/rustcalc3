@@ -238,6 +238,35 @@ fn options() {
         output(env.cmd().args(["--display", "decimal", "1/7 + 1/11"])).0,
         "0.2337662338\n"
     );
+    // An option for every setting (spec §3.9).
+    let one = |args: &[&str]| output(env.cmd().arg("--no-rc").args(args));
+    assert_eq!(one(&["--base", "hex", "255"]).0, "0xff\n");
+    assert_eq!(one(&["--base", "3", "1/3"]).0, "3'0.1\n");
+    assert_eq!(one(&["--units", "best", "10 A * 230 V"]).0, "2.3 kW\n");
+    let undecided = "sin(1)^2 + cos(1)^2 == 1";
+    assert_eq!(one(&["--compare", "strict", undecided]).2, 1);
+    assert_eq!(
+        one(&["--strict", "--compare", "tolerant", undecided]).0,
+        "1\n"
+    );
+    assert_eq!(one(&["--compare", "tolerant", "--strict", undecided]).2, 1);
+    assert!(
+        one(&["--compare-digits", "10", undecided])
+            .1
+            .contains("comparing 10 digits")
+    );
+    assert_eq!(one(&["--exact-bits", "1024", "2^2000"]).2, 1);
+    assert_eq!(one(&["--exact-bits", "4096", "2^2000"]).2, 0);
+    let (_, err, code) = output(
+        env.cmd()
+            .args(["--no-rc", "--max-depth", "50"])
+            .write_stdin("#f $n = if($n == 0, 0, 1 + #f($n - 1))\n#f(100)\n"),
+    );
+    assert_eq!(code, 1);
+    assert!(
+        err.contains("recursion limit reached (50 calls deep)"),
+        "{err}"
+    );
     // Options win over settings in the RC file.
     Env::write(
         &env.default_rc(),
@@ -265,6 +294,13 @@ fn usage_errors_exit_2() {
         &["--precision", "1001", "1"],
         &["--color", "sometimes", "1"],
         &["--display", "frac", "1"],
+        &["--base", "37", "1"],
+        &["--base", "dex", "1"],
+        &["--units", "nope", "1"],
+        &["--compare", "maybe", "1"],
+        &["--compare-digits", "9", "1"],
+        &["--exact-bits", "1023", "1"],
+        &["--max-depth", "0", "1"],
         &["--seed", "-1", "1"],
         &["--bogus"],
     ] {

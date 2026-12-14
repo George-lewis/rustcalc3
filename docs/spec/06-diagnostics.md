@@ -15,7 +15,7 @@ Every failure in the core is a **diagnostic**, never a panic. A diagnostic has:
 |---|---|---|---|---|
 | `unexpected-character` | lexer | the character | ``unexpected character `@` `` | |
 | `malformed-number` | lexer | the whole run | ``malformed number `1.2.3` `` | |
-| `size-limit` | lexer or evaluator | the literal or operation | ``result would exceed 65536 bits`` | ``:set exact_bits to raise the limit`` |
+| `size-limit` | lexer or evaluator | the literal or operation | ``result would exceed 65536 bits`` | ``:set exact_bits, or --exact-bits, to raise the limit`` |
 | `unknown-name` | parser | the word | ``unknown name `pie` `` | `did you mean `pi`?` (a builtin or unit word within edit distance 2); ``write `0xFF` `` after `0XFF` (§2.2.2) |
 | `unexpected-token` | parser | the token | ``unexpected `)` `` | expected tokens, if few; after a `to` target, to put the conversion in parentheses (§7.7); at a `;` or line break after a complete statement, that only one statement runs at a time, showing the input as a block `{ …; … }` if that is valid |
 | `expected-expression` | parser | the token where an expression was expected, or the end of the statement | `expected an expression` | |
@@ -32,7 +32,7 @@ Every failure in the core is a **diagnostic**, never a panic. A diagnostic has:
 | `unknown-variable` | evaluator | the variable | ``unknown variable `$y` `` | `no result yet` (for `$ans`); a close variable name |
 | `unknown-function` | evaluator | the function name | ``unknown function `#tx` `` | a close function name |
 | `domain` | evaluator | the call or operator | ``division by zero``, ``sqrt needs a non-negative argument, got -4``, ``factorial needs a non-negative integer, got 2.5``, ``band needs integers, got 2.5`` | when the divisor only agrees with 0 to `compare_digits` digits: `the divisor agrees with 0 to 100 digits` |
-| `undecidable` | evaluator, only with `compare strict` | the comparison or call | ``cannot decide whether the two sides are equal (they agree to 100 digits)`` | ``:set compare tolerant to accept an approximate decision`` |
+| `undecidable` | evaluator, only with `compare strict` | the comparison or call | ``cannot decide whether the two sides are equal (they agree to 100 digits)`` | ``:set compare tolerant, or --compare tolerant, to accept an approximate decision`` |
 | `dimension-mismatch` | evaluator | the operator or call | ``cannot add length and time`` | ``give the number a unit, such as 1 m`` (§7.10) |
 | `needs-dimensionless` | evaluator | the call | ``sin needs a dimensionless argument, got length`` | |
 | `invalid-power` | evaluator | the operator or call | ``sqrt needs even powers, got m¹`` | |
@@ -44,7 +44,7 @@ Every failure in the core is a **diagnostic**, never a panic. A diagnostic has:
 | `used-before-bound` | parser | the use | ``local `$b` is used before it is bound`` | `move the binding of $b earlier` |
 | `too-complex` | evaluator | the operation | `this value is too complex to compute (more than 10000 levels deep)` | `simplify the expression, or use fewer nested steps` |
 | `interrupted` | evaluator, REPL only | the whole statement | `interrupted` | |
-| `recursion-limit` | evaluator | the call that passed the limit | `recursion limit reached (256 calls deep)` | |
+| `recursion-limit` | evaluator | the call that passed the limit | `recursion limit reached (256 calls deep)` | ``check that the recursion stops; to allow deeper calls, :set max_depth, or --max-depth`` (the second part only below the highest limit, 10000) |
 
 Builtin arity is known in advance, so arity errors for builtins MUST be reported before
 evaluation starts.
