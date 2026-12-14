@@ -161,6 +161,9 @@ cannot be read.
   `:set precision`.
 - **`@N`** is the result of statement N, the number the prompt shows in brackets: `@3 * 2`.
   Failed statements, definitions and commands take numbers too, but have no result.
+- **Inputs:** in the REPL, a result that used variables or earlier results is followed by their
+  values, as `inputs: $r = 2, _ = 2`. `:set show_inputs off` turns this off, and
+  `:set show_inputs on` turns it on in scripts.
 - **Comments** start with `//`.
 
 A result shown without `≈` is exact. A result with `≈` is rounded for display only. See
@@ -308,6 +311,7 @@ the RC file. Options are the only way to change a setting for a single one-shot 
 | `exact_bits` | 1024–16777216 | 65536 | size limit for exact numbers |
 | `max_depth` | 1–10000 | 256 | limit for nested function calls |
 | `seed` | integer | random | seed for `randi` and `randf` |
+| `show_inputs` | `on`, `off` | `on` in the REPL, else `off` | after a result, show the values of the variables and earlier results it used |
 
 Other commands: `:help`, `:vars`, `:funcs`, `:unset`, `:clear` and `:quit` (`:q`).
 

@@ -236,6 +236,11 @@ fn set(args: &[Arg], end: Span) -> Result<Command, Diagnostic> {
         "compare_digits" => Setting::CompareDigits(narrow(number(settings::COMPARE_DIGITS)?)),
         "exact_bits" => Setting::ExactBits(narrow(number(settings::EXACT_BITS)?)),
         "max_depth" => Setting::MaxDepth(narrow(number(settings::MAX_DEPTH)?)),
+        "show_inputs" => match word.as_str() {
+            "on" => Setting::ShowInputs(true),
+            "off" => Setting::ShowInputs(false),
+            _ => return Err(choice(&["on", "off"])),
+        },
         _ => Setting::Seed(number(settings::SEED)?),
     };
     no_more(args, 2)?;

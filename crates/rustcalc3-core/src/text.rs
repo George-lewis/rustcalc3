@@ -12,7 +12,22 @@ use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 #[must_use]
 pub fn format_outcome(outcome: &Outcome) -> String {
     match outcome {
-        Outcome::Value { echo, value, .. } => format!("[ {echo} ] => {value}"),
+        Outcome::Value {
+            echo,
+            value,
+            inputs,
+            ..
+        } => {
+            let mut out = format!("[ {echo} ] => {value}");
+            if !inputs.is_empty() {
+                let list: Vec<String> = inputs
+                    .iter()
+                    .map(|(n, v)| crate::input_text(n, v))
+                    .collect();
+                let _ = write!(out, "\n  inputs: {}", list.join(", "));
+            }
+            out
+        }
         Outcome::Defined { echo } => format!("[ {echo} ]"),
         Outcome::Variables(list) if list.is_empty() => "No variables".to_owned(),
         Outcome::Variables(list) => list

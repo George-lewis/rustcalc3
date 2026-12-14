@@ -183,6 +183,52 @@ pub(crate) struct Env {
     pub results: VecDeque<(u64, Quantity)>,
 }
 
+/// Names and values in brief, for `show_inputs` (spec §5.6).
+type Inputs = Vec<(String, String)>;
+
+/// The most display columns an input value takes (spec §5.6).
+const INPUT_WIDTH: usize = 12;
+
+/// A value in at most [`INPUT_WIDTH`] columns, or a little more for `≈ ` (spec §5.6): its
+/// result text if it fits, else its exact form (`2√2`), else fewer digits. An approximate value
+/// starts with `≈ `.
+fn brief(q: &Quantity, uc: &crate::units::quantity::UnitCtx) -> String {
+    use unicode_width::UnicodeWidthStr as _;
+    let Ok(shown) = display::show(q, uc) else {
+        return "…".to_owned();
+    };
+    let text = shown.text;
+    if text.width() <= INPUT_WIDTH + 2 {
+        return text;
+    }
+    if let Some((exact, _)) = text.split_once(" ≈ ")
+        && exact.width() <= INPUT_WIDTH
+    {
+        return exact.to_owned();
+    }
+    let short = display::show_within(q, uc, INPUT_WIDTH).unwrap_or_else(|_| "…".to_owned());
+    if text.contains('≈') {
+        format!("≈ {short}")
+    } else {
+        short
+    }
+}
+
+/// The body is only a name, such as `$r` or `(_2)`: its value is the result, so no inputs are
+/// shown.
+fn is_one_name(body: &crate::syntax::ast::Body) -> bool {
+    use crate::syntax::ast::ExprKind;
+    let mut e = &body.result;
+    while let ExprKind::Group(inner) = &e.kind {
+        e = inner;
+    }
+    body.bindings.is_empty()
+        && matches!(
+            e.kind,
+            ExprKind::Variable(_) | ExprKind::Previous { .. } | ExprKind::StatementResult(_)
+        )
+}
+
 /// How many results `_N` can reach back (spec §3.5).
 pub(crate) const MAX_RESULTS: usize = 1000;
 
@@ -303,7 +349,10 @@ impl State {
             Stmt::ListFuncs => Ok(self.list_funcs()),
             Stmt::Expr(body) => {
                 let code = compile::body(&body, &[], 0);
-                let value = self.run(&code, statement)?;
+                let (value, mut inputs) = self.run(&code, statement)?;
+                if is_one_name(&body) {
+                    inputs.clear();
+                }
                 let (shown, note) = self.show(&value, whole)?;
                 self.env.set_ans(number, value);
                 Ok(Outcome::Value {
@@ -311,11 +360,15 @@ impl State {
                     value: shown.text,
                     plain: shown.plain,
                     note,
+                    inputs,
                 })
             }
             Stmt::Assign { name, body, .. } => {
                 let code = compile::body(&body, &[], 0);
-                let value = self.run(&code, statement)?;
+                let (value, mut inputs) = self.run(&code, statement)?;
+                if is_one_name(&body) {
+                    inputs.clear();
+                }
                 let (shown, note) = self.show(&value, whole)?;
                 self.env.vars.insert(name, value.clone());
                 self.env.set_ans(number, value);
@@ -324,6 +377,7 @@ impl State {
                     value: shown.text,
                     plain: shown.plain,
                     note,
+                    inputs,
                 })
             }
             Stmt::Define {
@@ -352,7 +406,9 @@ impl State {
         }
     }
 
-    fn run(&mut self, code: &Code, source: &str) -> Result<Quantity, Diagnostic> {
+    /// Runs a statement's code. With `show_inputs`, also returns the values it read from the
+    /// session (spec §5.6), shown in brief; otherwise none.
+    fn run(&mut self, code: &Code, source: &str) -> Result<(Quantity, Inputs), Diagnostic> {
         let mut machine = vm::Machine {
             env: &self.env,
             uc: self.unit_ctx(),
@@ -362,8 +418,16 @@ impl State {
             input_source: source,
             statement: self.next_statement,
             cleared: self.cleared,
+            inputs: self.config.show_inputs.then(Vec::new),
         };
-        machine.run()
+        let value = machine.run()?;
+        let inputs = machine.inputs.take().unwrap_or_default();
+        let uc = self.unit_ctx();
+        let inputs = inputs
+            .into_iter()
+            .map(|(name, q)| (name, brief(&q, &uc)))
+            .collect();
+        Ok((value, inputs))
     }
 
     fn list_vars(&self) -> Result<Outcome, Diagnostic> {
@@ -485,6 +549,10 @@ impl State {
                 self.rng = new_rng(Some(s));
                 "seed"
             }
+            Setting::ShowInputs(on) => {
+                c.show_inputs = on;
+                "show_inputs"
+            }
         }
     }
 
@@ -516,6 +584,7 @@ impl State {
             "compare_digits" => c.compare_digits.to_string(),
             "exact_bits" => c.exact_bits.to_string(),
             "max_depth" => c.max_depth.to_string(),
+            "show_inputs" => if c.show_inputs { "on" } else { "off" }.to_owned(),
             _ => c
                 .seed
                 .map_or_else(|| "random".to_owned(), |s| s.to_string()),

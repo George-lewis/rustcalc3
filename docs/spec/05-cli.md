@@ -58,6 +58,8 @@ over a `:set` in the RC file. A value out of range is a usage error.
   colours of the theme: `14:05:07 [3] 0.667 ❯ `. Line editing, history navigation and history
   search come from the line editor.
 - The examples in this spec show the prompt as `> `, and the continuation prompt as `... `.
+- The REPL turns the `show_inputs` setting on (§3.9, §5.6) before the RC file runs, so the RC
+  file and `:set` can turn it off.
 - **Colours while typing.** When colour is on for stdout (§5.7), the line being typed is shown in
   the colours of the theme (§5.10), and it is redrawn after each key. The line is split into
   tokens (§2.2), not parsed, so a line that is not finished is coloured too; a word is coloured
@@ -163,6 +165,32 @@ the line after it is output of the program, and makes the output look the same i
 A command without output, such as `:quit`, prints nothing.
 
 A result that is marked approximately decided is followed by a note on **stderr** (§6.4).
+
+**Inputs.** With the `show_inputs` setting on (§3.9), an expression or assignment is followed
+by a line, indented by two spaces, that lists the values it read from the session:
+
+```
+> :set show_inputs on
+[ :set show_inputs on ] => show_inputs = on
+> $r = 2
+[ $r = 2 ] => 2
+> pi * $r^2 + _
+[ π × $r^2 + _ ] => ≈ 14.56637061
+  inputs: $r = 2, _ = 2
+```
+
+- The inputs are `$` variables (including `$ans`), `_N` and `@N` (§3.5), each once, in the
+  order the statement first read them, written as in the statement.
+- Names that the statement does not read from the session are not listed: block bindings
+  (§2.5.2), parameters, and names read inside a user function that the statement calls.
+- There is no line if the statement reads nothing from the session, or if its body is only one
+  name (`$r`, `$y = $r`), whose value is the result.
+- Each value is shown in brief: its result text (§3.2.1) if it fits in 14 columns, otherwise its
+  exact form if that fits in 12 (`2√2`), otherwise a rounded decimal in 12 columns. An
+  approximate value is written with `≈` in place of `=`: `_ ≈ 0.3333333333`.
+- The REPL turns `show_inputs` on when it starts, before the RC file runs (§5.3). In every other
+  mode it is off unless set. Without `--echo`, script and one-shot modes print only the plain
+  value, with no inputs.
 
 `<value>` uses the result format (§3.2.1). `<echo>` uses the canonical rendering (§2.7).
 

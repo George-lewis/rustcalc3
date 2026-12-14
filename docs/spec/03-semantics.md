@@ -595,6 +595,7 @@ not know either is an *unknown command* error, with a hint from both lists of na
 | `:set` | session | `exact_bits N` | size limit for exact numbers (1024–16777216, §3.1) | `exact_bits = N` |
 | `:set` | session | `max_depth N` | sets the recursion limit (1–10000) | `max_depth = N` |
 | `:set` | session | `seed N` | seeds the random number generator again (§3.8) | `seed = N` |
+| `:set` | session | `show_inputs on` / `show_inputs off` | show the values that a result read from the session (§5.6). Off by default; the REPL turns it on (§5.3) | `show_inputs = on` |
 
 `:set` with no arguments lists every setting, in the order of the table above. The `seed` line shows
 `seed = random` if no seed was set.

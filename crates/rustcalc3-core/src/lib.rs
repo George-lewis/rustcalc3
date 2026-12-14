@@ -79,6 +79,8 @@ pub struct Config {
     pub max_depth: u32,
     /// `None` seeds from OS entropy (spec §3.8).
     pub seed: Option<u64>,
+    /// Show the values that a result read from the session, such as `$r = 2` (spec §5.6).
+    pub show_inputs: bool,
 }
 
 impl Default for Config {
@@ -93,6 +95,7 @@ impl Default for Config {
             exact_bits: 65_536,
             max_depth: 256,
             seed: None,
+            show_inputs: false,
         }
     }
 }
@@ -112,6 +115,10 @@ pub enum Outcome {
         /// with its units: `0.6666666667`, `2.828427125`, `5 km`.
         plain: String,
         note: Option<String>,
+        /// With `show_inputs` (spec §5.6): the values that the statement read from the session,
+        /// in the order first read, as written (`$r`, `_2`, `@5`) and shown in brief (`2`).
+        /// Empty if the statement is only one name.
+        inputs: Vec<(String, String)>,
     },
     /// A function definition: its echo.
     Defined { echo: Rendered },
@@ -131,6 +138,22 @@ pub enum Outcome {
         argument: String,
         argument_span: Span,
     },
+}
+
+/// One of [`Outcome::Value`]'s inputs, split for colouring (spec §5.6): the name, the relation
+/// (`≈` for an approximate value, otherwise `=`) and the value.
+#[must_use]
+pub fn input_parts<'a>(name: &'a str, value: &'a str) -> (&'a str, &'static str, &'a str) {
+    match value.strip_prefix("≈ ") {
+        Some(rest) => (name, "≈", rest),
+        None => (name, "=", value),
+    }
+}
+
+/// `$r = 2`, or `_ ≈ 0.3333333333`.
+pub(crate) fn input_text(name: &str, value: &str) -> String {
+    let (name, relation, value) = input_parts(name, value);
+    format!("{name} {relation} {value}")
 }
 
 /// The *unknown command* error for `:name` (spec §6.1), for a program that does not know a

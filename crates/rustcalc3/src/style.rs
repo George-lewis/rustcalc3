@@ -51,12 +51,39 @@ impl Painter {
         }
         let t = self.theme;
         match outcome {
-            Outcome::Value { echo, value, .. } => {
-                format!(
+            Outcome::Value {
+                echo,
+                value,
+                inputs,
+                ..
+            } => {
+                let mut out = format!(
                     "[ {} ] => {}",
                     rendered(t, echo, false),
                     t.paint(Part::Result, value)
-                )
+                );
+                // The values the statement read (spec §5.6).
+                if !inputs.is_empty() {
+                    let list: Vec<String> = inputs
+                        .iter()
+                        .map(|(name, value)| {
+                            let (name, relation, value) = rustcalc3_core::input_parts(name, value);
+                            format!(
+                                "{} {} {}",
+                                variable(t, name),
+                                t.paint(Part::Operator, relation),
+                                t.paint(Part::Result, value)
+                            )
+                        })
+                        .collect();
+                    let comma = t.paint(Part::Punctuation, ",");
+                    out = format!(
+                        "{out}\n  {} {}",
+                        t.paint(Part::Hint, "inputs:"),
+                        list.join(&format!("{comma} "))
+                    );
+                }
+                out
             }
             Outcome::Defined { echo } => format!("[ {} ]", rendered(t, echo, true)),
             Outcome::Variables(list) if !list.is_empty() => list

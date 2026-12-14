@@ -31,6 +31,26 @@ pub(crate) struct Machine<'a> {
     pub statement: u64,
     /// The number of the last `:clear`, or 0.
     pub cleared: u64,
+    /// With `show_inputs`, the values the input statement read from the session, each name
+    /// once, in the order first read (spec §5.6). Reads inside called functions are not kept.
+    pub inputs: Option<Vec<(String, Quantity)>>,
+}
+
+/// Keeps a value that the input statement read from the session (spec §5.6).
+fn record(
+    inputs: &mut Option<Vec<(String, Quantity)>>,
+    frames: &[Activation],
+    name: impl FnOnce() -> String,
+    value: &Quantity,
+) {
+    let Some(list) = inputs else { return };
+    if frames.last().is_some_and(|f| f.function.is_some()) {
+        return;
+    }
+    let name = name();
+    if !list.iter().any(|(n, _)| *n == name) {
+        list.push((name, value.clone()));
+    }
 }
 
 /// An active body: the input statement, or a user function call.
@@ -368,6 +388,7 @@ impl Machine<'_> {
             }
             Instr::Global(name, span) => {
                 if let Some(v) = self.env.vars.get(&name) {
+                    record(&mut self.inputs, frames, || format!("${name}"), v);
                     stack.push(v.clone());
                 } else {
                     let mut d = Diagnostic::new(
@@ -385,10 +406,15 @@ impl Machine<'_> {
                 }
             }
             Instr::StatementResult(n, span) => {
-                stack.push(self.statement_result(n, span)?);
+                let v = self.statement_result(n, span)?;
+                record(&mut self.inputs, frames, || format!("@{n}"), &v);
+                stack.push(v);
             }
             Instr::Previous { back, bare, span } => {
-                stack.push(self.previous(back, bare, span)?);
+                let v = self.previous(back, bare, span)?;
+                let name = || crate::syntax::render::previous_name(back, bare);
+                record(&mut self.inputs, frames, name, &v);
+                stack.push(v);
             }
             Instr::Neg(span) => {
                 let v = pop(stack);

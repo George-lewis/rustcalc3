@@ -481,3 +481,41 @@ fn statement_results() {
     assert_eq!(hint(&mut s, "@1"), "`:clear` at statement 16 forgot it");
     assert!(eval(&["@x"]).contains("`@x` is not a statement number"));
 }
+
+/// `show_inputs`: the values a result read from the session, in brief (spec §5.6).
+#[test]
+fn show_inputs() {
+    // Off by default.
+    assert_eq!(eval(&["$r = 2", "$r + 1"]), "[ $r + 1 ] => 3");
+    let mut s = session();
+    let out = run(
+        &mut s,
+        &[":set show_inputs on", "$r = 2", "pi * $r^2 + $r + _"],
+    );
+    assert_eq!(
+        out,
+        "[ π × $r^2 + $r + _ ] => ≈ 16.56637061\n  inputs: $r = 2, _ = 2"
+    );
+    // Exact forms when short; `≈` for approximate values; @N too.
+    let out = run(&mut s, &["sqrt 8", "1/3", "$p = pi", "_ + _2 + $p + @4"]);
+    assert!(
+        out.ends_with("inputs: _ = π, _2 ≈ 0.3333333333, $p = π, @4 = 2√2"),
+        "{out}"
+    );
+    // One name alone, its own value: no inputs. Nor for block locals and reads in functions.
+    assert_eq!(run(&mut s, &["$r"]), "[ $r ] => 2");
+    assert_eq!(run(&mut s, &["$y = ($r)"]), "[ $y = ($r) ] => 2");
+    let out = run(&mut s, &["#f $x = $x + $r", "{ $a = 3; #f($a) }"]);
+    assert_eq!(out, "[ { $a = 3; #f($a) } ] => 5");
+    // Long values are cut.
+    let out = run(&mut s, &["$big = 2^100", "$big + 0"]);
+    assert!(out.ends_with("inputs: $big ≈ 1.2676506e30"), "{out}");
+    assert_eq!(
+        run(&mut s, &[":set show_inputs off", "$r + 1"]),
+        "[ $r + 1 ] => 3"
+    );
+    assert_eq!(
+        run(&mut s, &[":set show_inputs"]).lines().next().unwrap(),
+        "error: `:set show_inputs` needs a value"
+    );
+}

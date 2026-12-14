@@ -12,6 +12,7 @@ const TEMPLATE: &str = "\
 // $g = 9.80665              // standard gravity
 // #fall $t = $g $t^2 / 2    // distance fallen in $t seconds
 // :set precision 12
+// :set show_inputs off      // do not list the values a result used
 ";
 
 pub(crate) fn dirs() -> Option<ProjectDirs> {

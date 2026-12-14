@@ -14,6 +14,7 @@ pub(crate) enum Setting {
     ExactBits(u32),
     MaxDepth(u32),
     Seed(u64),
+    ShowInputs(bool),
 }
 
 /// The setting names, in the order of spec §3.9 (`:set` lists them in this order).
@@ -27,6 +28,7 @@ pub(crate) const NAMES: &[&str] = &[
     "exact_bits",
     "max_depth",
     "seed",
+    "show_inputs",
 ];
 
 /// The inclusive range of each numeric setting (spec §3.9).

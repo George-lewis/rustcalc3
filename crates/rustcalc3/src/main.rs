@@ -47,7 +47,13 @@ fn start(args: &cli::Args) -> u8 {
     };
     // One theme for the whole run.
     let painter = Painter::new(args.color, Box::leak(Box::new(theme)));
-    let mut session = Session::new(Config::default());
+    // Inputs are shown by default only in the REPL (spec §5.6). The RC file and options can
+    // change that.
+    let repl = args.expression.is_empty() && args.file.is_none() && std::io::stdin().is_terminal();
+    let mut session = Session::new(Config {
+        show_inputs: repl,
+        ..Config::default()
+    });
     // Settings given as options apply to the RC file too, and again after it, so that they
     // win over it. The values were checked when the options were parsed, so these commands
     // cannot fail.
