@@ -438,3 +438,46 @@ fn earlier_results_are_capped() {
     let out = run(&mut s, &[&format!("_{}", n + 2)]);
     assert!(out.contains("only the last 1000 results are kept"), "{out}");
 }
+
+/// `@N`: the result of statement N. Every statement but an empty one takes a number (spec §3.5).
+#[test]
+fn statement_results() {
+    let mut s = session();
+    assert_eq!(s.next_statement(), 1);
+    for statement in [
+        "6 * 7",
+        "",
+        "// a comment",
+        "1/0",
+        "$r = 2",
+        "#f $x = $x",
+        ":vars",
+    ] {
+        let _ = s.execute(statement);
+    }
+    assert_eq!(s.next_statement(), 6);
+    assert_eq!(run(&mut s, &["@1 + @3"]), "[ @1 + @3 ] => 44");
+    assert_eq!(run(&mut s, &["@6 * 2"]), "[ @6 × 2 ] => 88");
+    let hint = |s: &mut Session, input: &str| {
+        let out = run(s, &[input]);
+        out.lines()
+            .find_map(|l| l.trim().strip_prefix("hint: "))
+            .unwrap_or_else(|| panic!("no hint: {out}"))
+            .to_owned()
+    };
+    assert_eq!(hint(&mut s, "@2"), "statement 2 has no result");
+    assert_eq!(hint(&mut s, "@4"), "statement 4 has no result");
+    assert_eq!(hint(&mut s, "@0"), "statements are numbered from 1");
+    assert_eq!(hint(&mut s, "@11"), "this is statement 11");
+    assert_eq!(hint(&mut s, "@99"), "this is statement 12");
+    // The value is kept, not its text.
+    run(&mut s, &["sin 1"]);
+    let out = run(&mut s, &[":set precision 30", "@13"]);
+    assert!(
+        out.ends_with("[ @13 ] => ≈ 0.84147098480789650665250232163"),
+        "{out}"
+    );
+    run(&mut s, &[":clear"]);
+    assert_eq!(hint(&mut s, "@1"), "`:clear` at statement 16 forgot it");
+    assert!(eval(&["@x"]).contains("`@x` is not a statement number"));
+}

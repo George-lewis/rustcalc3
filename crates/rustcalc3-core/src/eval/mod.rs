@@ -31,7 +31,8 @@ use std::thread;
 /// pages that are used take memory.
 const STACK_SIZE: usize = 64 * 1024 * 1024;
 
-type Reply = (Result<Outcome, Diagnostic>, Config);
+/// A statement's result, the settings after it, and the number of the next statement.
+type Reply = (Result<Outcome, Diagnostic>, Config, u64);
 
 /// A request to the evaluation thread.
 #[derive(Debug)]
@@ -76,7 +77,7 @@ impl Runner {
                     let answer = match request {
                         Request::Execute(statement) => {
                             let result = state.execute(&statement);
-                            Answer::Execute((result, state.config.clone()))
+                            Answer::Execute((result, state.config.clone(), state.next_statement))
                         }
                         Request::Summary { ans_width } => Answer::Summary(state.summary(ans_width)),
                     };
@@ -118,7 +119,7 @@ impl Runner {
             Runner::Here(state) => match request {
                 Request::Execute(statement) => {
                     let result = state.execute(&statement);
-                    Answer::Execute((result, state.config.clone()))
+                    Answer::Execute((result, state.config.clone(), state.next_statement))
                 }
                 Request::Summary { ans_width } => Answer::Summary(state.summary(ans_width)),
             },
@@ -177,20 +178,22 @@ pub(crate) struct Function {
 pub(crate) struct Env {
     pub vars: BTreeMap<String, Quantity>,
     pub funcs: BTreeMap<String, Rc<Function>>,
-    /// The latest results, oldest first; the last is `$ans` (spec §3.5).
-    pub results: VecDeque<Quantity>,
+    /// The latest results with the numbers of their statements, oldest first; the last is
+    /// `$ans` (spec §3.5).
+    pub results: VecDeque<(u64, Quantity)>,
 }
 
 /// How many results `_N` can reach back (spec §3.5).
 pub(crate) const MAX_RESULTS: usize = 1000;
 
 impl Env {
-    /// Sets `$ans` to a statement's result, and keeps it for `_N` (spec §3.5).
-    fn set_ans(&mut self, value: Quantity) {
+    /// Sets `$ans` to the result of statement `number`, and keeps it for `_N` and `@N` (spec
+    /// §3.5).
+    fn set_ans(&mut self, number: u64, value: Quantity) {
         if self.results.len() == MAX_RESULTS {
             self.results.pop_front();
         }
-        self.results.push_back(value.clone());
+        self.results.push_back((number, value.clone()));
         self.vars.insert("ans".to_owned(), value);
     }
 }
@@ -201,6 +204,10 @@ pub(crate) struct State {
     pub config: Config,
     pub env: Env,
     pub rng: ChaCha8Rng,
+    /// The number of the next non-empty statement, from 1 (spec §3.5).
+    pub next_statement: u64,
+    /// The number of the last `:clear`, which forgot the results before it.
+    pub cleared: u64,
 }
 
 fn new_rng(seed: Option<u64>) -> ChaCha8Rng {
@@ -217,6 +224,8 @@ impl State {
             config,
             env: Env::default(),
             rng,
+            next_statement: 1,
+            cleared: 0,
         }
     }
 
@@ -272,7 +281,18 @@ impl State {
         Ok((shown, note))
     }
 
+    /// Runs a statement. Every statement but an empty one gets the next number, whether it
+    /// succeeds or not (spec §3.5).
     pub(crate) fn execute(&mut self, statement: &str) -> Result<Outcome, Diagnostic> {
+        let result = self.execute_numbered(statement);
+        if !matches!(result, Ok(Outcome::Empty)) {
+            self.next_statement += 1;
+        }
+        result
+    }
+
+    fn execute_numbered(&mut self, statement: &str) -> Result<Outcome, Diagnostic> {
+        let number = self.next_statement;
         let stmt = parser::parse(statement)?;
         let echo = render::statement(&stmt);
         let whole = Span::new(0, statement.chars().count());
@@ -285,7 +305,7 @@ impl State {
                 let code = compile::body(&body, &[], 0);
                 let value = self.run(&code, statement)?;
                 let (shown, note) = self.show(&value, whole)?;
-                self.env.set_ans(value);
+                self.env.set_ans(number, value);
                 Ok(Outcome::Value {
                     echo: echo.unwrap_or_default(),
                     value: shown.text,
@@ -298,7 +318,7 @@ impl State {
                 let value = self.run(&code, statement)?;
                 let (shown, note) = self.show(&value, whole)?;
                 self.env.vars.insert(name, value.clone());
-                self.env.set_ans(value);
+                self.env.set_ans(number, value);
                 Ok(Outcome::Value {
                     echo: echo.unwrap_or_default(),
                     value: shown.text,
@@ -340,6 +360,8 @@ impl State {
             rng: &mut self.rng,
             input: code,
             input_source: source,
+            statement: self.next_statement,
+            cleared: self.cleared,
         };
         machine.run()
     }
@@ -374,6 +396,7 @@ impl State {
             Command::Funcs => self.list_funcs(),
             Command::Clear => {
                 self.env = Env::default();
+                self.cleared = self.next_statement;
                 Outcome::Message("Cleared".to_owned())
             }
             Command::Unset(names) => {

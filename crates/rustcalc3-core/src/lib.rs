@@ -165,6 +165,7 @@ pub struct Session {
     config: Config,
     runner: eval::Runner,
     interrupter: Interrupter,
+    next_statement: u64,
 }
 
 impl Session {
@@ -175,6 +176,7 @@ impl Session {
             runner: eval::Runner::new(config.clone(), &interrupter),
             config,
             interrupter,
+            next_statement: 1,
         }
     }
 
@@ -199,9 +201,17 @@ impl Session {
     /// that the random number generator may have advanced (spec §3.3).
     pub fn execute(&mut self, statement: &str) -> Result<Outcome, Diagnostic> {
         self.interrupter.clear();
-        let (result, config) = self.runner.execute(statement);
+        let (result, config, next_statement) = self.runner.execute(statement);
         self.config = config;
+        self.next_statement = next_statement;
         result
+    }
+
+    /// The number of the next statement. Every statement that is not empty takes a number, from
+    /// 1, and `@N` is the result of statement N (spec §3.5).
+    #[must_use]
+    pub fn next_statement(&self) -> u64 {
+        self.next_statement
     }
 
     /// `$ans` in at most `ans_width` display columns (0 for no limit), and the numbers of

@@ -150,6 +150,8 @@ impl Lexer {
                 self.word();
             } else if c == '$' || c == '#' {
                 self.sigil(c);
+            } else if c == '@' {
+                self.statement_result();
             } else {
                 self.symbol(c);
             }
@@ -440,6 +442,27 @@ impl Lexer {
         );
     }
 
+    /// `@N`: the result of statement N (spec §2.2.4, §3.5).
+    fn statement_result(&mut self) {
+        let start = self.pos;
+        self.pos += 1;
+        let end = self.take_while(is_ident_continue);
+        let digits = self.text(start + 1, end);
+        if !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) {
+            let number = digits.parse().unwrap_or(u64::MAX);
+            self.push(TokenKind::StatementResult(number), start);
+        } else if digits.is_empty() {
+            self.pos = start;
+            self.unexpected(start);
+        } else {
+            self.error(
+                Kind::UnexpectedCharacter,
+                format!("`@{digits}` is not a statement number; write `@` and digits, as `@5`"),
+                start,
+            );
+        }
+    }
+
     fn unexpected(&mut self, start: usize) {
         self.pos += 1;
         let c = self.chars[start];
@@ -495,6 +518,7 @@ mod tests {
             TokenKind::Unit(u) => format!("unit:{}", u.unit.symbol()),
             TokenKind::Word(w) => format!("word:{w}"),
             TokenKind::Previous { back, bare } => format!("prev:{back}:{bare}"),
+            TokenKind::StatementResult(n) => format!("at:{n}"),
             TokenKind::Superscript(s) => {
                 format!("sup:{}{}", if s.negative { "-" } else { "" }, s.digits)
             }
@@ -673,6 +697,8 @@ mod tests {
             toks("@"),
             ["error:unexpected-character:unexpected character `@`"]
         );
+        assert_eq!(toks("@12"), ["at:12"]);
+        assert_eq!(toks("2@3"), ["num:2", "at:3"]);
         assert_eq!(
             toks("1 @ 2"),
             [

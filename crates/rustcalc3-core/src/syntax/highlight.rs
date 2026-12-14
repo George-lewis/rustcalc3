@@ -75,7 +75,7 @@ fn tokens(source: &str, definition: bool) -> Vec<(Range<usize>, Highlight)> {
                 pieces.push((span.start + 1..span.end, Highlight::UserFunction));
                 continue;
             }
-            TokenKind::Previous { .. } => Highlight::Variable,
+            TokenKind::Previous { .. } | TokenKind::StatementResult(_) => Highlight::Variable,
             TokenKind::Dollar => Highlight::VariableSigil,
             TokenKind::Hash => Highlight::UserFunctionSigil,
             TokenKind::Keyword(_) | TokenKind::Arrow => Highlight::Keyword,

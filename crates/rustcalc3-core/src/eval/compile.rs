@@ -38,6 +38,8 @@ pub(crate) enum Instr {
     /// A session variable, without `$`.
     Global(String, Span),
     /// An earlier result, `back` results ago (spec §3.5).
+    /// The result of statement N (spec §3.5).
+    StatementResult(u64, Span),
     Previous {
         back: usize,
         bare: bool,
@@ -201,6 +203,9 @@ impl Compiler {
                     Instr::Global(name.clone(), span)
                 };
                 self.emit(instr);
+            }
+            ExprKind::StatementResult(n) => {
+                self.emit(Instr::StatementResult(*n, span));
             }
             ExprKind::Previous { back, bare } => {
                 self.emit(Instr::Previous {

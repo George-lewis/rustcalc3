@@ -47,7 +47,9 @@ continuation_prompt = "{dim}{depth}...{reset} "
 ```
 
 Both keys are optional. The defaults are `"> "` and `"... "`. (The continuation prompt was `"… "`,
-with U+2026, when this record was written. It was later changed to three ASCII full stops.) There is no command-line option: the prompt is only shown by the REPL, so the config file
+with U+2026, when this record was written. It was later changed to three ASCII full stops.)
+Later still, the defaults became templates that show the time, the statement number, the status,
+`{ans}` and the block depth (§5.10). There is no command-line option: the prompt is only shown by the REPL, so the config file
 is enough.
 
 ### Syntax

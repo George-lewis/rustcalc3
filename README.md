@@ -159,6 +159,8 @@ cannot be read.
 - **`_`** is the same as `$ans`, and **`_2`**, **`_3`**, … reach further back: `_2` is the result
   before the last. The exact values are kept, so an earlier result shows more digits after
   `:set precision`.
+- **`@N`** is the result of statement N, the number the prompt shows in brackets: `@3 * 2`.
+  Failed statements, definitions and commands take numbers too, but have no result.
 - **Comments** start with `//`.
 
 A result shown without `≈` is exact. A result with `≈` is rounded for display only. See
@@ -379,13 +381,24 @@ RC file.
   `~/.local/state/rustcalc3/history`), up to 1000 entries.
 - **Colours while typing:** the line is coloured as you type, with the theme's colours. When
   the cursor is next to a bracket, it and its partner are marked.
-- **Blocks:** after an open `{`, the prompt changes to `... ` until the block is closed.
+- **The prompt** shows the time, the number of the next statement, `✗` after an error, and the
+  last result: `14:05:07 [3] 0.667 ❯`. You can change it (below).
+- **Blocks:** after an open `{`, the prompt shows how many blocks are open, as `1... ❯`, until
+  the block is closed.
 - **Ctrl-C** clears the line, or stops a long calculation. The session is not changed.
 - **Ctrl-D** on an empty line, or `:quit`, exits.
 
 ### Custom prompts
 
-Set `prompt` and `continuation_prompt` in the config file. Brace groups add values and styles:
+Set `prompt` and `continuation_prompt` in the config file. Brace groups add values and styles.
+The default prompts are:
+
+```toml
+prompt = "{@paren}{time} [{@number}{n}{@paren}]{reset} {@error}{status}{reset}{@result}{ans}{reset} {@keyword}❯{reset} "
+continuation_prompt = "{@paren}{depth}...{reset} {@keyword}❯{reset} "
+```
+
+A shorter one:
 
 ```toml
 prompt = "{dim}{time:%H:%M}{reset} {@hint}{status}{reset}{@result}{ans}{reset} > "

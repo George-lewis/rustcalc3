@@ -13,7 +13,7 @@ Every failure in the core is a **diagnostic**, never a panic. A diagnostic has:
 
 | Kind | Raised by | Span | Message (example) | Hints |
 |---|---|---|---|---|
-| `unexpected-character` | lexer | the character | ``unexpected character `@` `` | |
+| `unexpected-character` | lexer | the character, or `@` and the word after it | ``unexpected character `@` ``, `` `@x` is not a statement number; write `@` and digits, as `@5` `` | |
 | `malformed-number` | lexer | the whole run | ``malformed number `1.2.3` `` | |
 | `size-limit` | lexer or evaluator | the literal or operation | ``result would exceed 65536 bits`` | ``:set exact_bits, or --exact-bits, to raise the limit`` |
 | `unknown-name` | parser | the word | ``unknown name `pie` `` | `did you mean `pi`?` (a builtin or unit word within edit distance 2); ``write `0xFF` `` after `0XFF` (§2.2.2) |
@@ -29,7 +29,7 @@ Every failure in the core is a **diagnostic**, never a panic. A diagnostic has:
 | `unknown-command` | parser | the command name | ``unknown command `:frobnicate` `` | a close command name |
 | `invalid-argument` | parser or session | the argument, or the end of the line if one is missing | ``precision must be between 1 and 1000, got 0`` | |
 | `arity` | parser (builtins), evaluator (user functions) | the call | ``#hyp takes 2 arguments, got 1`` | ``write `#hyp(a, b)` `` when a paren-less form was used |
-| `unknown-variable` | evaluator | the variable, or `_N` | ``unknown variable `$y` ``, ``no result `_5` `` (§3.5) | `no result yet` (for `$ans` or `_N` before any result); for `_N`: how many results there are, that only the last 1000 are kept, or for `_0` that `_1` is the last; a close variable name |
+| `unknown-variable` | evaluator | the variable, `_N` or `@N` | ``unknown variable `$y` ``, ``no result `_5` ``, ``no result `@5` `` (§3.5) | `no result yet` (for `$ans` or `_N` before any result); for `_N`: how many results there are, that only the last 1000 are kept, or for `_0` that `_1` is the last; for `@N`: that statement N has no result, the number of the current statement, that only the last 1000 are kept, which `:clear` forgot it, or for `@0` that statements are numbered from 1; a close variable name |
 | `unknown-function` | evaluator | the function name | ``unknown function `#tx` `` | when the name is a builtin: `` `randint` is a builtin function: write it without `#`, as `randint(…)` `` (or the same for a builtin constant); otherwise a close function name |
 | `domain` | evaluator | the call or operator | ``division by zero``, ``sqrt needs a non-negative argument, got -4``, ``factorial needs a non-negative integer, got 2.5``, ``band needs integers, got 2.5`` | when the divisor only agrees with 0 to `compare_digits` digits: `the divisor agrees with 0 to 100 digits` |
 | `undecidable` | evaluator, only with `compare strict` | the comparison or call | ``cannot decide whether the two sides are equal (they agree to 100 digits)`` | ``:set compare tolerant, or --compare tolerant, to accept an approximate decision`` |

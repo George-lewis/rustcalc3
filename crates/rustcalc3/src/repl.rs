@@ -51,8 +51,7 @@ pub(crate) fn run(
     err: &mut dyn Write,
 ) {
     let mut statement = String::new();
-    // For `{n}` and `{status}`.
-    let mut number = 1;
+    // For `{status}`. `{n}` comes from the session, which numbers statements (spec §3.5).
     let mut failed = false;
     loop {
         // The continuation prompt while a block is open (spec §5.3).
@@ -62,6 +61,7 @@ pub(crate) fn run(
             &prompts.continuation
         };
         let config = session.config().clone();
+        let number = session.next_statement();
         let mut summary = |width| session.summary(width);
         let mut context = Context {
             now: jiff::ZonedDateTime::now(),
@@ -85,7 +85,6 @@ pub(crate) fn run(
                 let result = session.execute(&statement);
                 if !matches!(result, Ok(Outcome::Empty)) {
                     reader.remember(&statement, err);
-                    number += 1;
                     failed = result.is_err();
                 }
                 let command = result.as_ref().ok().and_then(crate::commands::parse);
@@ -297,8 +296,8 @@ mod tests {
 
     fn default_prompts() -> Prompts {
         Prompts {
-            main: Template::parse(crate::prompt::DEFAULT).unwrap(),
-            continuation: Template::parse(crate::prompt::DEFAULT_CONTINUATION).unwrap(),
+            main: Template::parse("> ").unwrap(),
+            continuation: Template::parse("... ").unwrap(),
         }
     }
 

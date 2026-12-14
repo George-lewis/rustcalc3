@@ -69,6 +69,8 @@ pub(crate) enum TokenKind {
         back: usize,
         bare: bool,
     },
+    /// `@N`: the result of statement N (spec §3.5).
+    StatementResult(u64),
     /// Any other word. The parser reports it (spec §2.2.4).
     Word(String),
     LParen,

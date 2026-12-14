@@ -7,9 +7,14 @@ use crate::theme::{self, Part, Theme};
 use jiff::ZonedDateTime;
 use rustcalc3_core::{Compare, Config, Display, Summary, UnitDisplay};
 
-/// The default prompts (spec §5.3).
-pub(crate) const DEFAULT: &str = "> ";
-pub(crate) const DEFAULT_CONTINUATION: &str = "... ";
+/// The default prompts (spec §5.3, §5.10.1): the time and the statement number, a mark after a
+/// failure, the last result, and `❯`; while a block is open, the depth and `...`. Colours come
+/// from the theme.
+pub(crate) const DEFAULT: &str = "{@paren}{time} [{@number}{n}{@paren}]{reset} {@error}{status}{reset}{@result}{ans}{reset} {@keyword}❯{reset} ";
+pub(crate) const DEFAULT_CONTINUATION: &str = "{@paren}{depth}...{reset} {@keyword}❯{reset} ";
+
+/// A prompt for when a default does not parse, which a test rules out.
+const FALLBACK: &str = "> ";
 
 /// The width of `{ans}` without an argument.
 const ANS_WIDTH: usize = 5;
@@ -52,7 +57,7 @@ pub(crate) struct Template {
 pub(crate) struct Context<'a> {
     pub now: ZonedDateTime,
     /// The number of the next statement, from 1.
-    pub number: usize,
+    pub number: u64,
     /// The last statement failed.
     pub failed: bool,
     /// Open blocks.
@@ -267,8 +272,10 @@ pub(crate) fn templates(
     warn: &mut dyn FnMut(String),
 ) -> (Template, Template) {
     let mut load = |key: &str, text: Option<&str>, default: &str| {
-        let default = || Template {
-            pieces: vec![Piece::Text(default.to_owned())],
+        let default = || {
+            Template::parse(default).unwrap_or_else(|_| Template {
+                pieces: vec![Piece::Text(FALLBACK.to_owned())],
+            })
         };
         match text.map(Template::parse) {
             Some(Ok(template)) => template,
@@ -385,6 +392,21 @@ mod tests {
             warnings[0].contains("`prompt`: unknown placeholder"),
             "{warnings:?}"
         );
+    }
+
+    /// The defaults parse, and show the time, the number, the last result and the depth.
+    #[test]
+    fn default_prompts() {
+        assert_eq!(
+            render(DEFAULT),
+            "19:54:07 [7] 0.667 ❯ ",
+            "with no failure and a result"
+        );
+        assert_eq!(
+            render_with(DEFAULT, true, false).0,
+            "19:54:07 [7] ✗ 0.667 ❯ "
+        );
+        assert_eq!(render(DEFAULT_CONTINUATION), "2... ❯ ");
     }
 
     #[test]

@@ -360,6 +360,17 @@ set to, in order. `_N` is the result N results back: `_1` is the last one, the s
 - `:clear` forgets the earlier results, as it removes `$ans`.
 - The echo shows `_` and `_N` as written.
 
+**Statement numbers.** The session numbers its statements from 1. Every statement that is not
+empty (§2.1) takes the next number, whether it succeeds or fails: expressions, assignments,
+definitions and commands, and the statements of the RC file and of loaded files (§5.11). `:clear`
+does not reset the numbers. The REPL prompt can show the next number (`{n}`, §5.10.1).
+
+`@N` is the result of statement N, from the same 1000 results that `_N` uses. It has the same
+rules as `_N`: no precision is lost, it is read when it is evaluated, it cannot be assigned, and
+the echo shows it as written. It is an *unknown variable* error (§6.1) when statement N has no
+result (it failed, or was not an expression or assignment), has not run yet, is older than the
+results kept, or was before a `:clear`.
+
 ```
 > 6 × 7
 [ 6 × 7 ] => 42
@@ -372,6 +383,8 @@ error: no result `_5`
   _5
   ^^
   hint: there are only 3 results so far
+> @1 + @3
+[ @1 + @3 ] => 126
 ```
 
 ## 3.6 User functions

@@ -77,6 +77,7 @@ fn expr(e: &Expr, groups: bool) -> String {
         ExprKind::Unit(u) => format!("unit:{}", u.unit().symbol()),
         ExprKind::Constant(c) => format!("{c:?}"),
         ExprKind::Variable(v) => format!("${v}"),
+        ExprKind::StatementResult(n) => format!("@{n}"),
         ExprKind::Previous { back, bare } => crate::syntax::render::previous_name(*back, *bare),
         ExprKind::Group(inner) if groups => format!("(group {})", t(inner)),
         ExprKind::Group(inner) => t(inner),

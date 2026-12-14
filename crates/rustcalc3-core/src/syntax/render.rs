@@ -161,6 +161,7 @@ impl Out {
             ExprKind::Unit(u) => self.push(Role::Unit, unit_text(u, false)),
             ExprKind::Constant(c) => self.push(Role::Constant, constant(*c)),
             ExprKind::Variable(name) => self.push(Role::Variable, format!("${name}")),
+            ExprKind::StatementResult(n) => self.push(Role::Variable, format!("@{n}")),
             ExprKind::Previous { back, bare } => {
                 self.push(Role::Variable, previous_name(*back, *bare));
             }

@@ -53,8 +53,11 @@ over a `:set` in the RC file. A value out of range is a usage error.
 ## 5.3 REPL
 
 - Before the first prompt, the RC file runs (§5.5).
-- The prompt is `> `, or the `prompt` template of the config file (§5.10.1). Line editing,
-  history navigation and history search come from the line editor.
+- The prompt is the `prompt` template of the config file (§5.10.1). By default it shows the
+  time, the number of the next statement, `✗` after a failure, the last result, and `❯`, in the
+  colours of the theme: `14:05:07 [3] 0.667 ❯ `. Line editing, history navigation and history
+  search come from the line editor.
+- The examples in this spec show the prompt as `> `, and the continuation prompt as `... `.
 - **Colours while typing.** When colour is on for stdout (§5.7), the line being typed is shown in
   the colours of the theme (§5.10), and it is redrawn after each key. The line is split into
   tokens (§2.2), not parsed, so a line that is not finished is coloured too; a word is coloured
@@ -67,8 +70,9 @@ over a `:set` in the RC file. A value out of range is a usage error.
   diagnostic (§6) goes to **stderr**. Both are followed by a newline. Then the prompt is shown
   again.
 - Empty statements (§2.1) print nothing and are not added to history.
-- **Blocks.** While a block is open (§2.1, §2.5.2), the prompt is `... ` (three full stops and a space), or
-  the `continuation_prompt` template, and each line is added to the same statement. The
+- **Blocks.** While a block is open (§2.1, §2.5.2), the prompt is the `continuation_prompt`
+  template, by default the number of open blocks, `...` and `❯` (`1... ❯ `), and each line is
+  added to the same statement. The
   statement runs when the block is closed. **Ctrl-C** discards the whole statement. **Ctrl-D** in
   an open block discards it and shows the prompt again; it does not exit.
 - **Ctrl-C** discards the current line and shows a new prompt. It does not exit. While a statement
@@ -253,8 +257,8 @@ which holds statements. It is a TOML file with these settings, all strings:
 | Key | Value |
 |---|---|
 | `theme` | the name of a theme, as for `--theme` |
-| `prompt` | the template of the REPL prompt (§5.10.1); default `> ` |
-| `continuation_prompt` | the template of the prompt while a block is open; default `... ` |
+| `prompt` | the template of the REPL prompt (§5.10.1); default `"{@paren}{time} [{@number}{n}{@paren}]{reset} {@error}{status}{reset}{@result}{ans}{reset} {@keyword}❯{reset} "` |
+| `continuation_prompt` | the template of the prompt while a block is open; default `"{@paren}{depth}...{reset} {@keyword}❯{reset} "` |
 
 A missing config file is not a problem. A file that cannot be read or is not valid TOML, an
 unknown key, a value that is not a string, or a theme that cannot be found gives one
@@ -316,7 +320,7 @@ and `}}` show a brace. A brace group is one of:
 |---|---|
 | `{time}`, `{time:FORMAT}` | the local time, by default `%H:%M:%S`; FORMAT is a `strftime` format |
 | `{date}`, `{date:FORMAT}` | the local date, by default `%Y-%m-%d` |
-| `{n}` | the number of the next statement, from 1; empty statements do not count |
+| `{n}` | the number of the next statement, from 1; empty statements do not count (§3.5) |
 | `{ans}`, `{ans:WIDTH}` | `$ans` in at most WIDTH display columns (below), by default 5; nothing if there is no `$ans` |
 | `{status}`, `{status:TEXT}` | TEXT if the last statement failed, otherwise nothing; by default `✗ ` |
 | `{precision}`, `{display}`, `{base}`, `{units}`, `{compare}` | the value of the setting, as `:set` shows it |

@@ -100,11 +100,15 @@ ident_continue = XID_Continue ;
 variable  = "$" ident ;
 function  = "#" ident ;
 word      = ident ;
+statement_result = "@" digit { digit } ;
 ```
 
 - `$` and `#` MUST be followed directly by the identifier, with no whitespace between them.
 - A `$` or `#` that is not followed by an identifier is a token of its own (`DOLLAR`, `HASH`).
   These tokens are only valid as list commands (§2.5).
+- `@` followed by ASCII digits is a **statement result** (§3.5), an operand like a variable:
+  `@12`. The run after `@` is read as an identifier, so `@12x` and `@x` are each one error
+  (§6.1). An `@` that is not followed by an identifier is an *unexpected character*.
 - User names (variables and functions) are **case-sensitive**: `$Rate` and `$rate` are different
   variables.
 - Identifiers follow Unicode XID (UAX #31) plus `_`. `$ΔT`, `$größe` and `$x_1` are valid;

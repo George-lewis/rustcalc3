@@ -92,7 +92,7 @@ const TEMPLATE: &str = "\
 # The prompts of the interactive mode: `prompt`, and `continuation_prompt` while a { block
 # is open. In braces:
 #   {time} {date}           the local time and date; {time:%H:%M} takes a strftime format
-#   {n}                     the number of the next statement
+#   {n}                     the number of the next statement; @N is its result
 #   {ans}                   the last result, in at most 5 columns; {ans:12} sets the width,
 #                           {ans:0} shows all of it
 #   {status}                ✗ after an error, otherwise nothing; {status:ERR } sets the text
@@ -103,8 +103,9 @@ const TEMPLATE: &str = "\
 #   {@keyword}, {@result}   the style that the theme gives a part
 #   {reset}                 back to plain text; {{ and }} are braces
 #
-# prompt = \"{dim}{time:%H:%M}{reset} {@hint}{status}{reset}{@keyword}calc{reset}> \"
-# continuation_prompt = \"{dim}{depth}...{reset} \"
+# The defaults:
+# prompt = \"{@paren}{time} [{@number}{n}{@paren}]{reset} {@error}{status}{reset}{@result}{ans}{reset} {@keyword}❯{reset} \"
+# continuation_prompt = \"{@paren}{depth}...{reset} {@keyword}❯{reset} \"
 ";
 
 /// `--init-config`: writes a commented config file, unless it exists. Returns the exit code.

@@ -27,6 +27,10 @@ pub(crate) struct Machine<'a> {
     /// The input statement's code and source (the outermost frame).
     pub input: &'a Code,
     pub input_source: &'a str,
+    /// The number of the statement that is running (spec §3.5).
+    pub statement: u64,
+    /// The number of the last `:clear`, or 0.
+    pub cleared: u64,
 }
 
 /// An active body: the input statement, or a user function call.
@@ -134,7 +138,7 @@ impl Machine<'_> {
         if let Some(i) = back.checked_sub(1)
             && i < results.len()
         {
-            return Ok(results[results.len() - 1 - i].clone());
+            return Ok(results[results.len() - 1 - i].1.clone());
         }
         let name = crate::syntax::render::previous_name(back, bare);
         let hint = if back == 0 {
@@ -153,6 +157,31 @@ impl Machine<'_> {
         };
         Err(
             Diagnostic::new(Kind::UnknownVariable, format!("no result `{name}`"), span)
+                .with_hint(hint),
+        )
+    }
+
+    /// `@N`: the result of statement N (spec §3.5).
+    fn statement_result(&self, n: u64, span: Span) -> Result<Quantity, Diagnostic> {
+        let results = &self.env.results;
+        if let Ok(i) = results.binary_search_by_key(&n, |(number, _)| *number) {
+            return Ok(results[i].1.clone());
+        }
+        let hint = if n == 0 {
+            "statements are numbered from 1".to_owned()
+        } else if n >= self.statement {
+            format!("this is statement {}", self.statement)
+        } else if n < self.cleared {
+            format!("`:clear` at statement {} forgot it", self.cleared)
+        } else if results.len() == super::MAX_RESULTS
+            && results.front().is_some_and(|(first, _)| n < *first)
+        {
+            format!("only the last {} results are kept", super::MAX_RESULTS)
+        } else {
+            format!("statement {n} has no result")
+        };
+        Err(
+            Diagnostic::new(Kind::UnknownVariable, format!("no result `@{n}`"), span)
                 .with_hint(hint),
         )
     }
@@ -354,6 +383,9 @@ impl Machine<'_> {
                     }
                     return Err(d.into());
                 }
+            }
+            Instr::StatementResult(n, span) => {
+                stack.push(self.statement_result(n, span)?);
             }
             Instr::Previous { back, bare, span } => {
                 stack.push(self.previous(back, bare, span)?);

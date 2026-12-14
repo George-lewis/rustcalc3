@@ -39,6 +39,8 @@ pub(crate) enum ExprKind {
         back: usize,
         bare: bool,
     },
+    /// `@N`: the result of statement N (spec §3.5).
+    StatementResult(u64),
     /// Parentheses the user wrote.
     Group(Box<Expr>),
     Call(Box<Call>),
