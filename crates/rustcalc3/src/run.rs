@@ -85,6 +85,11 @@ pub(crate) fn run(
                     Outcome::Empty => None,
                     Outcome::Value { value, .. } if !echo => Some(painter.value(value)),
                     Outcome::Defined { .. } if !echo => None,
+                    // With --echo, a command is shown before its output, so that the output
+                    // cannot be mistaken for a line of the script.
+                    Outcome::Message(text) if echo => {
+                        Some(painter.command(command_text(&statement.text), text))
+                    }
                     other => Some(painter.outcome(other)),
                 };
                 if let Some(text) = text {
@@ -105,6 +110,14 @@ pub(crate) fn run(
         }
     }
     ok
+}
+
+/// The text of a command statement without a trailing comment, for the echo.
+fn command_text(statement: &str) -> &str {
+    statement
+        .split_once("//")
+        .map_or(statement, |(command, _)| command)
+        .trim()
 }
 
 #[cfg(test)]
@@ -168,6 +181,13 @@ mod tests {
             "// Area of a circle.\n  // radius in m\n\n[ $r = 2 ] => 2\n"
         );
         assert_eq!(script(source, false).0, "2\n");
+        // With --echo, a command is shown before its output.
+        assert_eq!(
+            script(":set precision 4 // fewer\n$x = 1\n:unset $x\n", true).0,
+            "[ :set precision 4 ] => precision = 4\n[ $x = 1 ] => 1\n[ :unset $x ] => Removed $x\n"
+        );
+        let listing = script(":set\n", true).0;
+        assert!(listing.starts_with("[ :set ]\n  precision = 10\n  display = decimal\n"));
     }
 
     #[test]

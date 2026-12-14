@@ -80,6 +80,22 @@ impl Painter {
         }
     }
 
+    /// The output of a command in script echo mode (spec §5.4): `[ <command> ] => <output>`, or
+    /// for output of several lines, `[ <command> ]` and then each line indented by two spaces.
+    pub(crate) fn command(self, command: &str, output: &str) -> String {
+        let command = if self.out {
+            paint(CYAN, command)
+        } else {
+            command.to_owned()
+        };
+        if output.contains('\n') {
+            let lines: Vec<String> = output.lines().map(|line| format!("  {line}")).collect();
+            format!("[ {command} ]\n{}", lines.join("\n"))
+        } else {
+            format!("[ {command} ] => {output}")
+        }
+    }
+
     /// Only the value of an expression or assignment, for one-shot and script mode.
     pub(crate) fn value(self, value: &str) -> String {
         if self.out {

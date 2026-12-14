@@ -45,7 +45,7 @@ itself is not rounded. `:set display fraction` shows it as a fraction:
 
 ```
 [ 2 ÷ 3 ] => ≈ 0.6666666667
-display = fraction
+[ :set display fraction ] => display = fraction
 [ 1 ÷ 7 + 1 ÷ 11 ] => 18/77
 ```
 
@@ -54,9 +54,9 @@ fraction, and its error from the true √2 can be calculated:
 
 ```
 [ #newton($x, $guess, $steps) = if($steps == 0, $guess, #newton($x, ($guess + $x ÷ $guess) ÷ 2, $steps - 1)) ]
-display = fraction
+[ :set display fraction ] => display = fraction
 [ #newton(2, 1, 4) ] => 665857/470832
-display = decimal
+[ :set display decimal ] => display = decimal
 [ #newton(2, 1, 4) - √(2) ] => ≈ 1.594861825e-12
 ```
 
@@ -93,7 +93,7 @@ digit shown is correct, at any precision:
 
 ```
 [ π - 3 ] => ≈ 0.1415926536
-precision = 50
+[ :set precision 50 ] => precision = 50
 [ π - 3 ] => ≈ 0.14159265358979323846264338327950288419716939937511
 ```
 
@@ -106,7 +106,7 @@ A float cannot find `sin(10^40)`, because the error in 10^40 is larger than 2π.
 It also shows that e^(π√163) is very close to an integer, but is not one:
 
 ```
-precision = 35
+[ :set precision 35 ] => precision = 35
 [ e^(π × √(163)) ] => ≈ 2.6253741264076874399999999999925007e17
 ```
 
