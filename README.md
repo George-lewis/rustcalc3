@@ -119,6 +119,7 @@ $ rustcalc3 'sqrt 8' | cat
 | Option | Effect |
 |---|---|
 | `--precision N` | show N significant digits (1–1000, default 10) |
+| `--display decimal\|fraction` | show exact fractions as decimals or as `p/q` |
 | `--strict` | start with `compare strict` (see [Settings](#settings)) |
 | `--seed N` | make random numbers repeatable |
 | `--echo[=auto\|always\|never]`, `--no-echo` | show each statement with its result, or only plain values (default `auto`: echo at a terminal) |
@@ -318,6 +319,8 @@ $g = 9.80665                 // standard gravity
   not change a file that already exists.
 - **Other files:** `--rc FILE` or the environment variable `RUSTCALC3_RC` selects another file
   (`--rc` wins). `--no-rc` skips the RC file.
+- **Options win:** `--precision`, `--display`, `--strict` and `--seed` override a `:set` in the
+  RC file.
 - **Output:** statements in the RC file print nothing when they succeed. An error is shown as
   `rc:LINE:` with the diagnostic, and the next statement runs.
 

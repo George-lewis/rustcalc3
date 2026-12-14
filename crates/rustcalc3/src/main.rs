@@ -8,7 +8,7 @@ mod style;
 
 use clap::Parser;
 use rustcalc3_core::text::format_note;
-use rustcalc3_core::{Compare, Config, Outcome, Session};
+use rustcalc3_core::{Compare, Config, Display, Outcome, Session};
 use std::io::{IsTerminal, Read, Write};
 use std::path::Path;
 use std::process::ExitCode;
@@ -29,6 +29,10 @@ fn start(args: &cli::Args) -> u8 {
     let defaults = Config::default();
     let config = Config {
         precision: args.precision.unwrap_or(defaults.precision),
+        display: match args.display {
+            Some(cli::DisplayArg::Fraction) => Display::Fraction,
+            Some(cli::DisplayArg::Decimal) | None => defaults.display,
+        },
         compare: if args.strict {
             Compare::Strict
         } else {
@@ -60,6 +64,12 @@ fn start(args: &cli::Args) -> u8 {
                 return 2;
             }
         }
+    }
+
+    // Options win over the RC file: apply them again after it. The values were checked when
+    // the options were parsed, so these commands cannot fail.
+    for setting in args.settings() {
+        let _ = session.execute(&setting);
     }
 
     if !args.expression.is_empty() {

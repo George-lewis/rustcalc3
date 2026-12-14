@@ -24,6 +24,7 @@ rustcalc3 [OPTIONS] [EXPRESSION…]
 | `--rc FILE` | Use `FILE` as the RC file. |
 | `--no-rc` | Do not run any RC file. |
 | `--precision N` | Significant digits in the result format, 1–1000 (§3.2.1). |
+| `--display MODE` | `decimal` or `fraction`: how exact fractions are shown, as `:set display` (§3.2.1). |
 | `--strict` | Start with `compare strict` (§3.1.3). |
 | `--seed N` | Seed the random number generator (§3.8). `N` is an unsigned 64-bit integer. |
 | `--color WHEN` | `auto` (default), `always` or `never` (§5.7). |
@@ -34,6 +35,9 @@ rustcalc3 [OPTIONS] [EXPRESSION…]
 | `-V, --version` | Print the version and exit 0. |
 
 An invalid option or value is a usage error: a message on stderr, then exit code 2.
+
+`--precision`, `--display`, `--strict` and `--seed` are settings (§3.9). They are applied before
+the RC file runs (§5.5), and again after it, so an option wins over a `:set` in the RC file.
 
 ## 5.3 REPL
 

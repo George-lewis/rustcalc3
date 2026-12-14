@@ -154,6 +154,30 @@ fn options() {
     let a = output(env.cmd().args(["--seed", "7", "randi(1, 1000000)"]));
     let b = output(env.cmd().args(["--seed", "7", "randi(1, 1000000)"]));
     assert_eq!(a, b);
+    assert_eq!(
+        output(env.cmd().args(["--display", "fraction", "1/7 + 1/11"])).0,
+        "18/77\n"
+    );
+    assert_eq!(
+        output(env.cmd().args(["--display", "decimal", "1/7 + 1/11"])).0,
+        "0.2337662338\n"
+    );
+    // Options win over settings in the RC file.
+    Env::write(
+        &env.default_rc(),
+        ":set precision 12\n:set display fraction\n:set seed 1\n",
+    );
+    assert_eq!(
+        output(env.cmd().args(["--precision", "4", "pi"])).0,
+        "3.142\n"
+    );
+    assert_eq!(
+        output(env.cmd().args(["--display", "decimal", "1/4 + 1/3"])).0,
+        "0.583333333333\n"
+    );
+    assert_eq!(output(env.cmd().arg("1/4 + 1/3")).0, "7/12\n");
+    let c = output(env.cmd().args(["--seed", "7", "randi(1, 1000000)"]));
+    assert_eq!(a, c);
 }
 
 #[test]
@@ -164,6 +188,7 @@ fn usage_errors_exit_2() {
         &["--precision", "0", "1"],
         &["--precision", "1001", "1"],
         &["--color", "sometimes", "1"],
+        &["--display", "frac", "1"],
         &["--seed", "-1", "1"],
         &["--bogus"],
     ] {

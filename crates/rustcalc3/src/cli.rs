@@ -30,6 +30,13 @@ pub(crate) enum ColorWhen {
     Never,
 }
 
+/// How to show exact fractions (spec §3.2.1, setting `display`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub(crate) enum DisplayArg {
+    Decimal,
+    Fraction,
+}
+
 /// When to echo each statement in one-shot and script mode (spec §5.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 pub(crate) enum EchoWhen {
@@ -39,6 +46,29 @@ pub(crate) enum EchoWhen {
 }
 
 impl Args {
+    /// The settings given as options, as `:set` commands. They run after the RC file, so that
+    /// options win over it (spec §5.2).
+    pub(crate) fn settings(&self) -> Vec<String> {
+        let mut settings = Vec::new();
+        if let Some(p) = self.precision {
+            settings.push(format!(":set precision {p}"));
+        }
+        if let Some(d) = self.display {
+            let mode = match d {
+                DisplayArg::Decimal => "decimal",
+                DisplayArg::Fraction => "fraction",
+            };
+            settings.push(format!(":set display {mode}"));
+        }
+        if self.strict {
+            settings.push(":set compare strict".to_owned());
+        }
+        if let Some(seed) = self.seed {
+            settings.push(format!(":set seed {seed}"));
+        }
+        settings
+    }
+
     /// Whether to echo, after `--no-echo` and, for `auto`, whether stdout is a terminal.
     pub(crate) fn echo(&self, stdout_is_terminal: bool) -> bool {
         if self.no_echo {
@@ -82,6 +112,10 @@ pub(crate) struct Args {
     /// Significant digits in results, 1-1000
     #[arg(long, value_name = "N", value_parser = clap::value_parser!(u16).range(1..=1000))]
     pub precision: Option<u16>,
+
+    /// Show exact fractions as decimals or as p/q
+    #[arg(long, value_enum, value_name = "MODE")]
+    pub display: Option<DisplayArg>,
 
     /// Start with `compare strict`
     #[arg(long)]
