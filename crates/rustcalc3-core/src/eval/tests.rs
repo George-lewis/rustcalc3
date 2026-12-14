@@ -117,6 +117,19 @@ fn unknown_names_suggest_close_ones() {
     let out = eval(&["#area $r = $r", "#aera(1)"]);
     assert!(out.starts_with("error: unknown function `#aera`"), "{out}");
     assert!(out.ends_with("hint: did you mean `#area`?"), "{out}");
+    // A builtin written as a user function.
+    let out = eval(&["#foo = { $x = #randint(1, 10); $x }", "#foo"]);
+    assert!(
+        out.contains(
+            "hint: `randint` is a builtin function: write it without `#`, as `randint(…)`"
+        ),
+        "{out}"
+    );
+    let out = eval(&["#pi"]);
+    assert!(
+        out.contains("hint: `pi` is a builtin constant: write it without `#`, as `pi`"),
+        "{out}"
+    );
 }
 
 #[test]

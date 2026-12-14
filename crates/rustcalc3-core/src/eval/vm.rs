@@ -409,7 +409,19 @@ impl Machine<'_> {
                         format!("unknown function `#{name}`"),
                         name_span,
                     );
-                    if let Some(s) = closest(&name, self.env.funcs.keys().map(String::as_str)) {
+                    let folded = crate::builtins::fold_case(&name);
+                    if crate::builtins::function(&folded).is_some() {
+                        // `#name` is only for user functions (spec §6.1).
+                        d = d.with_hint(format!(
+                            "`{name}` is a builtin function: write it without `#`, as `{name}(…)`"
+                        ));
+                    } else if crate::builtins::constant(&folded).is_some() {
+                        d = d.with_hint(format!(
+                            "`{name}` is a builtin constant: write it without `#`, as `{name}`"
+                        ));
+                    } else if let Some(s) =
+                        closest(&name, self.env.funcs.keys().map(String::as_str))
+                    {
                         d = d.with_hint(format!("did you mean `#{s}`?"));
                     }
                     return Err(d.into());

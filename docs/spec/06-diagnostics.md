@@ -30,7 +30,7 @@ Every failure in the core is a **diagnostic**, never a panic. A diagnostic has:
 | `invalid-argument` | parser or session | the argument, or the end of the line if one is missing | ``precision must be between 1 and 1000, got 0`` | |
 | `arity` | parser (builtins), evaluator (user functions) | the call | ``#hyp takes 2 arguments, got 1`` | ``write `#hyp(a, b)` `` when a paren-less form was used |
 | `unknown-variable` | evaluator | the variable | ``unknown variable `$y` `` | `no result yet` (for `$ans`); a close variable name |
-| `unknown-function` | evaluator | the function name | ``unknown function `#tx` `` | a close function name |
+| `unknown-function` | evaluator | the function name | ``unknown function `#tx` `` | when the name is a builtin: `` `randint` is a builtin function: write it without `#`, as `randint(…)` `` (or the same for a builtin constant); otherwise a close function name |
 | `domain` | evaluator | the call or operator | ``division by zero``, ``sqrt needs a non-negative argument, got -4``, ``factorial needs a non-negative integer, got 2.5``, ``band needs integers, got 2.5`` | when the divisor only agrees with 0 to `compare_digits` digits: `the divisor agrees with 0 to 100 digits` |
 | `undecidable` | evaluator, only with `compare strict` | the comparison or call | ``cannot decide whether the two sides are equal (they agree to 100 digits)`` | ``:set compare tolerant, or --compare tolerant, to accept an approximate decision`` |
 | `dimension-mismatch` | evaluator | the operator or call | ``cannot add length and time`` | ``give the number a unit, such as 1 m`` (§7.10) |
