@@ -10,7 +10,7 @@ Exact fractions, roots and π · units with checked dimensions · variables and 
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#license)
 [![Rust 1.100+](https://img.shields.io/badge/rust-1.100%2B-orange.svg)](https://www.rust-lang.org)
 
-<img width="1058" height="499" alt="A rustcalc3 session" src="https://github.com/user-attachments/assets/623c94ac-17a0-401f-8003-670bc31339ea" />
+<img width="1357" height="923" alt="image" src="https://github.com/user-attachments/assets/fe84d5e6-7c40-4a5b-81c6-c3ea0ccc81d1" />
 
 </div>
 
