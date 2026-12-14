@@ -26,7 +26,7 @@
 // Fast exponentiation by squaring. Local bindings are evaluated before the result, so the
 // recursive call goes inside the `if`, where it only runs when it is needed.
 #square $x = $x $x
-#pow $b $n = if($n == 0, 1, #square(#pow($b, floor($n / 2))) × if($n mod 2 == 0, 1, $b))
+#pow $b $n = if($n == 0, 1, #square(#pow($b, floor($n / 2))) * if($n mod 2 == 0, 1, $b))
 #pow(3, 100) == 3^100
 
 // A sum of a series: 1 + 1/4 + 1/9 + … approaches π²/6. The sum is an exact fraction.
@@ -34,4 +34,4 @@
 :set max_depth 2000
 #basel $n = if($n == 0, 0, 1/$n^2 + #basel($n - 1))
 #basel(1000)
-π^2/6 - #basel(1000)
+pi^2/6 - #basel(1000)

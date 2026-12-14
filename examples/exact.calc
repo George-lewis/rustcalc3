@@ -8,9 +8,9 @@
 // Roots and π stay symbolic until the end.
 sqrt(2)^2 == 2
 sqrt 8 + sqrt 18
-sin(π/6)
-cos(π/4)^2
-tan(π/3)^2
+sin(pi/6)
+cos(pi/4)^2
+tan(pi/3)^2
 ln(e^5)
 
 // Big integers have every digit: raise the precision to see them all.
@@ -21,7 +21,7 @@ ln(e^5)
 
 // Comparisons of irrational numbers are decided to as many digits as needed.
 sqrt 2 + sqrt 3 == sqrt(5 + 2 sqrt 6)
-e^π > π^e
+e^pi > pi^e
 
 // Rationals can be shown as fractions instead of decimals.
 1/7 + 1/11

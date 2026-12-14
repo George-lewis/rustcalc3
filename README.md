@@ -19,7 +19,7 @@ Exact fractions, roots and π · units with checked dimensions · variables and 
 [ 0.1 + 0.2 == 0.3 ] => 1
 > sqrt 8 + sqrt 18
 [ √(8) + √(18) ] => 5√2 ≈ 7.071067812
-> 98.6 °F to °C
+> 98.6 degF to degC
 [ 98.6 °F to °C ] => 37 °C
 > #hyp $a $b = sqrt($a^2 + $b^2)
 [ #hyp($a, $b) = √($a^2 + $b^2) ]
@@ -57,8 +57,8 @@ Exact fractions, roots and π · units with checked dimensions · variables and 
   lengths, times, energy, temperature, angles, data sizes and more.
 - **Variables and user functions.** `$name` for variables, `#name` for functions, with recursion,
   `if`, and local bindings with `where` or `{ … }` blocks.
-- **Natural input.** Implicit multiplication (`2π $r`), calls without parentheses (`sqrt 2`), and
-  Unicode or word forms of operators (`×`, `÷`, `times`, `over`).
+- **Natural input.** Implicit multiplication (`2pi $r`), calls without parentheses (`sqrt 2`), and
+  ASCII, Unicode or word forms of operators (`*`, `×`, `times`).
 - **Other bases.** Literals and output in any base from 2 to 36 (`0xff`, `0b1010`, `36'zz`,
   `to hex`), and bitwise functions.
 - **Clear errors.** Each error marks the exact place in the input, and suggests a fix when it can.
@@ -95,7 +95,7 @@ is shown again in brackets, as rustcalc3 understood it, then the result after `=
 | Command | Mode |
 |---|---|
 | `rustcalc3` | **interactive**: a prompt with line editing and history |
-| `rustcalc3 '2 + 3 × 4'` | **one-shot**: prints only the value of one statement, then exits |
+| `rustcalc3 '2 + 3 * 4'` | **one-shot**: prints only the value of one statement, then exits |
 | `rustcalc3 -f script.calc` | **script**: runs each line of a file; `-f -` reads stdin |
 
 If stdin is not a terminal, rustcalc3 runs in script mode, so `echo '2^10' | rustcalc3` prints
@@ -116,9 +116,9 @@ cannot be read.
 ### The basics
 
 ```
-> 2 + 3 × 4
+> 2 + 3 * 4
 [ 2 + 3 × 4 ] => 14
-> 2π × 3
+> 2pi * 3
 [ 2 × π × 3 ] => 6π ≈ 18.84955592
 > sqrt 2
 [ √(2) ] => √2 ≈ 1.414213562
@@ -126,14 +126,15 @@ cannot be read.
 [ $ans^2 ] => 2
 ```
 
-- **Operators:** `+ - × ÷ % ^ !` and comparisons `< ≤ > ≥ == ≠`. ASCII forms (`* / ** <= >= !=`)
-  and words (`plus`, `minus`, `times`, `over`, `mod`, `pow`) also work.
-- **Implicit multiplication:** `2π`, `3 $x`, `2(1 + 1)`.
+- **Operators:** `+ - * / % ^ !` and comparisons `< <= > >= == !=`. Unicode forms
+  (`× ÷ ≤ ≥ ≠`) and words (`plus`, `minus`, `times`, `over`, `mod`, `pow`) also work. The echo
+  always shows the Unicode forms, so `2 * pi` is shown as `2 × π`.
+- **Implicit multiplication:** `2pi`, `3 $x`, `2(1 + 1)`.
 - **Function calls:** `sqrt(2)`, or `sqrt 2` for one argument.
 - **Functions:** `sqrt cbrt exp ln log log2 hypot`, `sin cos tan asin acos atan atan2` and the
   hyperbolic functions, `abs floor ceil trunc round sign`, `fact max min`, `randi randf`, and
   `if and or not`. A comparison gives 1 or 0, and any non-zero value counts as true.
-- **Constants:** `π` (`pi`), `τ` (`tau`), `e` and `φ` (`phi`). All of them are exact.
+- **Constants:** `pi` (`π`), `tau` (`τ`), `e` and `phi` (`φ`). All of them are exact.
 - **`$ans`** is the result of the last statement.
 - **Comments** start with `//`.
 
@@ -143,11 +144,11 @@ A result shown without `≈` is exact. A result with `≈` is rounded for displa
 When a statement has an error, rustcalc3 marks the place and often suggests a fix:
 
 ```
-> 5 °C to K + 0
+> 5 degC to K + 0
 error: unexpected `+`
-  5 °C to K + 0
-            ^
-  hint: `to` applies to everything before it; write (5 °C to K) to calculate with the result
+  5 degC to K + 0
+              ^
+  hint: `to` applies to everything before it; write (5 degC to K) to calculate with the result
 ```
 
 ### Variables
@@ -157,7 +158,7 @@ A variable name starts with `$`. Variables keep their exact value and their unit
 ```
 > $r = 3 cm
 [ $r = 3 cm ] => 3 cm
-> π $r^2
+> pi $r^2
 [ π × $r^2 ] => 9π cm² ≈ 28.27433388 cm²
 ```
 
@@ -182,12 +183,12 @@ A function name starts with `#`. Write the parameters after the name, then `=` a
   #range $v $th = {
       $vx = $v cos $th          // horizontal speed
       $vy = $v sin $th
-      $t  = 2 $vy / (9.81 m/s²) // time of flight
-      $vx × $t
+      $t  = 2 $vy / (9.81 m/s^2) // time of flight
+      $vx * $t
   }
   ```
 
-  `#range(20 m/s, 45°)` gives `≈ 40.77471967 m`.
+  `#range(20 m/s, 45 deg)` gives `≈ 40.77471967 m`.
 - Functions can call themselves. `if(c, a, b)` evaluates only the branch it chooses, so recursion
   stops:
 
@@ -201,20 +202,20 @@ A function name starts with `#`. Write the parameters after the name, then `=` a
 
 ### Units and conversion
 
-Write a unit after a number: `3 m`, `9.81 m/s²`, `20 °C`. Units are checked through every
+Write a unit after a number: `3 m`, `9.81 m/s^2`, `20 degC`. Units are checked through every
 operation, so a calculation with the wrong dimensions is an error, not a wrong number.
 Convert with `to` (or `->`):
 
 ```
 > 60 mph to km/h
 [ 60 mph to km/h ] => 96.56064 km/h
-> 3 kg × 9.81 m/s² × 10 m to kJ
+> 3 kg * 9.81 m/s^2 * 10 m to kJ
 [ 3 kg × 9.81 m/s² × 10 m to kJ ] => 0.2943 kJ
 > 6 mi/gal to km/L
 [ 6 mi/gal to km/L ] => ≈ 2.550862245 km/L
 > 1 GiB to MB
 [ 1 GiB to MB ] => 1073.741824 MB
-> 98.6 °F to °C
+> 98.6 degF to degC
 [ 98.6 °F to °C ] => 37 °C
 > 1 m + 1 s
 error: cannot add length and time
@@ -232,7 +233,7 @@ error: cannot add length and time
 - **Display:** `to best` picks a suitable unit and prefix, and `to base` gives SI base units:
 
   ```
-  > 10 A × 230 V to best
+  > 10 A * 230 V to best
   [ 10 A × 230 V to best ] => 2.3 kW
   > 5 km/h to base
   [ 5 km/h to base ] => ≈ 1.388888889 m/s
@@ -240,9 +241,9 @@ error: cannot add length and time
 
   `:set units best` makes `best` the default.
 - **Multiples:** `3 h to 30 min` gives `6 × 30 min`.
-- **Angles:** `sin(30°)` is exactly `0.5`, and `90° to rad` is `π/2 rad`.
-- **Temperature:** `°C` and `°F` (or `degC` and `degF`) are scales, not units, because they do
-  not start at zero. Convert a temperature first, then calculate: `(20 °C to K) × 2`.
+- **Angles:** `sin(30 deg)` is exactly `0.5`, and `90 deg to rad` is `π/2 rad`.
+- **Temperature:** `degC` and `degF` (or `°C` and `°F`) are scales, not units, because they do
+  not start at zero. Convert a temperature first, then calculate: `(20 degC to K) * 2`.
 - **Precedence:** `to` applies to everything before it, so `$a + $b to km` converts the sum.
   Put a conversion in parentheses to use it inside a larger expression.
 

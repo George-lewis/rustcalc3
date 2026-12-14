@@ -5,28 +5,28 @@
 $distance = 380 km
 $speed = 95 km/h
 $distance / $speed to min
-$distance × 6.5 L/(100 km)
+$distance * 6.5 L/(100 km)
 
 // Free fall from 50 m, with no air resistance.
-$g = 9.80665 m/s²
+$g = 9.80665 m/s^2
 #fall_time $h = sqrt(2 $h / $g)
 #fall_time(50 m)
-sqrt(2 $g × 50 m) to km/h
+sqrt(2 $g * 50 m) to km/h
 
 // Kinetic energy of a car, and the height you would drop it from to match.
 #ke $m $v = $m $v^2 / 2
 #ke(1500 kg, 100 km/h) to kJ
-#ke(1500 kg, 100 km/h) / (1500 kg × $g) to m
+#ke(1500 kg, 100 km/h) / (1500 kg * $g) to m
 
 // Projectile range, with local bindings.
 #range $v $angle = {
     $vx = $v cos $angle
     $vy = $v sin $angle
-    $vx × 2 $vy / $g
+    $vx * 2 $vy / $g
 }
-#range(20 m/s, 45°)
+#range(20 m/s, 45 deg)
 
 // Temperatures and data sizes.
-37 °C to °F
+37 degC to degF
 1500 B to best
 4 GiB / (100 Mbit/s) to min

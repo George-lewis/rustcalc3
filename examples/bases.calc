@@ -3,7 +3,7 @@
 
 // Literals in any base, and results that stay in that base.
 0xff + 1
-0b1010 × 3
+0b1010 * 3
 255 to hex
 255 to bin
 36'zz
