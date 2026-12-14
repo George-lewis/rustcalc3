@@ -144,11 +144,18 @@ struct LineStyle {
     prompt: String,
     theme: &'static Theme,
     colour: bool,
+    /// The editor is drawing the line once more after Enter (or after a forced redraw), when
+    /// the cursor no longer marks a bracket pair.
+    final_draw: std::cell::Cell<bool>,
 }
 
 impl Highlighter for LineStyle {
     fn highlight<'l>(&self, line: &'l str, pos: usize) -> Cow<'l, str> {
         if self.colour {
+            // No bracket pair is marked in a line that has been entered (spec §5.3).
+            if self.final_draw.get() {
+                return Cow::Owned(crate::style::input(self.theme, line, None));
+            }
             Cow::Owned(paint_line(self.theme, line, pos))
         } else {
             Cow::Borrowed(line)
@@ -168,7 +175,8 @@ impl Highlighter for LineStyle {
     }
 
     /// Every key and cursor move can change the colours, so the line is always redrawn.
-    fn highlight_char(&self, _line: &str, _pos: usize, _kind: CmdKind) -> bool {
+    fn highlight_char(&self, _line: &str, _pos: usize, kind: CmdKind) -> bool {
+        self.final_draw.set(kind == CmdKind::ForcedRefresh);
         self.colour
     }
 }
@@ -210,6 +218,7 @@ impl Editor {
             prompt: String::new(),
             theme,
             colour,
+            final_draw: std::cell::Cell::new(false),
         }));
         let mut history = history;
         if let Some(path) = &history {

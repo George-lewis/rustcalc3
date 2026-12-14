@@ -66,8 +66,8 @@ over a `:set` in the RC file. A value out of range is a usage error.
   by what it is on its own (`s` as a unit until it becomes `sqrt`). Unknown words, comments and
   lexical errors have no colour. A command name such as `:set` has the `command` style. If the
   character just before the cursor, or else the one under it, is `(`, `)`, `{` or `}` and its
-  partner is on the same line, both have the `bracket_match` style. Colours never change the
-  text.
+  partner is on the same line, both have the `bracket_match` style. When the line is entered,
+  it is drawn once more without `bracket_match`. Colours never change the text.
 - Each line is one statement, except while a block is open (below). On success, the output (§5.6) goes to **stdout**. On error, the
   diagnostic (§6) goes to **stderr**. Both are followed by a newline. Then the prompt is shown
   again.

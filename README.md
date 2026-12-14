@@ -10,7 +10,7 @@ Exact fractions, roots and π · units with checked dimensions · variables and 
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#license)
 [![Rust 1.100+](https://img.shields.io/badge/rust-1.100%2B-orange.svg)](https://www.rust-lang.org)
 
-<img width="850" height="444" alt="A rustcalc3 session" src="https://github.com/user-attachments/assets/bf13b756-0e24-44a2-bf2d-6f6d03f7ae79" />
+<img width="850" alt="A rustcalc3 session: exact results, units, the inputs of a result, a function and an error with a hint" src="docs/demo/demo.gif" />
 
 </div>
 
@@ -614,6 +614,10 @@ Run one with `rustcalc3 -f examples/physics.calc`.
 
 The [specification](docs/README.md) defines the language and the program completely. The code
 follows it, and the examples in it are run as tests.
+
+The animation at the top is made with [VHS](https://github.com/charmbracelet/vhs) from
+[docs/demo/demo.tape](docs/demo/demo.tape). To make it again, install VHS, `ttyd` and `ffmpeg`,
+then run `cargo build --release && vhs docs/demo/demo.tape` from the repository root.
 
 ## License
 
