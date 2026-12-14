@@ -40,6 +40,7 @@ Exact fractions, roots and π · units with checked dimensions · variables and 
   - [Number bases and bits](#number-bases-and-bits)
   - [Settings](#settings)
   - [The RC file](#the-rc-file)
+  - [Colour themes](#colour-themes)
   - [The interactive prompt](#the-interactive-prompt)
   - [Scripts](#scripts)
   - [Shell quoting](#shell-quoting)
@@ -125,6 +126,7 @@ $ rustcalc3 'sqrt 8' | cat
 | `--echo[=auto\|always\|never]`, `--no-echo` | show each statement with its result, or only plain values (default `auto`: echo at a terminal) |
 | `--rc FILE`, `--no-rc` | use another RC file, or none |
 | `--color auto\|always\|never` | colour output; `NO_COLOR` also turns it off |
+| `--theme NAME` | use a colour theme for this run (see [Colour themes](#colour-themes)) |
 
 The exit code is 0 on success, 1 if a statement failed, and 2 for a usage error or a file that
 cannot be read.
@@ -323,6 +325,43 @@ $g = 9.80665                 // standard gravity
   RC file.
 - **Output:** statements in the RC file print nothing when they succeed. An error is shown as
   `rc:LINE:` with the diagnostic, and the next statement runs.
+
+### Colour themes
+
+Colours come from a theme. Six are built in:
+
+| Theme | For |
+|---|---|
+| `default` | any terminal |
+| `mono` | bold, dim, italic and underline only, with no colours |
+| `catppuccin-latte` | light backgrounds, with the [Catppuccin](https://catppuccin.com/palette/) palette |
+| `catppuccin-frappe`, `catppuccin-macchiato`, `catppuccin-mocha` | dark backgrounds, with the Catppuccin palette |
+
+Try one with `--theme`, then choose it in the config file, `~/.config/rustcalc3/config.toml`:
+
+```toml
+theme = "catppuccin-mocha"
+```
+
+`rustcalc3 --init-config` writes a commented config file and prints its path.
+
+**Make your own.** Save a copy of a built-in theme in the `themes` folder next to the config
+file, edit it, and name it in the config file:
+
+```
+cd ~/.config/rustcalc3
+mkdir -p themes
+rustcalc3 --dump-theme > themes/mine.toml        # or --dump-theme=catppuccin-mocha
+```
+
+A theme sets a style for each part of the output, such as `result = "bold #a6e3a1"` or
+`hint = "bold cyan"`. A style is a list of words: `bold`, `dim`, `italic`, `underline`; a colour
+name (`red`, `bright_red`), `#rrggbb` or a number 0–255; `on` and a colour for the background;
+or `none`. The dumped file lists every part with a comment. Parts that a theme leaves out keep
+their default style. A mistake in a theme or the config file gives a warning, never an error.
+
+The config file is for the terminal program. Calculator statements and `:set` settings go in the
+RC file.
 
 ### The interactive prompt
 

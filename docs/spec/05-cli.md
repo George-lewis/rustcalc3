@@ -28,6 +28,9 @@ rustcalc3 [OPTIONS] [EXPRESSION…]
 | `--strict` | Start with `compare strict` (§3.1.3). |
 | `--seed N` | Seed the random number generator (§3.8). `N` is an unsigned 64-bit integer. |
 | `--color WHEN` | `auto` (default), `always` or `never` (§5.7). |
+| `--theme NAME` | Use the theme `NAME` (§5.10) for this run. |
+| `--dump-theme[=NAME]` | Print the theme file of `NAME` (default `default`) to stdout and exit 0, so that it can be saved and edited. An unknown theme is an error (exit 2). |
+| `--init-config` | Write a commented config file (§5.10), print its path, and exit 0. If the file already exists, it is not changed: a message on stderr, then exit 2. |
 | `--init-rc` | Write a commented template to the RC file path (after `--rc` / `RUSTCALC3_RC`), print the path, and exit 0. If the file already exists, it is not changed: a message on stderr, then exit 2. |
 | `--echo[=WHEN]` | One-shot and script mode: `always` echoes each statement (§5.4, §5.6), `never` prints only plain values, and `auto` (default) echoes when stdout is a terminal. `--echo` without a value means `always`. The value must follow `=`, so that `--echo 2+2` is the option and then an expression. |
 | `--no-echo` | The same as `--echo=never`. Of `--echo` and `--no-echo`, the last one given wins. |
@@ -185,9 +188,9 @@ Colour is on when `--color always` is given. It is also on when `--color auto` i
 default), the output stream is a terminal, and the environment variable `NO_COLOR` is not set or
 is empty. stdout and stderr are checked separately.
 
-Colours for each role (§2.7). These values are a SHOULD, not a MUST:
+The styles come from the **theme** (§5.10). The `default` theme has these styles:
 
-| Role | Style |
+| Part | Style |
 |---|---|
 | number | default |
 | operator | green, bold |
@@ -198,9 +201,11 @@ Colours for each role (§2.7). These values are a SHOULD, not a MUST:
 | unit | yellow |
 | keyword (`to`, `where`, target words) | cyan |
 | paren | red |
-| result value | blue |
+| punctuation | default |
 | `=` in definitions | cyan |
-| diagnostics | see §6.3 |
+| result value | blue |
+| an echoed command (§5.4) | cyan |
+| diagnostics | as in §6.3 |
 
 With colour off, the output MUST be exactly the plain text in the examples of this spec.
 
@@ -210,7 +215,7 @@ With colour off, the output MUST be exactly the plain text in the examples of th
 |---|---|
 | 0 | success; REPL ended normally |
 | 1 | one-shot statement failed, or any script statement failed |
-| 2 | usage error, or an RC or script file named explicitly could not be read |
+| 2 | usage error, or an RC, script or theme file named explicitly could not be read |
 
 ## 5.9 Files and environment
 
@@ -218,5 +223,64 @@ With colour off, the output MUST be exactly the plain text in the examples of th
 |---|---|
 | RC file | `$XDG_CONFIG_HOME/rustcalc3/rc` (platform equivalent on macOS and Windows) |
 | History | `$XDG_STATE_HOME/rustcalc3/history` (platform equivalent) |
+| Config file | `$XDG_CONFIG_HOME/rustcalc3/config.toml` (platform equivalent) |
+| Themes | `themes/NAME.toml` in the folder of the config file |
 | `RUSTCALC3_RC` | overrides the RC file path |
 | `NO_COLOR` | turns off colour in `auto` mode |
+
+## 5.10 Config file and themes
+
+The **config file** holds settings of the program itself, as opposed to the RC file (§5.5),
+which holds statements. It is a TOML file with one setting:
+
+| Key | Value |
+|---|---|
+| `theme` | the name of a theme, as for `--theme` |
+
+A missing config file is not a problem. A file that cannot be read or is not valid TOML, an
+unknown key, or a theme that cannot be found gives one **warning** on stderr for each problem,
+and the program continues with the `default` theme. Problems with the config file MUST NOT stop
+the program, and do not change the exit code.
+
+A **theme** is a TOML file that sets a style for each part of the output:
+
+| Key | Part |
+|---|---|
+| `number` | number literals in the echo |
+| `operator` | operators and comparisons |
+| `function` | builtin function names and `√` |
+| `user_function`, `user_function_sigil` | the name and the `#` of a user function |
+| `variable`, `variable_sigil` | the name and the `$` of a variable |
+| `constant` | `π`, `τ`, `φ`, `e` |
+| `unit` | units |
+| `keyword` | `to`, `where` and target words |
+| `paren` | `( ) { }` |
+| `punctuation` | `,` and `;` |
+| `definition` | the `=` of a function definition |
+| `result` | the value after `=>`, and a plain value (§5.6) |
+| `command` | an echoed command (§5.4) |
+| `error`, `caret`, `hint` | the word `error`, the carets, and the word `hint` (§6.3) |
+
+- A **style** is a list of words separated by spaces: `bold`, `dim`, `italic`, `underline`; a
+  colour, which is one of `black red green yellow blue magenta cyan white`, the same with
+  `bright_` in front, `#rrggbb`, or a number 0–255; `on` followed by a colour, for the
+  background; or `none` for no style.
+- A part that a theme does not set keeps its style from the `default` theme.
+- An unknown key, a value that is not a string, or a style that is not understood gives a
+  warning, and that part keeps its default style.
+- Spaces between items are never styled.
+
+**Finding a theme.** A name that contains `/` or ends with `.toml` is a path to a theme file.
+Otherwise `themes/NAME.toml` in the folder of the config file is used if it exists, then a
+**built-in** theme with that name. The built-in themes are:
+
+| Name | Description |
+|---|---|
+| `default` | the styles in §5.7 |
+| `mono` | bold, dim, italic and underline only, for any terminal colours |
+| `catppuccin-latte` | the Catppuccin Latte palette, for light backgrounds |
+| `catppuccin-frappe`, `catppuccin-macchiato`, `catppuccin-mocha` | the other Catppuccin palettes, for dark backgrounds |
+
+`--theme` wins over the config file. A theme named with `--theme` that cannot be found or read,
+or that is not valid TOML, is an error (exit code 2). `--dump-theme` prints a built-in theme as
+a complete, commented file, from which users can make their own.

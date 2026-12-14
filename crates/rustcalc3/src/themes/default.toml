@@ -1,0 +1,35 @@
+# rustcalc3 colour theme: default.
+#
+# Save a copy in the themes folder next to config.toml (for example themes/mine.toml), edit
+# it, and set theme = "mine" in config.toml. A part that is left out keeps its default style.
+#
+# A style is a list of words:
+#   bold, dim, italic, underline
+#   a colour: black, red, green, yellow, blue, magenta, cyan, white, or bright_red and so on;
+#             #rrggbb for 24-bit colour; a number 0-255 for the 256-colour palette
+#   on COLOUR for the background, as in "bold white on red"
+#   none for plain text
+
+# The echo of the input.
+number = "none"                  # 2, 0.5, 0xff
+operator = "bold green"          # + - × ÷ ^ ! and comparisons
+function = "bold green"          # sin, √
+user_function = "bold magenta"   # the name of #area
+user_function_sigil = "magenta"  # the # of #area
+variable = "bold green"          # the name of $r
+variable_sigil = "green"         # the $ of $r
+constant = "yellow"              # π, e
+unit = "yellow"                  # km, m/s²
+keyword = "cyan"                 # to, where, and target words such as hex
+paren = "red"                    # ( ) { }
+punctuation = "none"             # , ;
+definition = "cyan"              # the = of a function definition
+
+# Results.
+result = "blue"                  # the value after =>
+command = "cyan"                 # a command such as :set, when it is echoed
+
+# Errors.
+error = "bold red"               # the word error
+caret = "red"                    # the ^^^ under the place of an error
+hint = "bold cyan"               # the word hint

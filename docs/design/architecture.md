@@ -65,6 +65,7 @@ crates/
         rc.rs             RC file discovery and silent run (§5.5)
         paths.rs          XDG and platform paths (§5.9)
         style.rs          role → colour; NO_COLOR, tty checks (§5.7)
+        theme.rs          themes and the config file; built-in themes in themes/*.toml (§5.10)
         report.rs         colour for diagnostics; the text itself comes from rustcalc3_core::text (§6.3)
     tests/
       cli.rs              process-level tests (exit codes, files, env)
@@ -161,7 +162,8 @@ exactly.
 | Ctrl-C while evaluating | `ctrlc` | sets the session's interrupt flag (§5.3) |
 | Argument parsing | `clap` (derive) | |
 | Platform directories | `directories` | gives XDG config and state dirs, and macOS/Windows equivalents |
-| Colour | none: ANSI codes in `style.rs` | the §5.7 rules (`NO_COLOR`, a terminal check per stream) are a few lines |
+| Colour | none: ANSI codes in `style.rs` and `theme.rs` | the §5.7 rules (`NO_COLOR`, a terminal check per stream) are a few lines; theme styles are turned into escape codes by hand |
+| Config file and themes | `toml` (parsing only, no `display`) | reads `config.toml` and theme files into a table (§5.10); no derive, so unknown keys can be reported as warnings |
 | Identifiers | `unicode-ident` | XID_Start / XID_Continue (§2.2.3) |
 | Display width | `unicode-width` | caret alignment (§6.3) |
 | RNG | `rand` + `rand_chacha` | seeded, reproducible |

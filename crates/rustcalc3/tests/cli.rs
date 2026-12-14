@@ -57,6 +57,82 @@ fn output(cmd: &mut Command) -> (String, String, i32) {
     )
 }
 
+/// Themes and the config file (spec §5.10).
+#[test]
+fn themes_and_config() {
+    let env = Env::new();
+    let paint = |args: &[&str]| {
+        output(
+            env.cmd()
+                .args(["--no-rc", "--color", "always", "--echo"])
+                .args(args)
+                .arg("1"),
+        )
+    };
+    // The default theme, and a built-in one by name.
+    assert_eq!(paint(&[]).0, "[ 1 ] => \x1b[34m1\x1b[0m\n");
+    assert_eq!(
+        paint(&["--theme", "catppuccin-mocha"]).0,
+        "[ \x1b[38;2;250;179;135m1\x1b[0m ] => \x1b[1;38;2;166;227;161m1\x1b[0m\n"
+    );
+    // --dump-theme prints a theme that a user can save and edit.
+    let (dumped, _, code) = output(env.cmd().arg("--dump-theme"));
+    assert_eq!(code, 0);
+    assert!(dumped.contains("result = \"blue\""), "{dumped}");
+    let (mono, _, _) = output(env.cmd().arg("--dump-theme=mono"));
+    assert!(
+        mono.starts_with("# rustcalc3 colour theme: mono."),
+        "{mono}"
+    );
+    // A theme in the themes folder, named in the config file. Unset parts keep the default.
+    Env::write(
+        &env.path("config/rustcalc3/themes/mine.toml"),
+        &dumped.replace("result = \"blue\"", "result = \"bold #ff8800\""),
+    );
+    Env::write(
+        &env.path("config/rustcalc3/config.toml"),
+        "theme = \"mine\"\n",
+    );
+    assert_eq!(paint(&[]).0, "[ 1 ] => \x1b[1;38;2;255;136;0m1\x1b[0m\n");
+    // --theme wins over the config file.
+    assert_eq!(
+        paint(&["--theme", "default"]).0,
+        "[ 1 ] => \x1b[34m1\x1b[0m\n"
+    );
+    // Problems in the config file or its theme are warnings; the run goes on.
+    Env::write(
+        &env.path("config/rustcalc3/themes/mine.toml"),
+        "result = \"blurple\"\nbogus = \"red\"\n",
+    );
+    let (out, err, code) = paint(&[]);
+    assert_eq!((out.as_str(), code), ("[ 1 ] => \x1b[34m1\x1b[0m\n", 0));
+    assert!(err.contains("unknown style `blurple`"), "{err}");
+    assert!(err.contains("unknown part `bogus`"), "{err}");
+    Env::write(
+        &env.path("config/rustcalc3/config.toml"),
+        "theme = \"ghost\"\n",
+    );
+    let (out, err, code) = paint(&[]);
+    assert_eq!((out.as_str(), code), ("[ 1 ] => \x1b[34m1\x1b[0m\n", 0));
+    assert!(err.starts_with("warning: unknown theme `ghost`"), "{err}");
+    Env::write(&env.path("config/rustcalc3/config.toml"), "theme = [\n");
+    let (_, err, code) = paint(&[]);
+    assert_eq!(code, 0);
+    assert!(err.contains("config.toml: line 1:"), "{err}");
+    // A --theme that cannot be used is an error.
+    let (_, err, code) = paint(&["--theme", "ghost"]);
+    assert_eq!(code, 2);
+    assert!(err.starts_with("error: unknown theme `ghost`"), "{err}");
+    assert_eq!(output(env.cmd().arg("--dump-theme=ghost")).2, 2);
+    // --init-config writes a template once.
+    std::fs::remove_file(env.path("config/rustcalc3/config.toml")).unwrap();
+    let (out, _, code) = output(env.cmd().arg("--init-config"));
+    assert_eq!(code, 0);
+    assert!(out.trim_end().ends_with("config.toml"), "{out}");
+    assert_eq!(paint(&[]).1, "", "the template sets nothing");
+    assert_eq!(output(env.cmd().arg("--init-config")).2, 2);
+}
+
 /// One-shot and script output for programs (not a terminal) and with `--echo` (spec §5.2, §5.6).
 #[test]
 fn echo_modes_and_plain_values() {

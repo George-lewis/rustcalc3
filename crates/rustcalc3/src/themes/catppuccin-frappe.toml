@@ -1,0 +1,36 @@
+# rustcalc3 colour theme: Catppuccin Frappé, for dark terminal backgrounds.
+# Colours from the Catppuccin palette (https://catppuccin.com/palette/), MIT licence.
+#
+# Save a copy in the themes folder next to config.toml (for example themes/mine.toml), edit
+# it, and set theme = "mine" in config.toml. A part that is left out keeps its default style.
+#
+# A style is a list of words:
+#   bold, dim, italic, underline
+#   a colour: black, red, green, yellow, blue, magenta, cyan, white, or bright_red and so on;
+#             #rrggbb for 24-bit colour; a number 0-255 for the 256-colour palette
+#   on COLOUR for the background, as in "bold white on red"
+#   none for plain text
+
+# The echo of the input.
+number = "#ef9f76"                   # peach: 2, 0.5, 0xff
+operator = "#99d1db"                 # sky: + - × ÷ ^ ! and comparisons
+function = "#8caaee"                 # blue: sin, √
+user_function = "bold #8caaee"       # blue: the name of #area
+user_function_sigil = "#8caaee"      # blue: the # of #area
+variable = "bold #ea999c"            # maroon: the name of $r
+variable_sigil = "#ea999c"           # maroon: the $ of $r
+constant = "#ef9f76"                 # peach: π, e
+unit = "#e5c890"                     # yellow: km, m/s²
+keyword = "#ca9ee6"                  # mauve: to, where, and target words such as hex
+paren = "#949cbb"                    # overlay2: ( ) { }
+punctuation = "#949cbb"              # overlay2: , ;
+definition = "#99d1db"               # sky: the = of a function definition
+
+# Results.
+result = "bold #a6d189"              # green: the value after =>
+command = "#ca9ee6"                  # mauve: a command such as :set, when it is echoed
+
+# Errors.
+error = "bold #e78284"               # red: the word error
+caret = "#e78284"                    # red: the ^^^ under the place of an error
+hint = "bold #81c8be"                # teal: the word hint

@@ -20,7 +20,13 @@ Quoting:
 
 Files:
   RC file   $XDG_CONFIG_HOME/rustcalc3/rc (or RUSTCALC3_RC, or --rc)
-  History   $XDG_STATE_HOME/rustcalc3/history";
+  Config    $XDG_CONFIG_HOME/rustcalc3/config.toml (theme = \"NAME\")
+  Themes    $XDG_CONFIG_HOME/rustcalc3/themes/NAME.toml
+  History   $XDG_STATE_HOME/rustcalc3/history
+
+Themes:
+  Built in: default, mono, catppuccin-latte, catppuccin-frappe, catppuccin-macchiato,
+  catppuccin-mocha. rustcalc3 --dump-theme > themes/mine.toml starts your own.";
 
 /// When to use colour (spec §5.7).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
@@ -132,6 +138,24 @@ pub(crate) struct Args {
     /// Write a commented template to the RC file path, print the path, and exit
     #[arg(long)]
     pub init_rc: bool,
+
+    /// Colour theme: a built-in name, a name from the themes folder, or a file path
+    #[arg(long, value_name = "NAME")]
+    pub theme: Option<String>,
+
+    /// Print a theme file (default: the default theme) to start your own, and exit
+    #[arg(
+        long,
+        value_name = "NAME",
+        num_args = 0..=1,
+        require_equals = true,
+        default_missing_value = "default"
+    )]
+    pub dump_theme: Option<String>,
+
+    /// Write a commented config file, print its path, and exit
+    #[arg(long)]
+    pub init_config: bool,
 
     /// Show each statement with its result: auto (if stdout is a terminal), always or never;
     /// --echo alone means always

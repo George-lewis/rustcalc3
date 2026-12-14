@@ -5,6 +5,7 @@ mod rc;
 mod repl;
 mod run;
 mod style;
+mod theme;
 
 use clap::Parser;
 use rustcalc3_core::text::format_note;
@@ -25,7 +26,21 @@ fn start(args: &cli::Args) -> u8 {
     if args.init_rc {
         return rc::init(args.rc.as_ref());
     }
-    let painter = Painter::new(args.color);
+    if args.init_config {
+        return theme::init_config();
+    }
+    if let Some(name) = &args.dump_theme {
+        return theme::dump(name);
+    }
+    let theme = match theme::load(args.theme.as_deref(), &mut |w| eprintln!("warning: {w}")) {
+        Ok(theme) => theme,
+        Err(e) => {
+            eprintln!("error: {e}");
+            return 2;
+        }
+    };
+    // One theme for the whole run.
+    let painter = Painter::new(args.color, Box::leak(Box::new(theme)));
     let defaults = Config::default();
     let config = Config {
         precision: args.precision.unwrap_or(defaults.precision),

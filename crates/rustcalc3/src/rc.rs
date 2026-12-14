@@ -14,7 +14,7 @@ const TEMPLATE: &str = "\
 // :set precision 12
 ";
 
-fn dirs() -> Option<ProjectDirs> {
+pub(crate) fn dirs() -> Option<ProjectDirs> {
     ProjectDirs::from("", "", "rustcalc3")
 }
 
