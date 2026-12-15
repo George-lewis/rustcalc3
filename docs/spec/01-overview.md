@@ -43,7 +43,7 @@ in a **session** that remembers variables and functions until it ends.
 - Symbolic algebra: variables as unknowns, simplifying or solving general formulas. Numbers are
   exact where possible, and some irrational values keep an exact form (§3.1), but there is no
   computer algebra.
-- Complex numbers, vectors, matrices. (Physical units are supported: chapter 7.)
+- Vectors and matrices. (Physical units are supported: chapter 7, and complex numbers: §3.10.)
 - A general programming language: no loops, strings or mutable state inside functions. The only
   control flow is the `if`, `and` and `or` functions (§4.2.1).
 - Graphical or TUI interfaces beyond a line editor.
