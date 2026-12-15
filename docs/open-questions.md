@@ -12,8 +12,9 @@ Settled so far: Q1–Q15 ([0001](decisions/0001-initial-language-decisions.md)),
 ([0010](decisions/0010-complex-numbers.md)).
 
 Open: Q24 (lists), Q25 (solving equations), Q26 (functions as values), Q27 (vectors and
-matrices), Q28 (a NumPy-style API) and Q30 (money and currencies). Q25 and Q27 build on Q24,
-and Q28 on Q27; Q26 is optional for all of them. Q30 stands alone. Complex numbers (§3.10)
+matrices), Q28 (a NumPy-style API), Q30 (money and currencies) and Q31 (plotting). Q25 and Q27
+build on Q24, and Q28 on Q27; Q26 is optional for all of them. Q31 shares its syntax and much of
+its core work with Q25. Q30 stands alone. Complex numbers (§3.10)
 exist; complex roots of polynomials and complex eigenvalues (Q27.9) still need a root finder for
 polynomials.
 
@@ -127,9 +128,10 @@ intersect?
     both ends need them: `0 s..10 s`. `0..10 s` is a *unit mismatch*, as `0 + 10 s` is, with a
     hint to write the unit on both ends.
   - Ranges can later make lists: `[1..5]` is `[1, 2, 3, 4, 5]`, and `sum [1..100]` works.
-- **C** is the most general, and leads to `map`, plotting and more. It needs Q26, a much bigger
-  change. B does not block it: if Q26 is accepted later, `roots(#h, A..B)` can be added next to
-  `solve`, with the same search behind both.
+- **C** is the most general, and leads to `map` and other functions that take functions. It
+  needs Q26, a much bigger change. B does not block it: if Q26 is accepted later,
+  `roots(#h, A..B)` can be added next to `solve`, with the same search behind both. Plotting
+  does not need C: B's `for $x in A..B` serves it as well (Q31).
 
 ```
 > #f $x = $x^2
@@ -831,3 +833,244 @@ stays out of the core library.
    only.
 7. **Cryptocurrencies** (`BTC`, 8 decimals) and historical rates (`100 USD on 2020-01-01`): out of
    scope for now (recommended).
+
+## Q31. Plotting
+
+### 31.1 The question
+
+Should rustcalc3 draw graphs of functions of one variable: `plot $x^2 - 2 for $x in -3..3`? And
+how should the work be split between the core and the programs that show the result?
+
+The terminal program is the only front end today, but a TUI or a graphical front end may come
+later (31.3). So the core's part is designed as an **API for any front end**: the terminal
+program's text plot is its first user, not its shape.
+
+### 31.2 Use cases
+
+| Use case | Example input |
+|---|---|
+| See the shape of a function | `plot sin($x) / $x for $x in -20..20` |
+| Find where two functions meet, before `solve` | `plot #f($x), #g($x) for $x in -10..10` |
+| Check a formula with units | `plot #fall($t) for $t in 0 s..3 s` (a distance over time) |
+| Spot poles and gaps | `plot tan($x) for $x in -3..3`, `plot sqrt($x) for $x in -1..4` |
+| Explore: zoom into a feature, pan along the axis | a graphical front end, redrawing as the view changes |
+| Data for another program | `rustcalc3 -f curve.calc > curve.csv`, then gnuplot or a spreadsheet |
+
+### 31.3 Front ends and the non-goal
+
+- **§1.3** lists "graphical or TUI interfaces beyond a line editor" as a non-goal. Reversing it
+  is under consideration, so a TUI or a graphical front end may be built later. Plotting must not
+  depend on the terminal: anything a text plot needs from the core, a graphical plot gets from the
+  same API, and a graphical front end needs nothing from the terminal program.
+- **G7** stays: the core does no I/O and draws nothing. It returns data that describes the plot,
+  and computes samples when asked.
+- If the non-goal is kept, plots printed as text (31.6) and written to files still fit it, with
+  a small rewording: they are output, not an interface.
+
+### 31.4 Syntax
+
+The same as `solve` in Q25 (option B): an expression with a bound variable over a range.
+
+```
+plot <expr> { "," <expr> } for <variable> in <low>..<high>
+```
+
+- `plot` is a new keyword at the start of a statement. Like a command, it is a statement of its
+  own, not part of an expression.
+- Several expressions give several curves in one plot, with one shared range.
+- No functions as values (Q26) are needed: the variable is bound as in a `where` clause
+  (§2.5.2), and user functions are called with it as usual.
+- The range sets the unit of the variable, as in Q25.2: `0 s..3 s`.
+- The range is the **initial view**. A front end that can zoom or pan asks for other ranges
+  (31.5) without a new statement.
+
+### 31.5 The core's part: a plot API
+
+1. **A plot result.** The statement returns a new outcome, a **plot**, that holds:
+
+   - the echo of each expression, as rendered pieces with roles (as the echo is today), so that
+     a front end can colour the legend;
+   - the compiled code of each expression, with its bound variable;
+   - the initial range, and the unit of each axis (item 5);
+   - a **snapshot** of the session values it reads (variables, functions, settings), so that it
+     draws the same curve later even if `$a` changes. A front end that wants a live plot runs the
+     statement again.
+
+   It does not hold samples: only the front end knows its size.
+
+2. **Sampling on request, for any view.** A front end asks for samples of one curve over any
+   range of `x`, at any resolution: the initial range at the terminal's width, or a zoomed range
+   at a window's width in pixels. The same call serves a braille plot, a TUI and a GUI. Each
+   sample is one of:
+
+   - a value, with a guaranteed bound on its error;
+   - **undefined**, where the expression is a domain error (`sqrt` of a negative number, `1/0`);
+   - **too complex**, where a work limit (0008) was reached.
+
+   An error at one point is a gap in the curve, not an error for the whole plot. A plot where every
+   point fails is an error, with the message of the first point.
+
+3. **Fast, interruptible, in steps.** An interactive front end redraws while the user zooms, so:
+
+   - **Low precision.** A sample only needs to be good to about one pixel. The ball arithmetic
+     engine (0008) can evaluate at a fixed low precision, about 20 bits, instead of refining to
+     *P* digits. Results are not marked `≈`: a plot is approximate by nature.
+   - **Coarse first.** Sampling can be asked for in passes (every 8th pixel, then every 4th,
+     ...), so a front end shows a rough curve at once and refines it.
+   - **Cancellable.** A request can be stopped when the view changes, using the core's existing
+     interrupt check (§5.3).
+   - **Off the main thread.** The plot and its snapshot can be moved to a worker thread
+     (`Send`), so a graphical front end does not freeze. Today's session state uses `Rc` and
+     `RefCell`, so the snapshot needs its own thread-safe form, or each worker gets a copy.
+
+4. **Deterministic.** The same plot, range and resolution give the same samples, so the API is
+   testable without a screen (G7). `randf` in a plotted expression is an *invalid argument*
+   error: a curve that changes on every redraw is not useful.
+
+5. **One unit for each axis.** All samples of a curve are in one display unit: the expression's
+   written unit (§7.5.2), or one best unit chosen for the initial range, never one per point.
+   Curves with different dimensions in one plot are a *dimension mismatch*, with a hint to plot
+   them separately. The API gives the units as data; the front end draws the labels.
+
+6. **No drawing decisions.** Ticks, breaks, the legend's place, colours and fonts belong to the
+   layout and the renderers (31.6), outside the core.
+
+Items 1 and 2 share most of their work with `solve` (Q25): the bound variable, the range, and
+evaluating an expression at many points of a range. Whichever comes first builds it.
+
+### 31.6 Rendering: pluggable back ends
+
+Plots must come out in several forms: braille text in a terminal, PNG images, vector graphics
+(SVG, PDF), CSV data, and later the window of a TUI or graphical front end. So drawing is split
+into two layers, and the second one is **pluggable**:
+
+```
+core: plot API (31.5)  →  layout: a scene  →  renderer: braille | SVG | PNG | PDF | …
+                       →  data export: CSV
+```
+
+1. **Layout** turns plot data and a size into a **scene**: a description of the drawing in
+   abstract coordinates, with no output format in it. A scene holds:
+
+   - the plot area and the axes, with tick positions and their labels ("nice" values,
+     1, 2, 5 × 10ⁿ, in the axis unit);
+   - each curve as runs of points, broken at gaps (undefined samples) and at poles, and, with
+     reliable plotting (31.7), a filled band per column;
+   - the legend: each curve's echo, as rendered pieces with roles, and a style slot per curve
+     (curve 1, curve 2, …), not a colour.
+
+   Layout is done once, for every renderer, so all formats show the same ticks, labels and
+   breaks.
+
+2. **Renderers** draw a scene. Each one implements one small interface (a trait): it is given a
+   scene, a size in its own units (character cells, pixels, points) and a **style** (colours,
+   line widths, fonts), and produces its output: text for braille, a string for SVG, bytes for
+   PNG and PDF. A GUI front end can implement the same trait over its own drawing toolkit, or
+   reuse the SVG or PNG renderer.
+
+3. **Styles** map the style slots to colours and lines. The terminal's style comes from the
+   theme (§5.10), so a plot matches the REPL's colours; file formats have a default style, which a
+   theme can also set.
+
+4. **Data export** (CSV) is not a renderer: it writes the samples, not a picture, so it skips the
+   layout. It sits next to the renderers and is chosen the same way.
+
+**Where the layers live.** Layout and renderers are not part of the core: they draw, and PNG and
+PDF need image and font libraries. A separate library crate, such as `rustcalc3-plot`, holds the
+layout, the renderer trait and the built-in renderers. Each heavy renderer is a cargo feature, so
+a build without PNG or PDF has none of their dependencies. The core stays free of drawing, and
+every front end (the terminal program, a TUI, a GUI) depends on the plot crate.
+
+**Choosing a renderer** (31.10):
+
+- In the terminal program, by default: braille when stdout is a terminal, CSV otherwise (G6).
+- To a file: the format follows the file name, `.svg`, `.png`, `.pdf`, `.csv`. The syntax is
+  open: a command after the plot (`:save plot.svg`), a target on the statement
+  (`plot … to "plot.svg"`, which needs strings, which the language does not have), or an option
+  for scripts (`--plot-out plot.svg`).
+- A setting for the terminal format, `plot braille|sixel|kitty|csv`, for terminals that show
+  images.
+
+**Braille** (U+2800–U+28FF, 2 × 4 dots per cell) is the first renderer: it works in every
+terminal that shows Unicode, prints as text (so `:copy` works and §1.3 allows it as it is), and
+needs no dependencies. Its limit is resolution: an 80-column plot is 160 × 4·rows dots.
+
+### 31.7 Reliable plotting (optional)
+
+A point sample can miss what happens between two points: a narrow spike, or a pole that makes the
+curve jump from top to bottom. The engine has an advantage here. It works with balls (0008), and
+its operations already accept wide input balls. Evaluating with `$x` as the whole interval of one
+pixel column, not one point in it, gives a range of `y` that is **guaranteed** to contain the
+curve over that column. Spikes cannot be missed, a pole shows as a column that fills the plot,
+and the drawing never joins the two sides of a pole by mistake. This is how "reliable plotting"
+tools such as GrafEq work.
+
+In the API, this is a second kind of request: "the range of `y` over each of these `x`
+intervals", next to "the value of `y` at each of these points". The layout asks for one interval
+per column of the output's resolution: per dot column for braille, per pixel column for PNG or a
+window. Vector formats have no pixels; for them the layout picks a column width from the size of
+the drawing.
+
+Two limits:
+
+- **Comparisons on a wide ball are often undecided.** `if($x < 0, …)` over a column that
+  contains 0 has no single answer. Today a comparison refines until it decides (§3.1.3); here it
+  needs a three-way answer (less, greater, unknown), and an unknown column falls back to point
+  samples.
+- **Wide balls grow.** For `$x - $x` the ball of the column does not cancel, so the range is wider
+  than the curve. That is still correct, just less tight; splitting the column in two narrows it.
+
+### 31.8 Difficulty
+
+**M** for point plots in the terminal, if Q25 exists; **L** without it. Reliable plotting adds
+**M**. A graphical front end is a separate project, outside this question.
+
+| Part | Size |
+|---|---|
+| `plot` statement, bound variable, range (shared with Q25) | M |
+| Plot outcome, snapshot, sampling API, per-point results | M |
+| Low-precision evaluation with error bounds | S |
+| Passes, cancelling, a thread-safe snapshot | M |
+| Plot crate: layout (ticks, breaks, legend), the scene, the renderer trait, styles | M |
+| Braille renderer | S |
+| SVG renderer | S |
+| PNG and PDF renderers, behind cargo features | M |
+| CSV export | S |
+| Choosing a format; saving to a file | S |
+| Interval requests, three-way comparisons | M |
+| Spec: a new section, changes in §1.3, §2, §5.6, and the public API | M |
+
+### 31.9 Recommended stages
+
+1. After Q25's bound variable and range exist: the plot API (31.5, items 1, 2, 4 and 5), the
+   plot crate with layout and the renderer trait, and the first renderers: braille in the
+   terminal, CSV elsewhere.
+2. What an interactive front end needs: passes, cancelling, a thread-safe snapshot. Worth doing
+   before a TUI or GUI starts, and testable without one.
+3. Reliable plotting with interval requests.
+4. More renderers: SVG, then PNG and PDF; sixel or kitty images in terminals that show them;
+   saving to a file.
+5. Later, if wanted: polar and parametric plots (`for $t in …` giving `x` and `y`), and the TUI
+   or graphical front end itself, on the same plot crate.
+
+### 31.10 Open sub-questions
+
+1. **Renderers in the first version:** braille and CSV (recommended), with SVG, PNG and PDF
+   after, or all at once.
+2. **Saving to a file:** a command (`:save plot.svg`, recommended, since the language has no
+   strings), a target on the statement, or only a command-line option for scripts.
+3. **The plot crate:** a separate crate (recommended), or a module of the terminal program that a
+   GUI would have to split out later.
+4. **The non-goal:** reverse it for a future TUI or GUI, or reword it only to allow plots printed
+   as text and written to files. Either way, the plot API of 31.5 is the same.
+5. **Statement or value:** `plot` as a statement of its own (recommended), or a value that can be
+   stored in a variable (`$p = plot …`) and drawn again, which a GUI could list and reopen.
+6. **Snapshot or live:** a plot keeps the session values from when it ran (recommended), or
+   follows later changes to `$a` and `#f`, which a GUI could use for sliders.
+7. **Public API:** the plot API becomes part of the core library's public interface, with the
+   same stability as `Session` and `Outcome`. Which types are public, and how stable they are.
+8. **Height in the terminal:** a setting (`plot_height`), a fixed fraction of the width, or as
+   tall as the terminal.
+9. **Reliable plotting** in the first version, or point samples first (recommended).
+10. **Range of `y`:** the whole range of the samples, or clipped to leave out poles (recommended:
+   clip to the central range of the finite samples, and mark clipped columns).
