@@ -12,9 +12,10 @@ Settled so far: Q1–Q15 ([0001](decisions/0001-initial-language-decisions.md)),
 ([0010](decisions/0010-complex-numbers.md)).
 
 Open: Q24 (lists), Q25 (solving equations), Q26 (functions as values), Q27 (vectors and
-matrices) and Q28 (a NumPy-style API). Q25 and Q27 build on Q24, and Q28 on Q27; Q26 is optional
-for all of them. Complex numbers (§3.10) exist; complex roots of polynomials and complex
-eigenvalues (Q27.9) still need a root finder for polynomials.
+matrices), Q28 (a NumPy-style API) and Q30 (money and currencies). Q25 and Q27 build on Q24,
+and Q28 on Q27; Q26 is optional for all of them. Q30 stands alone. Complex numbers (§3.10)
+exist; complex roots of polynomials and complex eigenvalues (Q27.9) still need a root finder for
+polynomials.
 
 ## Q24. Lists
 
@@ -672,3 +673,161 @@ Rough sizes, compared with work already done: **S** is like adding `:copy`, **M*
    as `#np._shape_ok`. A rule could hide names that start with `_`.
 5. **Libraries that load libraries.** A library that runs `:import` inside its file: the inner
    names become `#np.other.…`, or are shared. Recommended: not allowed in the first version.
+
+## Q30. Money and currencies
+
+### 30.1 The question
+
+Should rustcalc3 understand amounts of money: `12.50 USD`, prices per unit such as `1.89 EUR/L`,
+and conversion between currencies such as `100 USD to EUR`? The unit system (chapter 7) already
+carries dimensions through arithmetic, so money fits it. But currencies differ from physical
+units in two ways:
+
+- **Exchange rates change.** Every factor in the unit table is exact and fixed by definition
+  (§7.2.1). A rate is a measured value that is different tomorrow.
+- **Money is shown in whole minor units.** `33.33 USD` and `33 JPY`, not `33.33333333 USD`.
+
+### 30.2 Use cases
+
+| Use case | Example input | Needs |
+|---|---|---|
+| Prices and totals | `3 * 4.99 USD + 2.50 USD` | a money dimension |
+| Unit prices | `1.89 EUR/L * 45 L`, `0.31 USD/kWh * 450 kWh` | money in compound units |
+| Rates of pay | `52000 USD/yr to USD/h` | compound units, `yr` |
+| Splitting a bill | `184.70 USD / 3` | display in cents |
+| Conversion | `100 USD to EUR`, `2500 JPY to GBP` | exchange rates |
+| Mixed amounts | `120 USD + 80 EUR` | rates, used implicitly |
+| Interest | `1000 USD * 1.05^10` | nothing new |
+| Fuel cost | `350 km * 6.5 L/(100 km) * 1.89 EUR/L` | compound units |
+
+### 30.3 What exists today
+
+- **No conflicts with ISO 4217 codes.** All 30 common codes tested (`USD`, `EUR`, `GBP`, `JPY`,
+  `CHF`, `CAD`, …) are unknown names today. Unit symbols match case exactly (§7.2.3), so `USD`
+  cannot be confused with a prefixed unit. The build test that checks unit words against
+  each other (§7.2.3) would check the codes too.
+- **`pound` is already the unit `lb`.** Sterling cannot use that long name.
+- **`$` is the variable sigil** (§2.2): `$5` is an error today. A dollar sign cannot be a
+  currency without a lexer rule such as "`$` followed by a digit".
+- **`€`, `£`, `¥` and `¢` are not valid characters** today, so they are free.
+- **The core does no I/O and is deterministic** (G7). Rates must reach it as data.
+
+### 30.4 Options for the model
+
+**A. One `money` dimension, with a rate table** *(recommended)*. Money becomes a ninth base
+dimension. Each currency is a unit of that dimension, and its factor comes from a **rate table
+in the session** rather than from the fixed unit table. Then `+`, `to` and comparisons between
+currencies convert at the table's rate, and `EUR/L` works as any compound unit does.
+
+- For: everything in 30.2 works, with the rules of chapter 7 unchanged.
+- Against: a conversion uses a rate that the user may not have meant. The remedy is
+  transparency: a `rates:` line under the result, like `inputs:` (§5.6), whenever a statement
+  converted between currencies:
+
+  ```
+  > 120 USD + 80 EUR
+  [ 120 USD + 80 EUR ] => 206.65 USD
+    rates: 1 EUR = 1.0831 USD (2026-12-14)
+  ```
+
+- A currency with no rate in the table works on its own (`5 CHF + 2 CHF`), but converting it is
+  an error that names it: `no exchange rate for CHF`, with a hint for `:rate`.
+
+**B. One dimension per currency.** `USD` and `EUR` are as different as metres and seconds:
+`120 USD + 80 EUR` is a *dimension mismatch*, and a conversion needs an explicit rate value,
+`100 USD * 0.92 EUR/USD`. Nothing is implicit, and no rate table is needed. But the number of
+dimensions is no longer fixed, `to EUR` cannot work, and every conversion repeats the rate.
+
+**C. User-defined units only.** No currency support in the core. Once `:unit` exists (§7.11),
+users write `:unit USD = ...`. Least work, but each user rebuilds the same table, and minor-unit
+display (30.6) is not possible.
+
+### 30.5 Exchange rates
+
+Where the rate table comes from, from most to least explicit:
+
+1. **`:rate EUR = 1.0831 USD`** sets one rate in the session. `:rates` lists the table, with
+   where and when each rate came from. Spec transcripts use this, so they stay deterministic.
+2. **`:rates load FILE`** reads a file of rates, for example one saved by a script. `--rates FILE`
+   does the same at start-up, for reproducible scripts.
+3. **`:rates fetch`** (terminal program only) downloads current reference rates and saves them
+   in the state folder (§5.3.1), and the REPL loads that file when it starts. Rates never change
+   unless the user fetches them; there is no automatic network access.
+
+A candidate source is the European Central Bank's daily reference rates: about 30 currencies,
+updated on working days, free and without an API key, as a small XML file. They are reference
+rates, not the rate a bank charges. The `rates:` line shows the date, so stale rates are
+visible.
+
+Rates are **exact decimals** as quoted (`1.0831`), so conversions are exact rationals (§3.1).
+Converting through the table's base currency (EUR for the ECB) uses the two rates involved,
+and the `rates:` line lists both.
+
+### 30.6 Display
+
+- **Minor units.** A value whose display unit is a single currency is shown with that currency's
+  number of decimals (ISO 4217: 2 for USD, 0 for JPY, 3 for KWD), marked `≈` if rounded:
+  `184.70 USD / 3` is `≈ 61.57 USD`. The value is kept exactly. Compound units (`USD/h`,
+  `EUR/L`) use the normal result format: `0.0042 EUR/L` must not become `0.00 EUR/L`.
+- **Codes after the number** by default: `12.50 USD`, as for every other unit. A later setting
+  could show symbols (`$12.50`, `12,50 €`); locale rules for separators are out of scope.
+- **No prefixes and no automatic changes.** Currencies are not prefixable (`kUSD` is not a unit),
+  and `units best` never changes the currency (§7.5.2). `units base` and `to base` convert to a
+  **home currency**, a new setting: `:set currency USD`.
+
+### 30.7 Names
+
+| Form | Recommendation |
+|---|---|
+| ISO codes `USD`, `EUR`, … | yes, case exactly as written, all ~150 active codes |
+| Long names | only unambiguous ones: `euro`, `yen`, `sterling`. Not `dollar` (USD, CAD, AUD, …), `pound` (the unit `lb`), `franc`, `peso` or `krone` |
+| `€`, `£` after the number | yes: `5 €`, `5 £`. They are unambiguous enough and are free characters |
+| `€5`, `£5` before the number | possible, as a new quantity-literal form; a sub-question |
+| `$` | no: it is the variable sigil, and also means CAD, AUD, MXN, … |
+| `¥` | no: JPY or CNY |
+| `¢`, `cent` | a sub-question: a cent of which currency? |
+
+### 30.8 Difficulty
+
+**L.** Less than complex numbers, since the unit system does most of the work.
+
+| Part | Size |
+|---|---|
+| The `money` dimension, codes in the unit table, factors from the session's rate table | M |
+| `:rate`, `:rates`, `:rates load`, `--rates`, the `rates:` line | M |
+| Minor-unit display, and the `currency` setting for `base` | S |
+| `:rates fetch`: an HTTP client and XML parsing in the terminal program, a cached file | M |
+| Spec: a new section of chapter 7, and changes in §3.9, §5 and §6 | M |
+
+`:rates fetch` adds the project's first network access and an HTTP and TLS dependency. It
+stays out of the core library.
+
+**Recommended stages:**
+
+1. Model A with `:rate` and `:rates`: codes, compound units, conversion, the `rates:` line,
+   minor-unit display.
+2. `:rates load`, `--rates`, the `currency` setting.
+3. `:rates fetch`.
+4. Symbols in output, prefix symbols (`€5`), if wanted.
+
+### 30.9 Related
+
+- **Percentages.** Prices, taxes and tips want `15%` and `+ 8%`. `%` is the remainder operator
+  today (§4.1), so this is a separate question.
+- **Rounding to a step.** Rounding a result to cents, or to 0.05 CHF, needs a rounding function
+  with a step (`round(x, 0.01 USD)`). Rounding functions take one argument today (§4.2.4).
+
+### 30.10 Open sub-questions
+
+1. **Model:** A (recommended), B or C in 30.4.
+2. **Implicit conversion:** with model A, should `120 USD + 80 EUR` convert (recommended, with
+   the `rates:` line), or be an error that asks for `to`?
+3. **Rate source for `:rates fetch`:** the ECB (recommended: free, no key, documented), another
+   free service, or none (only `:rate` and files).
+4. **Minor-unit display:** always for single-currency values (recommended), only with a setting,
+   or never (use `round`).
+5. **Home currency:** a `currency` setting (recommended), or use the rate table's base currency.
+6. **Symbols:** `€` and `£` after the number (recommended), also before the number, or ISO codes
+   only.
+7. **Cryptocurrencies** (`BTC`, 8 decimals) and historical rates (`100 USD on 2020-01-01`): out of
+   scope for now (recommended).
