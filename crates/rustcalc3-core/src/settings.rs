@@ -1,12 +1,13 @@
 //! Settings changed by `:set` (spec §3.9).
 
-use crate::{Compare, Display, UnitDisplay};
+use crate::{Compare, Display, Exponent, UnitDisplay};
 
 /// One `:set name value`, already checked against the ranges of spec §3.9.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Setting {
     Precision(u16),
     Display(Display),
+    Exponent(Exponent),
     Base(u8),
     Units(UnitDisplay),
     Compare(Compare),
@@ -21,6 +22,7 @@ pub(crate) enum Setting {
 pub(crate) const NAMES: &[&str] = &[
     "precision",
     "display",
+    "exponent",
     "base",
     "units",
     "compare",
@@ -46,6 +48,8 @@ impl Setting {
             Setting::Precision(p) => ("precision", p.to_string()),
             Setting::Display(Display::Decimal) => ("display", "decimal".to_owned()),
             Setting::Display(Display::Fraction) => ("display", "fraction".to_owned()),
+            Setting::Exponent(Exponent::E) => ("exponent", "e".to_owned()),
+            Setting::Exponent(Exponent::Power) => ("exponent", "power".to_owned()),
             Setting::Base(b) => (
                 "base",
                 match b {

@@ -219,9 +219,10 @@ impl Number {
         &self,
         precision: u32,
         scientific: bool,
+        power: bool,
         ctx: &Ctx,
     ) -> Result<String, Error> {
-        format::compact(self, precision, scientific, ctx)
+        format::compact(self, precision, scientific, power, ctx)
     }
 
     /// ⌊log10 |x|⌋ of the value as shown, after rounding to P digits; `None` for 0.
@@ -237,6 +238,18 @@ impl Number {
         ctx: &Ctx,
     ) -> Result<radix::Shown, Error> {
         radix::show(self, radix, precision, ctx)
+    }
+
+    /// The value rounded to P digits in another base, in the usual form or in scientific
+    /// notation (spec §5.10.1).
+    pub(crate) fn compact_in_radix(
+        &self,
+        radix: u32,
+        precision: u32,
+        scientific: bool,
+        ctx: &Ctx,
+    ) -> Result<String, Error> {
+        radix::compact(self, radix, precision, scientific, ctx)
     }
 
     /// The value as shown: exact, or rounded to P digits.

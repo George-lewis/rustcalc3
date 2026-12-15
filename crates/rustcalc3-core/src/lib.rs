@@ -53,6 +53,17 @@ pub enum UnitDisplay {
     Base,
 }
 
+/// How the exponent of decimal scientific notation is written (spec §3.2.1, setting
+/// `exponent`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Exponent {
+    /// `1.2e5`.
+    #[default]
+    E,
+    /// `1.2×10⁵`.
+    Power,
+}
+
 /// What happens when a decision cannot be made (spec §3.1.3, setting `compare`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Compare {
@@ -67,6 +78,7 @@ pub struct Config {
     /// Display precision *P*, 1–1000.
     pub precision: u16,
     pub display: Display,
+    pub exponent: Exponent,
     /// Default output base, 2–36.
     pub base: u8,
     pub units: UnitDisplay,
@@ -88,6 +100,7 @@ impl Default for Config {
         Self {
             precision: 10,
             display: Display::Decimal,
+            exponent: Exponent::E,
             base: 10,
             units: UnitDisplay::Written,
             compare: Compare::Tolerant,

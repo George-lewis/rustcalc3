@@ -31,6 +31,7 @@ fn show_with(x: &Number, precision: u32, fraction: bool) -> String {
         Style {
             precision,
             fraction,
+            power: false,
         },
         &ctx(),
     )
@@ -326,6 +327,7 @@ fn decisions_spec_3_1_3() {
         Style {
             precision: 1,
             fraction: false,
+            power: false,
         },
         &c,
     )

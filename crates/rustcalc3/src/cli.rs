@@ -43,6 +43,14 @@ pub(crate) enum DisplayArg {
     Fraction,
 }
 
+/// How the exponent of decimal scientific notation is written (spec §3.2.1, setting
+/// `exponent`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub(crate) enum ExponentArg {
+    E,
+    Power,
+}
+
 /// The default display unit (spec §7.5.2, setting `units`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 pub(crate) enum UnitsArg {
@@ -92,6 +100,13 @@ impl Args {
                 DisplayArg::Fraction => "fraction",
             };
             settings.push(format!(":set display {mode}"));
+        }
+        if let Some(e) = self.exponent {
+            let mode = match e {
+                ExponentArg::E => "e",
+                ExponentArg::Power => "power",
+            };
+            settings.push(format!(":set exponent {mode}"));
         }
         if let Some(base) = &self.base {
             settings.push(format!(":set base {base}"));
@@ -173,6 +188,10 @@ pub(crate) struct Args {
     /// Show exact fractions as decimals or as p/q
     #[arg(long, value_enum, value_name = "MODE")]
     pub display: Option<DisplayArg>,
+
+    /// Write scientific notation as 1.2e5 or 1.2×10⁵
+    #[arg(long, value_enum, value_name = "MODE")]
+    pub exponent: Option<ExponentArg>,
 
     /// Default output base: dec, hex, oct, bin or 2-36
     #[arg(long, value_name = "BASE", value_parser = parse_base)]

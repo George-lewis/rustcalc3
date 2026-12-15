@@ -16,6 +16,8 @@ pub(crate) struct Style {
     pub precision: u32,
     /// `display fraction`.
     pub fraction: bool,
+    /// `exponent power`: `1.2×10⁵` in place of `1.2e5`.
+    pub power: bool,
 }
 
 impl Default for Style {
@@ -23,6 +25,7 @@ impl Default for Style {
         Self {
             precision: 10,
             fraction: false,
+            power: false,
         }
     }
 }
@@ -38,8 +41,8 @@ fn scale10(q: &BigRational, k: i64) -> BigRational {
 }
 
 /// The digits of the integer n ≠ 0 placed as d.ddd × 10^e10, by the fixed and scientific rules
-/// of §3.2.1, with trailing zeros removed.
-fn place(n: &BigInt, e10: i64) -> String {
+/// of §3.2.1, with trailing zeros removed; with `power`, the exponent as `×10ⁿ`.
+fn place(n: &BigInt, e10: i64, power: bool) -> String {
     let sign = if n.is_negative() { "-" } else { "" };
     let all = n.abs().to_string();
     let digits = all.trim_end_matches('0');
@@ -63,27 +66,38 @@ fn place(n: &BigInt, e10: i64) -> String {
         };
         format!("{sign}{body}")
     } else {
-        scientific(sign, digits, e10)
+        scientific(sign, digits, e10, power)
     }
 }
 
-/// `d.ddde<exponent>`, from the significant digits without trailing zeros.
-fn scientific(sign: &str, digits: &str, e10: i64) -> String {
+/// `d.ddde<exponent>`, or with `power` `d.ddd×10<superscript>` (setting `exponent`, §3.9),
+/// from the significant digits without trailing zeros.
+fn scientific(sign: &str, digits: &str, e10: i64, power: bool) -> String {
     let (first, rest) = digits.split_at(1);
-    if rest.is_empty() {
-        format!("{sign}{first}e{e10}")
+    let exponent = if power {
+        let digits = e10.unsigned_abs().to_string();
+        format!(
+            "×10{}",
+            crate::syntax::render::superscript(e10 < 0, &digits)
+        )
     } else {
-        format!("{sign}{first}.{rest}e{e10}")
+        format!("e{e10}")
+    };
+    if rest.is_empty() {
+        format!("{sign}{first}{exponent}")
+    } else {
+        format!("{sign}{first}.{rest}{exponent}")
     }
 }
 
 /// The value rounded to `precision` significant digits, without `≈`: in the notation of the
-/// result format (§3.2.1), or with `scientific` always as `d.ddde<exponent>`. For a short
-/// rendering of `$ans` (spec §5.10).
+/// result format (§3.2.1), or with `scientific` always in scientific notation; with `power`,
+/// the exponent as `×10ⁿ`. For a short rendering of `$ans` (spec §5.10).
 pub(crate) fn compact(
     x: &Number,
     precision: u32,
     scientific_notation: bool,
+    power: bool,
     ctx: &Ctx,
 ) -> Result<String, Error> {
     Ok(match rounded(x, precision, ctx)? {
@@ -91,9 +105,14 @@ pub(crate) fn compact(
             let sign = if n.is_negative() { "-" } else { "" };
             let all = n.abs().to_string();
             let digits = all.trim_end_matches('0');
-            scientific(sign, if digits.is_empty() { "0" } else { digits }, e10)
+            scientific(
+                sign,
+                if digits.is_empty() { "0" } else { digits },
+                e10,
+                power,
+            )
         }
-        Some((n, e10, _)) => place(&n, e10),
+        Some((n, e10, _)) => place(&n, e10, power),
         None => "0".to_owned(),
     })
 }
@@ -154,7 +173,7 @@ fn round_rational(q: &BigRational, precision: u32) -> (BigInt, i64) {
 }
 
 /// The exact decimal digits of q, if it has at most `precision` significant digits.
-fn exact_decimal(q: &BigRational, precision: u32) -> Option<String> {
+fn exact_decimal(q: &BigRational, precision: u32, power: bool) -> Option<String> {
     if q.is_zero() {
         return Some("0".to_owned());
     }
@@ -183,7 +202,7 @@ fn exact_decimal(q: &BigRational, precision: u32) -> Option<String> {
     }
     // m·10^-k, with len(digits) − 1 − k as the exponent of the leading digit.
     let e10 = i64::try_from(digits.len()).unwrap_or(0) - 1 - i64::try_from(k).unwrap_or(0);
-    Some(place(&m, e10))
+    Some(place(&m, e10, power))
 }
 
 /// A value ≠ 0 that is not an exact short decimal, rounded to P significant digits: N and e10
@@ -227,10 +246,10 @@ fn rounded(x: &Number, precision: u32, ctx: &Ctx) -> Result<Option<(BigInt, i64,
 
 /// The decimal of a value that is not an exact short decimal: rounded to P digits, and whether
 /// the rounding could not be decided.
-fn rounded_decimal(x: &Number, precision: u32, ctx: &Ctx) -> Result<(String, bool), Error> {
+fn rounded_decimal(x: &Number, style: Style, ctx: &Ctx) -> Result<(String, bool), Error> {
     let zero_marked = !matches!(x.value, Value::Rational(_));
-    Ok(match rounded(x, precision, ctx)? {
-        Some((n, e10, marked)) => (place(&n, e10), marked),
+    Ok(match rounded(x, style.precision, ctx)? {
+        Some((n, e10, marked)) => (place(&n, e10, style.power), marked),
         None => ("0".to_owned(), zero_marked),
     })
 }
@@ -240,7 +259,7 @@ fn rounded_decimal(x: &Number, precision: u32, ctx: &Ctx) -> Result<(String, boo
 pub(crate) fn shown_value(x: &Number, style: Style, ctx: &Ctx) -> Result<BigRational, Error> {
     if let Value::Rational(q) = &x.value
         && !x.marked
-        && (style.fraction || exact_decimal(q, style.precision).is_some())
+        && (style.fraction || exact_decimal(q, style.precision, style.power).is_some())
     {
         return Ok(q.clone());
     }
@@ -260,7 +279,7 @@ pub(crate) fn shown_exponent(x: &Number, style: Style, ctx: &Ctx) -> Result<Opti
         if q.is_zero() {
             return Ok(None);
         }
-        if style.fraction || exact_decimal(q, style.precision).is_some() {
+        if style.fraction || exact_decimal(q, style.precision, style.power).is_some() {
             return Ok(Some(floor_log10(q)));
         }
     }
@@ -383,22 +402,22 @@ pub(crate) fn parts(x: &Number, style: Style, ctx: &Ctx) -> Result<Parts, Error>
                 return Ok(only(Some(q.to_string()), None, false));
             }
             if !x.marked
-                && let Some(d) = exact_decimal(q, style.precision)
+                && let Some(d) = exact_decimal(q, style.precision, style.power)
             {
                 return Ok(only(Some(d), None, false));
             }
             if style.fraction {
                 return Ok(only(None, Some(q.to_string()), false));
             }
-            let (d, marked) = rounded_decimal(x, style.precision, ctx)?;
+            let (d, marked) = rounded_decimal(x, style, ctx)?;
             Ok(only(None, Some(d), marked))
         }
         Value::Form(c, k) => {
-            let (d, marked) = rounded_decimal(x, style.precision, ctx)?;
+            let (d, marked) = rounded_decimal(x, style, ctx)?;
             Ok(only(Some(form_text(c, k)), Some(d), marked))
         }
         Value::Real(_) => {
-            let (d, marked) = rounded_decimal(x, style.precision, ctx)?;
+            let (d, marked) = rounded_decimal(x, style, ctx)?;
             Ok(only(None, Some(d), marked))
         }
     }
@@ -416,9 +435,11 @@ pub(crate) fn result(x: &Number, style: Style, ctx: &Ctx) -> Result<(String, boo
 pub(crate) fn brief(x: &Number, ctx: &Ctx) -> String {
     let style = Style::default();
     match &x.value {
-        Value::Rational(q) => exact_decimal(q, style.precision).unwrap_or_else(|| q.to_string()),
+        Value::Rational(q) => {
+            exact_decimal(q, style.precision, style.power).unwrap_or_else(|| q.to_string())
+        }
         Value::Form(c, k) => form_text(c, k),
-        Value::Real(_) => rounded_decimal(x, style.precision, ctx)
+        Value::Real(_) => rounded_decimal(x, style, ctx)
             .map_or_else(|_| "a computed value".to_owned(), |(d, _)| format!("≈ {d}")),
     }
 }

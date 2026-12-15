@@ -4,7 +4,7 @@ use super::ast::{Command, NameArg};
 use super::suggest::closest;
 use crate::diag::{Diagnostic, Kind, Span};
 use crate::settings::{self, Setting};
-use crate::{Compare, Display, UnitDisplay};
+use crate::{Compare, Display, Exponent, UnitDisplay};
 
 /// The commands the session carries out (spec §3.9). Others are passed to the caller.
 pub(crate) const COMMANDS: &[&str] = &["vars", "funcs", "unset", "clear", "set"];
@@ -201,6 +201,28 @@ fn unset(args: &[Arg], end: Span) -> Result<Command, Diagnostic> {
     Ok(Command::Unset(names))
 }
 
+/// A setting whose value is one of a few words, or the words it takes.
+fn word_setting(name: &str, word: &str) -> Result<Setting, &'static [&'static str]> {
+    Ok(match (name, word) {
+        ("display", "decimal") => Setting::Display(Display::Decimal),
+        ("display", "fraction") => Setting::Display(Display::Fraction),
+        ("display", _) => return Err(&["decimal", "fraction"]),
+        ("exponent", "e") => Setting::Exponent(Exponent::E),
+        ("exponent", "power") => Setting::Exponent(Exponent::Power),
+        ("exponent", _) => return Err(&["e", "power"]),
+        ("units", "written") => Setting::Units(UnitDisplay::Written),
+        ("units", "best") => Setting::Units(UnitDisplay::Best),
+        ("units", "base") => Setting::Units(UnitDisplay::Base),
+        ("units", _) => return Err(&["written", "best", "base"]),
+        ("compare", "tolerant") => Setting::Compare(Compare::Tolerant),
+        ("compare", "strict") => Setting::Compare(Compare::Strict),
+        ("compare", _) => return Err(&["tolerant", "strict"]),
+        (_, "on") => Setting::ShowInputs(true),
+        (_, "off") => Setting::ShowInputs(false),
+        _ => return Err(&["on", "off"]),
+    })
+}
+
 /// `:set` and its arguments, or one setting after `with` (`by` names which, for messages).
 fn set(args: &[Arg], end: Span, by: &str) -> Result<Command, Diagnostic> {
     let Some(name_arg) = args.first() else {
@@ -263,14 +285,12 @@ fn set(args: &[Arg], end: Span, by: &str) -> Result<Command, Diagnostic> {
     // The ranges fit the target types, so the conversions cannot fail.
     let narrow = |n: u64| u32::try_from(n).unwrap_or(u32::MAX);
     let setting = match name.as_str() {
+        "display" | "exponent" | "units" | "compare" | "show_inputs" => {
+            word_setting(&name, &word).map_err(choice)?
+        }
         "precision" => {
             Setting::Precision(u16::try_from(number(settings::PRECISION)?).unwrap_or(u16::MAX))
         }
-        "display" => match word.as_str() {
-            "decimal" => Setting::Display(Display::Decimal),
-            "fraction" => Setting::Display(Display::Fraction),
-            _ => return Err(choice(&["decimal", "fraction"])),
-        },
         "base" => match word.as_str() {
             "dec" => Setting::Base(10),
             "hex" => Setting::Base(16),
@@ -281,25 +301,9 @@ fn set(args: &[Arg], end: Span, by: &str) -> Result<Command, Diagnostic> {
             }
             _ => return Err(choice(&["dec", "hex", "oct", "bin", "2–36"])),
         },
-        "units" => match word.as_str() {
-            "written" => Setting::Units(UnitDisplay::Written),
-            "best" => Setting::Units(UnitDisplay::Best),
-            "base" => Setting::Units(UnitDisplay::Base),
-            _ => return Err(choice(&["written", "best", "base"])),
-        },
-        "compare" => match word.as_str() {
-            "tolerant" => Setting::Compare(Compare::Tolerant),
-            "strict" => Setting::Compare(Compare::Strict),
-            _ => return Err(choice(&["tolerant", "strict"])),
-        },
         "compare_digits" => Setting::CompareDigits(narrow(number(settings::COMPARE_DIGITS)?)),
         "exact_bits" => Setting::ExactBits(narrow(number(settings::EXACT_BITS)?)),
         "max_depth" => Setting::MaxDepth(narrow(number(settings::MAX_DEPTH)?)),
-        "show_inputs" => match word.as_str() {
-            "on" => Setting::ShowInputs(true),
-            "off" => Setting::ShowInputs(false),
-            _ => return Err(choice(&["on", "off"])),
-        },
         _ => Setting::Seed(number(settings::SEED)?),
     };
     no_more(args, 2)?;

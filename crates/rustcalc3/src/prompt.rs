@@ -17,7 +17,7 @@ pub(crate) const DEFAULT_CONTINUATION: &str = "{@paren}{depth}...{reset} {@keywo
 const FALLBACK: &str = "> ";
 
 /// The width of `{ans}` without an argument.
-const ANS_WIDTH: usize = 5;
+const ANS_WIDTH: usize = 8;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Piece {

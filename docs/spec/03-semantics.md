@@ -130,7 +130,9 @@ So **a value shown without `≈` is exactly the value shown.**
    on the boundary, and mark the value.
 2. If 1e-6 ≤ |*r*| < 1e15, show the rounded value *r* in fixed notation. Otherwise use
    scientific notation `<mantissa>e<exponent>`. The mantissa has one digit before the point. The
-   exponent has a `-` when it is negative, and no `+` or leading zeros.
+   exponent has a `-` when it is negative, and no `+` or leading zeros. With `:set exponent
+   power` (§3.9), the exponent is written as a power of ten in superscript,
+   `<mantissa>×10<exponent>`: `1.5×10⁻⁷` in place of `1.5e-7`.
 3. Remove trailing zeros after the decimal point, then a trailing `.`.
 
 `<form>` is the coefficient *c* = *p*/*q* followed by the constant *K* (§3.1.2):
@@ -534,7 +536,7 @@ The session holds:
 |---|---|
 | variables | map from name to value, including `$ans` once it is set |
 | functions | map from name to (parameters, body tree, body source) |
-| settings | `precision`, `display`, `base`, `units`, `compare`, `compare_digits`, `exact_bits`, `max_depth` |
+| settings | `precision`, `display`, `exponent`, `base`, `units`, `compare`, `compare_digits`, `exact_bits`, `max_depth` |
 | rng | the random number generator (§3.8) |
 
 The list commands print entries **sorted by name**, in Unicode code point order:
@@ -589,6 +591,7 @@ not know either is an *unknown command* error, with a hint from both lists of na
 | `:set` | session | none | — | one `name = value` line per setting |
 | `:set` | session | `precision N` | sets the display precision *P* (1–1000, §3.2.1) | `precision = N` |
 | `:set` | session | `display decimal` / `display fraction` | how rationals are shown (§3.2.1) | `display = fraction` |
+| `:set` | session | `exponent e` / `exponent power` | how decimal scientific notation is written: `1.5e-7` or `1.5×10⁻⁷` (§3.2.1) | `exponent = power` |
 | `:set` | session | `base dec` / `hex` / `oct` / `bin` / `N` (2–36) | default output base for dimensionless results (§3.2.3) | `base = hex` |
 | `:set` | session | `units written` / `units best` / `units base` | default display unit of quantities (§7.5.2) | `units = best` |
 | `:set` | session | `compare tolerant` / `compare strict` | what happens when a decision cannot be made (§3.1.3) | `compare = strict` |

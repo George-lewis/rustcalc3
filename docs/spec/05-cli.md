@@ -25,6 +25,7 @@ rustcalc3 [OPTIONS] [EXPRESSION…]
 | `--no-rc` | Do not run any RC file. |
 | `--precision N` | Significant digits in the result format, 1–1000 (§3.2.1). |
 | `--display MODE` | `decimal` or `fraction`: how exact fractions are shown, as `:set display` (§3.2.1). |
+| `--exponent MODE` | `e` or `power`: how decimal scientific notation is written, as `:set exponent` (§3.2.1). |
 | `--base BASE` | `dec`, `hex`, `oct`, `bin` or a number 2–36: the default output base, as `:set base` (§3.2.3). |
 | `--units MODE` | `written`, `best` or `base`: the default display unit, as `:set units` (§7.5.2). |
 | `--compare MODE` | `tolerant` or `strict`: what happens when a decision cannot be made, as `:set compare` (§3.1.3). |
@@ -45,8 +46,8 @@ rustcalc3 [OPTIONS] [EXPRESSION…]
 
 An invalid option or value is a usage error: a message on stderr, then exit code 2.
 
-Every setting of §3.9 has an option, with the same values: `--precision`, `--display`, `--base`,
-`--units`, `--compare` (or `--strict`), `--compare-digits`, `--exact-bits`, `--max-depth` and
+Every setting of §3.9 has an option, with the same values: `--precision`, `--display`,
+`--exponent`, `--base`, `--units`, `--compare` (or `--strict`), `--compare-digits`, `--exact-bits`, `--max-depth` and
 `--seed`. They are applied before the RC file runs (§5.5), and again after it, so an option wins
 over a `:set` in the RC file. A value out of range is a usage error.
 
@@ -359,7 +360,7 @@ and `}}` show a brace. A brace group is one of:
 | `{time}`, `{time:FORMAT}` | the local time, by default `%H:%M:%S`; FORMAT is a `strftime` format |
 | `{date}`, `{date:FORMAT}` | the local date, by default `%Y-%m-%d` |
 | `{n}` | the number of the next statement, from 1; empty statements do not count (§3.5) |
-| `{ans}`, `{ans:WIDTH}` | `$ans` in at most WIDTH display columns (below), by default 5; nothing if there is no `$ans` |
+| `{ans}`, `{ans:WIDTH}` | `$ans` in at most WIDTH display columns (below), by default 8; nothing if there is no `$ans` |
 | `{status}`, `{status:TEXT}` | TEXT if the last statement failed, otherwise nothing; by default `✗ ` |
 | `{precision}`, `{display}`, `{base}`, `{units}`, `{compare}` | the value of the setting, as `:set` shows it |
 | `{vars}`, `{funcs}` | the number of variables, not counting `$ans`, and of user functions |
@@ -371,20 +372,31 @@ and `}}` show a brace. A brace group is one of:
 - A style lasts until the next style group or `{reset}`, and the prompt always ends without a
   style. When colour is off (§5.7), style groups show nothing.
 - Each value is shown on one line: a control character in a value is shown as a space.
-- `{ans}` shows the plain value of `$ans` (§5.6), units included, if it fits in WIDTH columns.
-  If it does not, the value is rounded to fewer significant digits: for each number of digits P
-  from `precision` down to 1, first in the usual notation (§3.2.1), then in scientific notation
-  (`1.2e5`). The first text that fits is shown. If none fits, or if the value is shown in another
-  base, the plain value is cut to WIDTH − 1 columns and `…` is added. `{ans:0}` shows the plain
+- `{ans}` shows the plain value of `$ans` (§5.6), with the number in at most WIDTH columns
+  where it can be. The units and the base prefix (`0x`, `16'`) are always shown in full, and do
+  not count. A number that does not fit is rounded to fewer significant digits: for each number
+  of digits P from `precision` down to 1, first in the usual notation (§3.2.1), then in
+  scientific notation (`1.2e5`). The first number that fits is shown. `{ans:0}` shows the plain
   value without a limit.
+- A number in another base is rounded the same way, in that base. Its scientific notation
+  writes the power of the base in superscript, as `0x1×16¹⁶` or `16'1.8×16⁻³`, since `e` is a
+  digit in some bases.
+- Decimal scientific notation follows the `exponent` setting (§3.9): `1.07e301` or
+  `1.07×10³⁰¹`.
+- The sign and the exponent count, but are never dropped: if not even one digit fits, the number
+  is shown with one digit in scientific notation, such as `1e301`, and is wider than WIDTH.
 
-  | `$ans` | `{ans}` | `{ans:8}` |
+  | `$ans` | `{ans:4}` | `{ans}` |
   |---|---|---|
-  | `2/3` | `0.667` | `0.666667` |
+  | `2/3` | `0.67` | `0.666667` |
   | `2^1000` | `1e301` | `1.07e301` |
-  | `123456` | `1.2e5` | `123456` |
-  | `3 * pi cm^2` | `9 cm²` | `9.42 cm²` |
+  | `123456` | `1e5` | `123456` |
+  | `3 * pi cm^2` | `9.42 cm²` | `9.424778 cm²` |
+  | `(2^1000) km/h` | `1e301 km/h` | `1.07e301 km/h` |
   | `2/3`, with `display fraction` | `2/3` | `2/3` |
+  | `1/3`, with `base hex` | `16'0.55` | `16'0.555555` |
+  | `2^64`, with `base hex` | `0x1×16¹⁶` | `0x1×16¹⁶` |
+  | `2^64 + 2^60`, with `base hex` | `0x1×16¹⁶` | `16'1.1×16¹⁶` |
 
 - When a value group shows nothing, such as `{ans}` before the first result or `{status}` after
   a success, one space directly after it is dropped. Style groups between them do not count. So

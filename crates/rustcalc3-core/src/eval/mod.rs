@@ -17,7 +17,7 @@ use crate::syntax::ast::{Command, NameArg, Stmt};
 use crate::syntax::{parser, render};
 use crate::units::display;
 use crate::units::quantity::{Quantity, UnitCtx};
-use crate::{Compare, Config, Display, Outcome, Rendered, Summary, UnitDisplay};
+use crate::{Compare, Config, Display, Exponent, Outcome, Rendered, Summary, UnitDisplay};
 use compile::Code;
 use rand::SeedableRng as _;
 use rand_chacha::ChaCha8Rng;
@@ -287,6 +287,7 @@ impl State {
         Style {
             precision: u32::from(self.config.precision),
             fraction: self.config.display == Display::Fraction,
+            power: self.config.exponent == Exponent::Power,
         }
     }
 
@@ -541,6 +542,10 @@ impl State {
                 c.display = d;
                 "display"
             }
+            Setting::Exponent(e) => {
+                c.exponent = e;
+                "exponent"
+            }
             Setting::Base(b) => {
                 c.base = b;
                 "base"
@@ -585,6 +590,10 @@ impl State {
             "display" => match c.display {
                 Display::Decimal => "decimal".to_owned(),
                 Display::Fraction => "fraction".to_owned(),
+            },
+            "exponent" => match c.exponent {
+                Exponent::E => "e".to_owned(),
+                Exponent::Power => "power".to_owned(),
             },
             "base" => match c.base {
                 10 => "dec".to_owned(),

@@ -243,6 +243,8 @@ fn options() {
     assert_eq!(one(&["--base", "hex", "255"]).0, "0xff\n");
     assert_eq!(one(&["--base", "3", "1/3"]).0, "3'0.1\n");
     assert_eq!(one(&["--units", "best", "10 A * 230 V"]).0, "2.3 kW\n");
+    assert_eq!(one(&["--exponent", "power", "1.5e-7"]).0, "1.5×10⁻⁷\n");
+    assert_eq!(one(&["--exponent", "e", "1.5e-7"]).0, "1.5e-7\n");
     let undecided = "sin(1)^2 + cos(1)^2 == 1";
     assert_eq!(one(&["--compare", "strict", undecided]).2, 1);
     assert_eq!(

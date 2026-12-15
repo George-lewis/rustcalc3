@@ -316,6 +316,7 @@ To change settings for one statement only, end it with `with` and the settings:
 |---|---|---|---|
 | `precision` | 1–1000 | 10 | significant digits shown |
 | `display` | `decimal`, `fraction` | `decimal` | show exact fractions as `p/q` |
+| `exponent` | `e`, `power` | `e` | write scientific notation as `1.5e-7` or `1.5×10⁻⁷` |
 | `base` | `dec`, `hex`, `oct`, `bin`, 2–36 | `dec` | default output base |
 | `units` | `written`, `best`, `base` | `written` | default display unit |
 | `compare` | `tolerant`, `strict` | `tolerant` | what to do when a comparison cannot be decided |

@@ -901,6 +901,7 @@ mod tests {
         let style = format::Style {
             precision: 1000,
             fraction: false,
+            power: false,
         };
         for line in include_str!("../../tests/fixtures/digits.txt").lines() {
             let (name, value) = line.split_once('\t').unwrap();

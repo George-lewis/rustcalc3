@@ -2,7 +2,7 @@
 
 use super::quantity::{Quantity, Shown, UnitCtx};
 use super::table::UnitRef;
-use crate::number::{Ctx, Error};
+use crate::number::{Ctx, Error, Number};
 use crate::syntax::render::superscript;
 
 fn power_text(p: i32) -> String {
@@ -141,56 +141,93 @@ fn shown_unit(q: &Quantity, uc: &UnitCtx) -> Result<Shown, Error> {
     })
 }
 
-/// The plain value (spec §5.6) in at most `width` display columns, units included, for `{ans}`
-/// in a prompt (spec §5.10). A value that does not fit is shown with fewer significant digits,
-/// first in the usual notation, then in scientific notation. If even one digit does not fit,
-/// the plain value is cut and ends with `…`. A width of 0 means no limit.
+/// The plain value (spec §5.6) for `{ans}` in a prompt (spec §5.10), the number in at most
+/// `width` display columns where it can be. The units and the base prefix are always shown in
+/// full, and do not count. A number that does not fit is rounded to fewer significant digits, first in the usual
+/// notation, then in scientific notation. If not even one digit fits, it is one digit in
+/// scientific notation, wider than `width`: the exponent sets the size of the number, and is
+/// never dropped. A number in another base is handled by [`within_radix`]. A width of 0 means no
+/// limit.
 pub(crate) fn show_within(q: &Quantity, uc: &UnitCtx, width: usize) -> Result<String, Error> {
     use unicode_width::UnicodeWidthStr as _;
     let plain = show(q, uc)?.plain;
-    if width == 0 || plain.width() <= width {
+    if width == 0 {
         return Ok(plain);
     }
     let shown = shown_unit(q, uc)?;
     let radix = q.base.unwrap_or(uc.base);
-    let other_base = radix != 10
-        && q.is_dimensionless()
-        && matches!(&shown, Shown::List(list) if list.is_empty());
-    if !other_base {
-        let n = q.in_shown(&shown, &uc.ctx)?;
-        let suffix = shown_suffix(&shown, !n.is_exactly_one());
-        // A number of p significant digits takes at least p columns.
-        let most = uc
-            .style
-            .precision
-            .min(u32::try_from(width).unwrap_or(u32::MAX));
-        for precision in (1..=most).rev() {
-            for scientific in [false, true] {
-                let text = format!("{}{suffix}", n.compact(precision, scientific, &uc.ctx)?);
-                if text.width() <= width {
-                    return Ok(text);
-                }
+    if radix != 10 && q.is_dimensionless() && matches!(&shown, Shown::List(list) if list.is_empty())
+    {
+        return within_radix(&q.value, &plain, radix, uc, width);
+    }
+    let n = q.in_shown(&shown, &uc.ctx)?;
+    let suffix = shown_suffix(&shown, !n.is_exactly_one());
+    if plain
+        .strip_suffix(suffix.as_str())
+        .is_some_and(|number| number.width() <= width)
+    {
+        return Ok(plain);
+    }
+    // A number of p significant digits takes at least p columns.
+    let most = uc
+        .style
+        .precision
+        .min(u32::try_from(width).unwrap_or(u32::MAX));
+    for precision in (1..=most).rev() {
+        for scientific in [false, true] {
+            let number = n.compact(precision, scientific, uc.style.power, &uc.ctx)?;
+            if number.width() <= width {
+                return Ok(format!("{number}{suffix}"));
             }
         }
     }
-    Ok(cut(&plain, width))
+    Ok(format!(
+        "{}{suffix}",
+        n.compact(1, true, uc.style.power, &uc.ctx)?
+    ))
 }
 
-/// `text` cut to `width` columns, the last of them `…`.
-fn cut(text: &str, width: usize) -> String {
-    use unicode_width::UnicodeWidthChar as _;
-    let mut out = String::new();
-    let mut used = 0;
-    for c in text.chars() {
-        let w = c.width().unwrap_or(0);
-        if used + w + 1 > width {
-            break;
-        }
-        out.push(c);
-        used += w;
+/// A number in another base, whose plain text is `plain` (`-0xff`, `16'0.55`), in at most
+/// `width` columns where it can be. The base prefix is always shown, and does not count. A
+/// number that does not fit is rounded to fewer significant digits in that base, first in the
+/// usual form, then in scientific notation (`0x1×16¹⁶`). If not even one digit fits, it is one
+/// digit in scientific notation, wider than `width`.
+fn within_radix(
+    x: &Number,
+    plain: &str,
+    radix: u32,
+    uc: &UnitCtx,
+    width: usize,
+) -> Result<String, Error> {
+    if digits_width(plain) <= width {
+        return Ok(plain.to_owned());
     }
-    out.push('…');
-    out
+    let most = uc
+        .style
+        .precision
+        .min(u32::try_from(width).unwrap_or(u32::MAX));
+    for precision in (1..=most).rev() {
+        for scientific in [false, true] {
+            let text = x.compact_in_radix(radix, precision, scientific, &uc.ctx)?;
+            if digits_width(&text) <= width {
+                return Ok(text);
+            }
+        }
+    }
+    x.compact_in_radix(radix, 1, true, &uc.ctx)
+}
+
+/// The columns of a number in another base that count against a width: all but its base
+/// prefix (`0x`, `16'`).
+fn digits_width(text: &str) -> usize {
+    use unicode_width::UnicodeWidthStr as _;
+    let unsigned = text.strip_prefix('-').unwrap_or(text);
+    let prefix = if ["0x", "0o", "0b"].iter().any(|p| unsigned.starts_with(p)) {
+        2
+    } else {
+        unsigned.find('\'').map_or(0, |i| i + 1)
+    };
+    text.width() - prefix
 }
 
 pub(crate) fn show(q: &Quantity, uc: &UnitCtx) -> Result<ShownValue, Error> {

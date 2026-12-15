@@ -197,6 +197,36 @@ fn rounded_text(n: &BigInt, e: i64, precision: u32, radix: u32) -> String {
     }
 }
 
+/// x rounded to P significant digits in base `radix`, for a limited width (spec §5.10.1): in
+/// the usual form (`16'0.555`), or in scientific notation with the power of the radix in
+/// superscript (`0x1×16¹⁶`, `16'1.8×16⁻³`), since `e` is a digit in some bases.
+pub(crate) fn compact(
+    x: &Number,
+    radix: u32,
+    precision: u32,
+    scientific: bool,
+    ctx: &Ctx,
+) -> Result<String, Error> {
+    let Some((n, e, _)) = rounded(x, radix, precision, ctx)? else {
+        return Ok(integer_text(&BigInt::zero(), radix));
+    };
+    if !scientific {
+        return Ok(rounded_text(&n, e, precision, radix));
+    }
+    let digits = digits_of(&n.abs(), radix);
+    let (first, rest) = digits.split_at(1);
+    let rest = rest.trim_end_matches('0');
+    let sign = if n.is_negative() { "-" } else { "" };
+    let mantissa = if rest.is_empty() {
+        let first = BigInt::parse_bytes(first.as_bytes(), radix).unwrap_or_default();
+        integer_text(&if n.is_negative() { -first } else { first }, radix)
+    } else {
+        format!("{sign}{radix}'{first}.{rest}")
+    };
+    let power = crate::syntax::render::superscript(e < 0, &e.unsigned_abs().to_string());
+    Ok(format!("{mantissa}×{radix}{power}"))
+}
+
 /// The exact digits of q in base `radix`, if it terminates within P significant digits.
 fn exact(q: &BigRational, radix: u32, precision: u32) -> Option<String> {
     if q.is_integer() {

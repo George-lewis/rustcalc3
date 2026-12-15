@@ -332,6 +332,31 @@ fn interrupt_cancels_the_running_statement() {
     assert_eq!(run(&mut s, &["#f(3)"]), "[ #f(3) ] => 0");
 }
 
+/// `exponent`: how decimal scientific notation is written (spec §3.2.1, §3.9).
+#[test]
+fn exponent_setting() {
+    let mut s = session();
+    assert_eq!(run(&mut s, &["1.5e-7"]), "[ 1.5e-7 ] => 1.5e-7");
+    assert_eq!(run(&mut s, &[":set exponent power"]), "exponent = power");
+    // The echo shows the input as written; the result follows the setting.
+    assert_eq!(run(&mut s, &["1.5e-7"]), "[ 1.5e-7 ] => 1.5×10⁻⁷");
+    assert_eq!(run(&mut s, &["2^100"]), "[ 2¹⁰⁰ ] => ≈ 1.2676506×10³⁰");
+    assert_eq!(run(&mut s, &["2e20 m"]), "[ 2e20 m ] => 2×10²⁰ m");
+    // Fixed notation is not changed.
+    assert_eq!(run(&mut s, &["1/8"]), "[ 1 ÷ 8 ] => 0.125");
+    assert_eq!(
+        run(&mut s, &["2^100 with exponent e"]),
+        "[ 2¹⁰⁰ with exponent e ] => ≈ 1.2676506e30"
+    );
+    // `{ans}` follows it too.
+    s.execute("2^1000").unwrap();
+    assert_eq!(s.summary(10).ans.unwrap(), "1.07×10³⁰¹");
+    assert_eq!(
+        run(&mut s, &[":set exponent x"]).lines().next().unwrap(),
+        "error: exponent must be one of `e`, `power`, got `x`"
+    );
+}
+
 /// `$ans` in a limited width, for `{ans}` in a prompt (spec §5.10).
 #[test]
 fn summary_for_a_prompt() {
@@ -359,15 +384,27 @@ fn summary_for_a_prompt() {
     // Scientific notation when the usual notation cannot get short enough.
     assert_eq!(within(&mut s, "123456", 5), "1.2e5");
     assert_eq!(within(&mut s, "0.000123456", 5), "1e-4");
-    // Units count, and stay.
-    assert_eq!(within(&mut s, "3 pi cm^2", 12), "9.424778 cm²");
-    assert_eq!(within(&mut s, "3 pi cm^2", 5), "9 cm²");
-    // If not even one digit fits, the plain value is cut.
-    assert_eq!(within(&mut s, "3 pi cm^2", 4), "9.4…");
+    // The width limits the number; the units are always shown in full.
+    assert_eq!(within(&mut s, "3 pi cm^2", 12), "9.424777961 cm²");
+    assert_eq!(within(&mut s, "3 pi cm^2", 5), "9.425 cm²");
+    assert_eq!(within(&mut s, "3 pi cm^2", 1), "9 cm²");
+    assert_eq!(within(&mut s, "3.6 km/h", 5), "3.6 km/h");
+    assert_eq!(within(&mut s, "9.81 m/s^2", 3), "9.8 m/s²");
+    assert_eq!(within(&mut s, "100 degC", 5), "100 °C");
+    assert_eq!(within(&mut s, "0.000123456 m", 8), "1.235e-4 m");
+    assert_eq!(within(&mut s, "(2^1000) km/h", 5), "1e301 km/h");
+    // The exponent is never dropped: one digit and the exponent, even if wider.
+    assert_eq!(within(&mut s, "(2^1000) m", 4), "1e301 m");
+    assert_eq!(within(&mut s, "2^1000", 4), "1e301");
     // The examples of spec §5.10.1, at width 8.
     assert_eq!(within(&mut s, "2^1000", 8), "1.07e301");
     assert_eq!(within(&mut s, "123456", 8), "123456");
-    assert_eq!(within(&mut s, "3 * pi cm^2", 8), "9.42 cm²");
+    assert_eq!(within(&mut s, "3 * pi cm^2", 8), "9.424778 cm²");
+    assert_eq!(within(&mut s, "(2^1000) km/h", 8), "1.07e301 km/h");
+    assert_eq!(within(&mut s, "2/3", 4), "0.67");
+    assert_eq!(within(&mut s, "123456", 4), "1e5");
+    assert_eq!(within(&mut s, "3 * pi cm^2", 4), "9.42 cm²");
+    assert_eq!(within(&mut s, "(2^1000) km/h", 4), "1e301 km/h");
     // 0 means no limit.
     assert_eq!(within(&mut s, "2/3", 0), "0.6666666667");
     // A fraction that fits is kept; one that does not is rounded.
@@ -378,8 +415,19 @@ fn summary_for_a_prompt() {
     // Another base: cut, since rounding would change the base.
     s.execute(":set display decimal").unwrap();
     s.execute(":set base hex").unwrap();
-    assert_eq!(within(&mut s, "255", 5), "0xff");
-    assert_eq!(within(&mut s, "2^64", 6), "0x100…");
+    // The base prefix is always shown, and does not count.
+    assert_eq!(within(&mut s, "255", 2), "0xff");
+    // Rounded in that base, then in scientific notation with a power of the base.
+    assert_eq!(within(&mut s, "2^64", 8), "0x1×16¹⁶");
+    assert_eq!(within(&mut s, "3 * 2^64", 8), "0x3×16¹⁶");
+    assert_eq!(within(&mut s, "2^64 + 2^60", 8), "16'1.1×16¹⁶");
+    assert_eq!(within(&mut s, "2^64", 17), "0x10000000000000000");
+    assert_eq!(within(&mut s, "1/3", 4), "16'0.55");
+    assert_eq!(within(&mut s, "2^64 + 2^60", 4), "0x1×16¹⁶");
+    assert_eq!(within(&mut s, "1/3", 8), "16'0.555555");
+    assert_eq!(within(&mut s, "-1/3", 5), "-16'0.55");
+    assert_eq!(within(&mut s, "1/4096", 3), "0x1×16⁻³");
+    assert_eq!(within(&mut s, "2^64", 1), "0x1×16¹⁶");
     // Counts leave out $ans.
     s.execute("$x = 1").unwrap();
     s.execute("#f $y = $y").unwrap();
