@@ -11,7 +11,7 @@ Set Shell "bash"
 Set FontFamily "JetBrainsMono Nerd Font Mono"
 Set FontSize 20
 Set Width 1200
-Set Height 720
+Set Height 960
 Set Padding 24
 Set Theme "Catppuccin Mocha"
 Set TypingSpeed 60ms
@@ -25,30 +25,42 @@ Sleep 1s
 Show
 
 Sleep 500ms
-Type "1/3 + 1/6"
-Enter
-Sleep 800ms
 Type "sqrt 8"
 Enter
-Sleep 800ms
+Sleep 1s
 Type "_ * sqrt 2"
 Enter
-Sleep 1s
+Sleep 1200ms
 Type "$r = 3 cm"
 Enter
 Sleep 800ms
 Type "pi * $r^2"
 Enter
-Sleep 1s
+Sleep 1500ms
 Type "_ to mm^2"
 Enter
+Sleep 1200ms
+Type "100 km/h to m/s"
+Enter
 Sleep 1s
+Type "20 degC to degF"
+Enter
+Sleep 1200ms
 Type "#hyp($a, $b) = sqrt($a^2 + $b^2)"
 Enter
 Sleep 800ms
-Type "#hyp(5, 12)"
+Type "#hyp(1 m, 30 cm)"
+Enter
+Sleep 1500ms
+Type "0xff + 0b1010"
 Enter
 Sleep 1s
+Type "2^100 with exponent power"
+Enter
+Sleep 1500ms
+Type "@1 * 3"
+Enter
+Sleep 1500ms
 Type "$rr + 1"
 Enter
 Sleep 2s
