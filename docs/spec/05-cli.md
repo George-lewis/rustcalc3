@@ -77,6 +77,16 @@ over a `:set` in the RC file. A value out of range is a usage error.
   added to the same statement. The
   statement runs when the block is closed. **Ctrl-C** discards the whole statement. **Ctrl-D** in
   an open block discards it and shows the prompt again; it does not exit.
+- **`:copy`** puts the output of the last statement on the system clipboard. That is everything
+  the last statement printed, on stdout and stderr in order, as plain text without colours and
+  without the trailing line break: its echo and value, an inputs line, a note, the lines of a
+  list or `:help`, or an error. Empty statements and `:copy` itself do not change what is
+  copied. Before any output, `:copy` is an *invalid argument* error, `nothing to copy yet`.
+  - The text goes to the terminal in an OSC 52 escape sequence (`ESC ] 52 ; c ; base64 BEL`),
+    which the terminal puts on the clipboard. This works over SSH and needs no display server,
+    but the terminal must support it; tmux needs `set-clipboard on`. The program cannot tell
+    whether the terminal did so.
+  - Its output is `Copied N lines`, with N the number of lines copied.
 - **Ctrl-C** discards the current line and shows a new prompt. It does not exit. While a statement
   is running, Ctrl-C cancels it: the statement fails with the message `interrupted`, and the
   session is unchanged (§3.3). This is an escape for the user, not part of the semantics: the

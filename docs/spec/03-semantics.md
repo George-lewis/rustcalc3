@@ -580,6 +580,7 @@ not know either is an *unknown command* error, with a hint from both lists of na
 | `:examples` | program | none, or a topic | — | examples by topic, each topic run in a new session with the default settings so that the values are what the calculator gives; with a topic, only that topic. A topic may be shortened to a prefix that names only it; another topic is an *invalid argument* error. The topics and examples are not specified |
 | `:quit`, `:q` | program | none | REPL: exit with code 0. Script, RC file or loaded file: stop reading that file | none |
 | `:load` | program | a file path | runs the statements of the file in this session (§5.11) | the output of the file's statements |
+| `:copy` | program | none | REPL: puts the output of the last statement on the clipboard (§5.3). Elsewhere: an *invalid argument* error | `Copied N lines` |
 | `:vars` | session | none | same as `$` | the variable list |
 | `:funcs` | session | none | same as `#` | the function list |
 | `:unit`, `:units` | session | — | reserved for user-defined units (§7.11); currently an *unknown command* error | — |

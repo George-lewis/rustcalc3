@@ -401,6 +401,9 @@ RC file.
   last result: `14:05:07 [3] 0.667 ❯`. You can change it (below).
 - **Blocks:** after an open `{`, the prompt shows how many blocks are open, as `1... ❯`, until
   the block is closed.
+- **Copy:** `:copy` puts the output of the last statement, without colours, on your clipboard.
+  It uses the terminal's OSC 52 clipboard sequence, so it also works over SSH; most terminals
+  support it, and tmux needs `set-clipboard on`.
 - **Ctrl-C** clears the line, or stops a long calculation. The session is not changed.
 - **Ctrl-D** on an empty line, or `:quit`, exits.
 

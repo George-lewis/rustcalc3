@@ -1,10 +1,10 @@
-//! The commands of the program (spec §3.9): `:help`, `:examples`, `:quit` and `:load`. The session carries out
+//! The commands of the program (spec §3.9): `:help`, `:examples`, `:quit`, `:load` and `:copy`. The session carries out
 //! its own commands and passes these on as [`Outcome::Command`].
 
 use rustcalc3_core::{Diagnostic, Kind, Outcome, Span, unknown_command};
 
 /// The names of the program's commands, for the hint of an unknown command.
-const NAMES: &[&str] = &["help", "examples", "quit", "q", "load"];
+const NAMES: &[&str] = &["help", "examples", "quit", "q", "load", "copy"];
 
 /// A command of the program.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -19,6 +19,10 @@ pub(crate) enum Program {
     /// `:load PATH`, with the span of the path.
     Load {
         path: String,
+        span: Span,
+    },
+    /// `:copy`, with the span of its name: the output of the last statement to the clipboard.
+    Copy {
         span: Span,
     },
 }
@@ -49,6 +53,7 @@ pub(crate) fn parse(outcome: &Outcome) -> Option<Result<Program, Diagnostic>> {
     Some(match name.to_ascii_lowercase().as_str() {
         "help" => no_argument(Program::Help),
         "quit" | "q" => no_argument(Program::Quit),
+        "copy" => no_argument(Program::Copy { span: *name_span }),
         "examples" => Ok(Program::Examples {
             topic: (!argument.is_empty()).then(|| argument.clone()),
             span: *argument_span,

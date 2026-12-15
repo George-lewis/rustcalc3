@@ -1,11 +1,13 @@
 //! The interactive loop (spec §5.3) and its history (§5.3.1).
 
+use crate::clipboard::Tee;
+use crate::commands::Program;
 use crate::prompt::{Context, Template};
 use crate::run::Done;
 use crate::style::Painter;
 use crate::theme::Theme;
 use rustcalc3_core::text::format_note;
-use rustcalc3_core::{Outcome, Session};
+use rustcalc3_core::{Diagnostic, Kind, Outcome, Session};
 use rustyline::completion::Completer;
 use rustyline::error::ReadlineError;
 use rustyline::highlight::{CmdKind, Highlighter};
@@ -14,6 +16,7 @@ use rustyline::history::DefaultHistory;
 use rustyline::validate::Validator;
 use rustyline::{Config, Helper};
 use std::borrow::Cow;
+use std::cell::RefCell;
 use std::io::Write;
 use std::path::PathBuf;
 
@@ -53,6 +56,8 @@ pub(crate) fn run(
     let mut statement = String::new();
     // For `{status}`. `{n}` comes from the session, which numbers statements (spec §3.5).
     let mut failed = false;
+    // The plain text that the last statement printed, for `:copy`.
+    let mut last_output: Option<String> = None;
     loop {
         // The continuation prompt while a block is open (spec §5.3).
         let template = if statement.is_empty() {
@@ -82,17 +87,39 @@ pub(crate) fn run(
                     continue;
                 }
                 let statement = std::mem::take(&mut statement);
+                // What this statement prints, for a later `:copy`.
+                let kept = RefCell::new(Vec::new());
+                let mut tout = Tee {
+                    inner: &mut *out,
+                    kept: &kept,
+                };
+                let mut terr = Tee {
+                    inner: &mut *err,
+                    kept: &kept,
+                };
                 let result = session.execute(&statement);
                 if !matches!(result, Ok(Outcome::Empty)) {
-                    reader.remember(&statement, err);
+                    reader.remember(&statement, &mut terr);
                     failed = result.is_err();
                 }
                 let command = result.as_ref().ok().and_then(crate::commands::parse);
+                // `:copy` puts the output of the last statement on the clipboard (spec §5.3).
+                if let Some(Ok(Program::Copy { span })) = command {
+                    failed = !copy(
+                        last_output.as_deref(),
+                        &statement,
+                        span,
+                        painter,
+                        &mut tout,
+                        &mut terr,
+                    );
+                    continue;
+                }
                 match (result, command) {
                     (_, Some(command)) => {
                         let mode = crate::run::Mode::Script { echo: true };
                         let done = command.and_then(|c| {
-                            crate::run::Runner::new(session, mode, painter, out, err)
+                            crate::run::Runner::new(session, mode, painter, &mut tout, &mut terr)
                                 .program(c, &statement, None)
                         });
                         match done {
@@ -100,7 +127,8 @@ pub(crate) fn run(
                             Ok(Done::Ran(ran)) => failed = !ran.ok(),
                             Err(d) => {
                                 failed = true;
-                                let _ = writeln!(err, "{}", painter.diagnostic(&d, &statement, ""));
+                                let _ =
+                                    writeln!(terr, "{}", painter.diagnostic(&d, &statement, ""));
                             }
                         }
                     }
@@ -111,15 +139,18 @@ pub(crate) fn run(
                             Outcome::Message(text) => painter.command(&statement, text),
                             other => painter.outcome(other),
                         };
-                        let _ = writeln!(out, "{text}");
-                        let _ = out.flush();
+                        let _ = writeln!(tout, "{text}");
+                        let _ = tout.flush();
                         if let Some(note) = format_note(&outcome) {
-                            let _ = writeln!(err, "{note}");
+                            let _ = writeln!(terr, "{note}");
                         }
                     }
                     (Err(d), None) => {
-                        let _ = writeln!(err, "{}", painter.diagnostic(&d, &statement, ""));
+                        let _ = writeln!(terr, "{}", painter.diagnostic(&d, &statement, ""));
                     }
+                }
+                if let Some(text) = crate::clipboard::kept_text(&kept) {
+                    last_output = Some(text);
                 }
             }
             // Ctrl-C discards the line, or the whole statement in a block.
@@ -129,6 +160,29 @@ pub(crate) fn run(
             Read::Eof => return,
         }
     }
+}
+
+/// `:copy`: puts `last`, the plain text that the last statement printed, on the terminal's
+/// clipboard, and says how many lines it was (spec §5.3). Returns false if there was nothing to
+/// copy.
+fn copy(
+    last: Option<&str>,
+    statement: &str,
+    span: rustcalc3_core::Span,
+    painter: Painter,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> bool {
+    let Some(text) = last else {
+        let d = Diagnostic::new(Kind::InvalidArgument, "nothing to copy yet", span);
+        let _ = writeln!(err, "{}", painter.diagnostic(&d, statement, ""));
+        return false;
+    };
+    let lines = text.lines().count();
+    let message = format!("Copied {lines} line{}", if lines == 1 { "" } else { "s" });
+    let _ = write!(out, "{}", crate::clipboard::osc52(text));
+    let _ = writeln!(out, "{}", painter.command(statement, &message));
+    true
 }
 
 /// The line editor, with history kept in a file when one can be found (spec §5.3.1).
@@ -334,6 +388,38 @@ mod tests {
             String::from_utf8(err).unwrap(),
             script,
         )
+    }
+
+    /// `:copy` puts what the last statement printed on the clipboard, with OSC 52, as plain
+    /// text (spec §5.3).
+    #[test]
+    fn copy_the_last_output() {
+        use crate::clipboard::osc52;
+        let (out, err, _) = repl(vec![
+            line(":copy"),
+            line("$a = 1"),
+            line("$b = 2/3"),
+            line(""),
+            line(":copy"),
+            line(":copy"),
+            line("$"),
+            line(":copy"),
+            line("1/0"),
+            line(":copy"),
+        ]);
+        assert!(err.starts_with("error: nothing to copy yet"), "{err}");
+        let value = "[ $b = 2 ÷ 3 ] => ≈ 0.6666666667";
+        let once = format!("{}[ :copy ] => Copied 1 line\n", osc52(value));
+        // The empty line and `:copy` itself leave the output to copy as it was.
+        assert_eq!(out.matches(&once).count(), 2, "{out}");
+        let vars = "[ $a => 1 ]\n[ $ans => ≈ 0.6666666667 ]\n[ $b => ≈ 0.6666666667 ]";
+        assert!(
+            out.contains(&format!("{}[ :copy ] => Copied 3 lines\n", osc52(vars))),
+            "{out}"
+        );
+        // An error is output too.
+        let error = "error: division by zero\n  1/0\n  ^^^";
+        assert!(out.contains(&osc52(error)), "{out}");
     }
 
     #[test]

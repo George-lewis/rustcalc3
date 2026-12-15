@@ -203,6 +203,12 @@ impl<'a> Runner<'a> {
                 Ok(Done::Ran(Ran::default()))
             }
             Program::Load { path, span } => self.load(&path, span, dir).map(Done::Ran),
+            // The REPL carries out `:copy` itself (spec §5.3).
+            Program::Copy { span } => Err(Diagnostic::new(
+                Kind::InvalidArgument,
+                "`:copy` works only in the interactive mode",
+                span,
+            )),
         }
     }
 

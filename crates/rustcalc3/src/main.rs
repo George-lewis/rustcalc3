@@ -1,6 +1,7 @@
 //! The `rustcalc3` command-line program (spec chapter 5).
 
 mod cli;
+mod clipboard;
 mod commands;
 mod config;
 mod help;

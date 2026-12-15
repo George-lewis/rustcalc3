@@ -78,6 +78,7 @@ const COMMANDS: &[(&str, &str)] = &[
     (":unset $x #f", "remove variables and functions"),
     (":clear", "remove all variables and functions"),
     (":load FILE", "run the statements of a file"),
+    (":copy", "copy the output of the last statement"),
     (":examples", "more examples, by topic; :examples units"),
     (":help", "show this text"),
     (":quit", "exit; also :q or Ctrl-D"),
