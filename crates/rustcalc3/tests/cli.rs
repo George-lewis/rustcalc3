@@ -245,6 +245,13 @@ fn options() {
     assert_eq!(one(&["--units", "best", "10 A * 230 V"]).0, "2.3 kW\n");
     assert_eq!(one(&["--exponent", "power", "1.5e-7"]).0, "1.5×10⁻⁷\n");
     assert_eq!(one(&["--exponent", "e", "1.5e-7"]).0, "1.5e-7\n");
+    assert_eq!(one(&["--complex", "sqrt(-4)"]).0, "2i\n");
+    assert_eq!(one(&["sqrt(-4)"]).2, 1);
+    assert_eq!(one(&["--polar", "angle", "2i"]).0, "2∠90°\n");
+    assert_eq!(
+        one(&["--polar", "exp", "conj(2i)"]).0,
+        "2 e^(-1.570796327i)\n"
+    );
     let undecided = "sin(1)^2 + cos(1)^2 == 1";
     assert_eq!(one(&["--compare", "strict", undecided]).2, 1);
     assert_eq!(

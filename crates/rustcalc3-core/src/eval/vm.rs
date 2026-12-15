@@ -105,6 +105,13 @@ pub(crate) fn number_diagnostic(error: number::Error, span: Span) -> Diagnostic 
                 None => d,
             }
         }
+        number::Error::NotReal { note, .. } => {
+            let mut d = Diagnostic::new(Kind::Domain, message, span);
+            if let Some(note) = note {
+                d = d.with_hint(note);
+            }
+            d.with_hint(":set complex on, or with complex on, for a complex result")
+        }
         number::Error::Undecidable(_) => Diagnostic::new(Kind::Undecidable, message, span)
             .with_hint(
                 ":set compare tolerant, or --compare tolerant, to accept an approximate decision",
@@ -312,6 +319,7 @@ impl Machine<'_> {
                 Const::Tau => Number::tau(),
                 Const::E => Number::e(),
                 Const::Phi => num(Number::phi(), Span::new(0, 0))?,
+                Const::I => Number::i(),
             })),
             Instr::Unit(u) => stack.push(Quantity::of_unit(u)),
             Instr::Quantity(lit, units, span) => {
@@ -479,6 +487,9 @@ impl Machine<'_> {
                         | Func::Bnot
                         | Func::Shl
                         | Func::Shr
+                        | Func::Re
+                        | Func::Im
+                        | Func::Conj
                 ) {
                     v.base = arguments.iter().find_map(|a| a.base);
                 } else {
@@ -654,6 +665,12 @@ impl Machine<'_> {
                 }
                 Quantity::plain(self.bitwise(f, &values, span)?)
             }
+            // Complex numbers (spec §4.2.6): the parts keep the units; the angle does not.
+            Func::Re => args[0].with_number(args[0].value.re()),
+            Func::Im => args[0].with_number(args[0].value.im()),
+            Func::Conj => args[0].with_number(args[0].value.conj()),
+            Func::Arg => Quantity::plain(num(args[0].value.arg(&ctx), span)?),
+            Func::Cis => one(Number::cis)?,
             // Compiled to jumps.
             Func::If | Func::And | Func::Or => unreachable!(),
         };

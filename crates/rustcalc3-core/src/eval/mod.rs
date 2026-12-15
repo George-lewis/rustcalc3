@@ -280,6 +280,7 @@ impl State {
             exact_bits: u64::from(self.config.exact_bits),
             compare_digits: self.config.compare_digits,
             strict: self.config.compare == Compare::Strict,
+            complex: self.config.complex,
         }
     }
 
@@ -288,6 +289,7 @@ impl State {
             precision: u32::from(self.config.precision),
             fraction: self.config.display == Display::Fraction,
             power: self.config.exponent == Exponent::Power,
+            polar: self.config.polar,
         }
     }
 
@@ -546,6 +548,14 @@ impl State {
                 c.exponent = e;
                 "exponent"
             }
+            Setting::Polar(p) => {
+                c.polar = p;
+                "polar"
+            }
+            Setting::Complex(on) => {
+                c.complex = on;
+                "complex"
+            }
             Setting::Base(b) => {
                 c.base = b;
                 "base"
@@ -595,6 +605,8 @@ impl State {
                 Exponent::E => "e".to_owned(),
                 Exponent::Power => "power".to_owned(),
             },
+            "polar" => crate::settings::polar_word(c.polar).to_owned(),
+            "complex" => if c.complex { "on" } else { "off" }.to_owned(),
             "base" => match c.base {
                 10 => "dec".to_owned(),
                 16 => "hex".to_owned(),

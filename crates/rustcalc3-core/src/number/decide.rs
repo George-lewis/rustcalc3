@@ -5,7 +5,7 @@
 //! of §3.1). When a computed real takes part, the work is bounded: if the two sides still agree
 //! to `compare_digits` significant digits, the decision is made by the `compare` setting.
 
-use super::real::{self, Real, TooComplex};
+use super::real::{self, Real};
 use super::{Ctx, Error, Number, Value};
 use num_bigint::BigInt;
 use num_rational::BigRational;
@@ -35,7 +35,7 @@ enum Source {
 }
 
 impl Source {
-    fn of(n: &Number) -> Result<Self, TooComplex> {
+    fn of(n: &Number) -> Result<Self, Error> {
         Ok(match &n.value {
             Value::Rational(q) => Source::Exact(q.clone()),
             _ => Source::Real(n.to_real()?),
@@ -167,8 +167,8 @@ pub(crate) fn floor(x: &Number, ctx: &Ctx) -> Result<(BigInt, bool), Error> {
 pub(crate) fn integer(x: &Number, ctx: &Ctx) -> Result<Option<(BigInt, bool)>, Error> {
     match &x.value {
         Value::Rational(q) => Ok(q.is_integer().then(|| (q.to_integer(), false))),
-        // A form is irrational.
-        Value::Form(..) => Ok(None),
+        // A form is irrational, and a complex number is not real.
+        Value::Form(..) | Value::Complex(_) => Ok(None),
         Value::Real(_) => {
             let n = nearest(x)?;
             let c = compare(x, &Number::integer(n.clone()), ctx)?;

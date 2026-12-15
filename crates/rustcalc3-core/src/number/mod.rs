@@ -1,4 +1,5 @@
-//! Numbers: exact rationals, forms and computed reals (spec §3.1–§3.2, decision 0003).
+//! Numbers: exact rationals, forms, computed reals and complex numbers (spec §3.1–§3.2,
+//! decision 0003, §3.10).
 //!
 //! [`Number`] is opaque outside this module. Each operation produces the most exact kind it
 //! can, by the rules of spec §3.1.1 (`ops.rs`). Decisions about computed reals are bounded by
@@ -7,6 +8,7 @@
 // Numeric code names its values as the formulas in its comments do (x, m, e, r, w).
 #![allow(clippy::many_single_char_names)]
 
+mod complex;
 mod decide;
 mod fixed;
 mod form;
@@ -36,6 +38,9 @@ pub(crate) struct Ctx {
     pub compare_digits: u32,
     /// `compare strict`: an undecidable decision is an error instead of being marked.
     pub strict: bool,
+    /// `complex on`: a real function outside its real domain gives a complex result
+    /// (spec §3.10).
+    pub complex: bool,
 }
 
 impl Default for Ctx {
@@ -44,11 +49,13 @@ impl Default for Ctx {
             exact_bits: 65_536,
             compare_digits: 100,
             strict: false,
+            complex: false,
         }
     }
 }
 
-/// A real number (spec §3.1), with the *approximately decided* mark (§3.1.3).
+/// A number (spec §3.1), real or complex (§3.10), with the *approximately decided* mark
+/// (§3.1.3).
 #[derive(Clone, Debug)]
 pub(crate) struct Number {
     value: Value,
@@ -61,6 +68,8 @@ enum Value {
     /// coefficient × constant; the coefficient is never 0.
     Form(BigRational, Constant),
     Real(Real),
+    /// re + im·i. Neither part is complex, and im is never exactly 0: such a value is real.
+    Complex(Box<(Number, Number)>),
 }
 
 /// Why an operation failed.
@@ -70,6 +79,11 @@ pub(crate) enum Error {
     SizeLimit(u64),
     /// No real result (spec §4). `note` is set when the decision was approximate.
     Domain {
+        message: String,
+        note: Option<String>,
+    },
+    /// No real result, but `complex on` would give a complex one (spec §3.10).
+    NotReal {
         message: String,
         note: Option<String>,
     },
@@ -113,7 +127,7 @@ impl Error {
     pub(crate) fn message(&self) -> String {
         match self {
             Error::SizeLimit(bits) => format!("result would exceed {bits} bits"),
-            Error::Domain { message, .. } => message.clone(),
+            Error::Domain { message, .. } | Error::NotReal { message, .. } => message.clone(),
             Error::Undecidable(digits) => format!(
                 "cannot decide whether the two sides are equal (they agree to {digits} digits)"
             ),
@@ -262,6 +276,11 @@ impl Number {
         !self.marked && self.as_rational().is_some_and(One::is_one)
     }
 
+    /// True if this is exactly 0.
+    pub(crate) fn is_exactly_zero(&self) -> bool {
+        self.as_rational().is_some_and(Zero::is_zero)
+    }
+
     /// A short rendering for messages (`got -4`).
     pub(crate) fn brief(&self, ctx: &Ctx) -> String {
         format::brief(self, ctx)
@@ -313,8 +332,9 @@ impl Number {
         Ok(Self::rational(q))
     }
 
-    /// The value as a computed real.
-    fn to_real(&self) -> Result<Real, TooComplex> {
+    /// The value as a computed real. Complex values have none: the operations that take them
+    /// handle them before they get here.
+    fn to_real(&self) -> Result<Real, Error> {
         match &self.value {
             Value::Rational(q) => Ok(real::rational(q.clone())),
             Value::Form(c, k) => {
@@ -322,10 +342,14 @@ impl Number {
                 if c.is_one() {
                     Ok(k)
                 } else {
-                    real::mul(&real::rational(c.clone()), &k)
+                    Ok(real::mul(&real::rational(c.clone()), &k)?)
                 }
             }
             Value::Real(x) => Ok(x.clone()),
+            Value::Complex(_) => Err(Error::domain(format!(
+                "this needs a real number, got {}",
+                format::brief(self, &Ctx::default())
+            ))),
         }
     }
 }

@@ -32,6 +32,7 @@ fn show_with(x: &Number, precision: u32, fraction: bool) -> String {
             precision,
             fraction,
             power: false,
+            polar: crate::Polar::Off,
         },
         &ctx(),
     )
@@ -328,6 +329,7 @@ fn decisions_spec_3_1_3() {
             precision: 1,
             fraction: false,
             power: false,
+            polar: crate::Polar::Off,
         },
         &c,
     )

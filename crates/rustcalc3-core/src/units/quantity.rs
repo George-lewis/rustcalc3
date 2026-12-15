@@ -435,7 +435,10 @@ pub(crate) fn best_list(value: &Number, d: &Dim, uc: &UnitCtx) -> Result<UnitLis
     let Some(chosen) = chosen else {
         return Ok(base_list(d));
     };
-    let in_unit = value.div(&unit_factor(chosen), &uc.ctx)?;
+    // A complex value is placed by its size, |z| (spec §3.10.4).
+    let in_unit = value
+        .magnitude(&uc.ctx)?
+        .div(&unit_factor(chosen), &uc.ctx)?;
     if chosen.unit.def().symbols[0] == "B" {
         return Ok(vec![(best_binary(&in_unit, chosen, uc)?, 1)]);
     }
@@ -456,7 +459,7 @@ pub(crate) fn best_list(value: &Number, d: &Dim, uc: &UnitCtx) -> Result<UnitLis
 fn best_binary(bytes: &Number, byte: UnitRef, uc: &UnitCtx) -> Result<UnitRef, Error> {
     let limit = BigRational::from_integer(1024.into());
     let mut k = 0;
-    let mut n = bytes.clone();
+    let mut n = bytes.magnitude(&uc.ctx)?;
     while k < 6 && n.shown_value(uc.style, &uc.ctx)?.abs() >= limit {
         k += 1;
         n = n.div(&Number::integer(1024), &uc.ctx)?;
@@ -511,6 +514,11 @@ impl Quantity {
 
     pub(crate) fn is_dimensionless(&self) -> bool {
         self.dim == DIMENSIONLESS
+    }
+
+    /// The same units and display with another number.
+    pub(crate) fn with_number(&self, value: Number) -> Self {
+        self.with_value(value)
     }
 
     fn with_value(&self, value: Number) -> Self {
@@ -846,6 +854,9 @@ impl Quantity {
 
     /// `to °C`, `to °F` (spec §7.9).
     pub(crate) fn convert_temperature(&self, scale: UnitRef) -> QResult {
+        if self.value.is_complex() {
+            return unit_error(Kind::Domain, "a temperature cannot be complex".to_owned());
+        }
         let kelvin = dim(&[(TH, 1)]);
         if self.dim != kelvin {
             return conversion_error(self, &[(scale, 1)], &kelvin);

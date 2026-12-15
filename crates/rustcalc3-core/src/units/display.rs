@@ -162,12 +162,48 @@ pub(crate) fn show_within(q: &Quantity, uc: &UnitCtx, width: usize) -> Result<St
     }
     let n = q.in_shown(&shown, &uc.ctx)?;
     let suffix = shown_suffix(&shown, !n.is_exactly_one());
+    // `(3 + 4i) Ω`, as in the full display; the parentheses do not count.
+    let wrap = |number: String| {
+        if n.is_complex() && !suffix.is_empty() && number.contains(' ') {
+            format!("({number}){suffix}")
+        } else {
+            format!("{number}{suffix}")
+        }
+    };
     if plain
         .strip_suffix(suffix.as_str())
+        .map(|number| {
+            number
+                .strip_prefix('(')
+                .and_then(|n| n.strip_suffix(')'))
+                .filter(|_| n.is_complex())
+                .unwrap_or(number)
+        })
         .is_some_and(|number| number.width() <= width)
     {
         return Ok(plain);
     }
+    // A complex number: the two parts share the width; ` + ` and `i` do not count.
+    if n.is_complex() {
+        let (re, im) = n.re_im();
+        if re.is_exactly_zero() {
+            return Ok(wrap(Number::rectangular(
+                None,
+                &fit_decimal(&im, uc, width)?,
+            )));
+        }
+        let im = fit_decimal(&im, uc, width.div_ceil(2))?;
+        let re = Some(fit_decimal(&re, uc, width / 2)?);
+        return Ok(wrap(Number::rectangular(re.as_deref(), &im)));
+    }
+    Ok(wrap(fit_decimal(&n, uc, width)?))
+}
+
+/// A real number in at most `width` columns where it can be: fewer significant digits, then
+/// scientific notation; one digit in scientific notation if nothing fits.
+fn fit_decimal(n: &Number, uc: &UnitCtx, width: usize) -> Result<String, Error> {
+    use unicode_width::UnicodeWidthStr as _;
+    let width = width.max(1);
     // A number of p significant digits takes at least p columns.
     let most = uc
         .style
@@ -177,14 +213,11 @@ pub(crate) fn show_within(q: &Quantity, uc: &UnitCtx, width: usize) -> Result<St
         for scientific in [false, true] {
             let number = n.compact(precision, scientific, uc.style.power, &uc.ctx)?;
             if number.width() <= width {
-                return Ok(format!("{number}{suffix}"));
+                return Ok(number);
             }
         }
     }
-    Ok(format!(
-        "{}{suffix}",
-        n.compact(1, true, uc.style.power, &uc.ctx)?
-    ))
+    n.compact(1, true, uc.style.power, &uc.ctx)
 }
 
 /// A number in another base, whose plain text is `plain` (`-0xff`, `16'0.55`), in at most
@@ -256,8 +289,11 @@ pub(crate) fn show(q: &Quantity, uc: &UnitCtx) -> Result<ShownValue, Error> {
     // A unit directly after a fraction would read back as dividing by a quantity literal:
     // `3/4 m` is 3 ÷ (4 m). So a fraction before a unit is parenthesized (spec §7.5.3).
     if !suffix.is_empty() && !matches!(shown, Shown::Multiple { .. }) {
+        // So is a complex number of more than one piece: `(3 + 4i) Ω`, `(5∠53.13°) Ω`, but
+        // `2i m` (spec §3.10.4).
+        let complex = n.is_complex();
         for part in [&mut parts.exact, &mut parts.approx].into_iter().flatten() {
-            if part.contains('/') {
+            if part.contains('/') || complex && (part.contains(' ') || part.contains('∠')) {
                 *part = format!("({part})");
             }
         }

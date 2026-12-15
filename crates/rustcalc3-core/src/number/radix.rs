@@ -207,6 +207,9 @@ pub(crate) fn compact(
     scientific: bool,
     ctx: &Ctx,
 ) -> Result<String, Error> {
+    if x.is_complex() {
+        return super::complex::compact_in_radix(x, radix, precision, scientific, ctx);
+    }
     let Some((n, e, _)) = rounded(x, radix, precision, ctx)? else {
         return Ok(integer_text(&BigInt::zero(), radix));
     };
@@ -265,6 +268,9 @@ fn exact(q: &BigRational, radix: u32, precision: u32) -> Option<String> {
 /// A value in base `radix` (spec §3.2.3): integers exactly with all their digits; other values
 /// exactly if they terminate within P significant digits, otherwise rounded to P digits.
 pub(crate) fn show(x: &Number, radix: u32, precision: u32, ctx: &Ctx) -> Result<Shown, Error> {
+    if x.is_complex() {
+        return super::complex::in_radix(x, radix, precision, ctx);
+    }
     if let Value::Rational(q) = &x.value
         && !x.marked
         && let Some(text) = exact(q, radix, precision)

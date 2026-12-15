@@ -1,6 +1,6 @@
 //! Settings changed by `:set` (spec §3.9).
 
-use crate::{Compare, Display, Exponent, UnitDisplay};
+use crate::{Compare, Display, Exponent, Polar, UnitDisplay};
 
 /// One `:set name value`, already checked against the ranges of spec §3.9.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -8,8 +8,10 @@ pub(crate) enum Setting {
     Precision(u16),
     Display(Display),
     Exponent(Exponent),
+    Polar(Polar),
     Base(u8),
     Units(UnitDisplay),
+    Complex(bool),
     Compare(Compare),
     CompareDigits(u32),
     ExactBits(u32),
@@ -23,8 +25,10 @@ pub(crate) const NAMES: &[&str] = &[
     "precision",
     "display",
     "exponent",
+    "polar",
     "base",
     "units",
+    "complex",
     "compare",
     "compare_digits",
     "exact_bits",
@@ -41,6 +45,15 @@ pub(crate) const EXACT_BITS: (u64, u64) = (1024, 16_777_216);
 pub(crate) const MAX_DEPTH: (u64, u64) = (1, 10_000);
 pub(crate) const SEED: (u64, u64) = (0, u64::MAX);
 
+/// The value of `polar` as `:set` writes it.
+pub(crate) fn polar_word(p: Polar) -> &'static str {
+    match p {
+        Polar::Off => "off",
+        Polar::Angle => "angle",
+        Polar::Exp => "exp",
+    }
+}
+
 impl Setting {
     /// The name and the value as `:set` lists them (spec §3.9): `precision 5`, `base hex`.
     pub(crate) fn parts(self) -> (&'static str, String) {
@@ -50,6 +63,8 @@ impl Setting {
             Setting::Display(Display::Fraction) => ("display", "fraction".to_owned()),
             Setting::Exponent(Exponent::E) => ("exponent", "e".to_owned()),
             Setting::Exponent(Exponent::Power) => ("exponent", "power".to_owned()),
+            Setting::Polar(p) => ("polar", polar_word(p).to_owned()),
+            Setting::Complex(on) => ("complex", if on { "on" } else { "off" }.to_owned()),
             Setting::Base(b) => (
                 "base",
                 match b {

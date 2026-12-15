@@ -53,12 +53,12 @@ A value is **true** when it is non-zero. For a computed real, "is it zero?" is a
 
 | Names | Parameters | Definition |
 |---|---|---|
-| `sqrt`, `√`, `root` | 1 | square root. Exact for rationals (§3.1.1: `√8` = `2√2`). **Domain error** for negative input |
+| `sqrt`, `√`, `root` | 1 | square root. Exact for rationals (§3.1.1: `√8` = `2√2`). **Domain error** for negative input, or a complex result with `complex on` (§3.10.3) |
 | `cbrt` | 1 | real cube root, defined for negative numbers: `cbrt(-8)` = −2. Exact when the result is rational |
 | `exp` | 1 | *e*<sup>*x*</sup>. The form `e^r` for rational *r* |
-| `ln` | 1 | natural logarithm. The form `ln(n)` where §3.1.2 allows it. **Domain error** for input ≤ 0 |
-| `log` | 1 | base-10 logarithm. Exact for powers of 10 (`log 1000` = 3). **Domain error** for input ≤ 0 |
-| `log2` | 1 | base-2 logarithm. Exact for powers of 2. **Domain error** for input ≤ 0 |
+| `ln` | 1 | natural logarithm. The form `ln(n)` where §3.1.2 allows it. **Domain error** for input ≤ 0; with `complex on`, a complex result for negative input |
+| `log` | 1 | base-10 logarithm. Exact for powers of 10 (`log 1000` = 3). **Domain error** for input ≤ 0; with `complex on`, as `ln` |
+| `log2` | 1 | base-2 logarithm. Exact for powers of 2. **Domain error** for input ≤ 0; with `complex on`, as `ln` |
 | `hypot` | 2 | √(*a*² + *b*²) |
 
 ### 4.2.3 Trigonometry
@@ -66,10 +66,12 @@ A value is **true** when it is non-zero. For a computed real, "is it zero?" is a
 | Names | Parameters | Definition |
 |---|---|---|
 | `sin`, `cos`, `tan` | 1 | sine, cosine, tangent. Exact at the multiples of π in §3.1.1. `tan` is a **domain error** at odd multiples of π/2 |
-| `asin`, `acos` | 1 | inverse sine and cosine, in [−π/2, π/2] and [0, π]. Exact for the values in §3.1.1. **Domain error** outside [−1, 1] |
+| `asin`, `acos` | 1 | inverse sine and cosine, in [−π/2, π/2] and [0, π]. Exact for the values in §3.1.1. **Domain error** outside [−1, 1], or a complex result with `complex on` |
 | `atan` | 1 | inverse tangent, in (−π/2, π/2) |
 | `atan2` | 2 | `atan2(y, x)`: the angle of the point (*x*, *y*), in (−π, π]. **Domain error** for (0, 0) |
 | `sinh`, `cosh`, `tanh` | 1 | hyperbolic functions |
+
+These functions also take complex arguments, and give principal values (§3.10.3).
 
 ### 4.2.4 Rounding and sign
 
@@ -139,6 +141,30 @@ error: band needs integers, got 2.5
   ^^^^^^^^^^^^
 ```
 
+### 4.2.7 Complex numbers
+
+| Names | Parameters | Definition |
+|---|---|---|
+| `re` | 1 | the real part. Keeps the units: `re((3 + 4i) Ω)` = 3 Ω. A real number is its own real part |
+| `im` | 1 | the imaginary part, as a real number with the same units. 0 for a real number |
+| `conj` | 1 | the complex conjugate *a* − *b*i, with the same units |
+| `arg` | 1 | the angle of *a* + *b*i, `atan2(b, a)`, in (−π, π], as a plain number of radians. **Domain error** for 0 |
+| `cis` | 1 | cos θ + i sin θ, which is *e*<sup>iθ</sup> |
+| `abs` | 1 | (§4.2.4) the size √(*a*² + *b*²) |
+
+```
+> abs(3 + 4i)
+[ abs(3 + 4i) ] => 5
+> arg(1 + i)
+[ arg(1 + i) ] => π/4 ≈ 0.7853981634
+> conj(3 + 4i)
+[ conj(3 + 4i) ] => 3 - 4i
+> re((3 + 4i) ohm)
+[ re((3 + 4i) ohm) ] => 3 Ω
+> cis(pi / 2)
+[ cis(π ÷ 2) ] => i
+```
+
 ## 4.3 Constants
 
 | Names | Value |
@@ -147,6 +173,7 @@ error: band needs integers, got 2.5
 | `τ`, `tau` | τ = 2π = 6.283185307179586…, the exact form `2π` |
 | `e` | *e* = 2.718281828459045…, the exact form `e` |
 | `φ`, `phi` | φ = (1 + √5)/2 = 1.618033988749895…, a computed real |
+| `i` | the imaginary unit, i² = −1 (§3.10) |
 
 All constants are exact (§3.1). They are never rounded values.
 

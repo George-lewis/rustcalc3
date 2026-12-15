@@ -360,6 +360,7 @@ fn constant(c: Const) -> &'static str {
         Const::Tau => "τ",
         Const::E => "e",
         Const::Phi => "φ",
+        Const::I => "i",
     }
 }
 

@@ -106,6 +106,11 @@ functions! {
     Bnot: ["bnot"], Exactly(1);
     Shl: ["shl"], Exactly(2);
     Shr: ["shr"], Exactly(2);
+    Re: ["re"], Exactly(1);
+    Im: ["im"], Exactly(1);
+    Conj: ["conj"], Exactly(1);
+    Arg: ["arg"], Exactly(1);
+    Cis: ["cis"], Exactly(1);
 }
 
 /// A builtin constant (spec §4.3).
@@ -115,6 +120,8 @@ pub(crate) enum Const {
     Tau,
     E,
     Phi,
+    /// The imaginary unit (spec §3.10).
+    I,
 }
 
 /// The constant names. Case is ignored, so `Π` is also π.
@@ -126,6 +133,7 @@ pub(crate) const CONSTANTS: &[(&str, Const)] = &[
     ("e", Const::E),
     ("φ", Const::Phi),
     ("phi", Const::Phi),
+    ("i", Const::I),
 ];
 
 /// The keywords (spec §2.2.4).

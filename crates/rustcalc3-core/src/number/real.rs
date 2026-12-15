@@ -902,6 +902,7 @@ mod tests {
             precision: 1000,
             fraction: false,
             power: false,
+            polar: crate::Polar::Off,
         };
         for line in include_str!("../../tests/fixtures/digits.txt").lines() {
             let (name, value) = line.split_once('\t').unwrap();

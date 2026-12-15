@@ -640,3 +640,150 @@ fn statement_settings() {
         "{out}"
     );
 }
+
+/// Complex numbers (spec §3.10).
+#[test]
+fn complex_arithmetic() {
+    assert_eq!(value(&["(1 + 2i) * (3 - i)"]), "5 + 5i");
+    assert_eq!(value(&["(1 + 2i) / (3 - i)"]), "0.1 + 0.7i");
+    assert_eq!(value(&["(2 + 3i) - (2 + i)"]), "2i");
+    assert_eq!(value(&["-i"]), "-i");
+    // An imaginary part of exactly 0 gives a real number.
+    assert_eq!(value(&["i^2"]), "-1");
+    assert_eq!(value(&["(1 + i)^8"]), "16");
+    assert_eq!(value(&["i^-1"]), "-i");
+    assert_eq!(value(&["(1 + i) * (1 - i) + 1"]), "3");
+    assert_eq!(value(&["i * pi"]), "π i ≈ 3.141592654i");
+    assert_eq!(value(&["3/4 i"]), "0.75i");
+    assert_eq!(value(&["3/4 i with display fraction"]), "3/4 i");
+    assert_eq!(value(&["1e-20 i"]), "1e-20 i");
+    assert_eq!(value(&["i == i"]), "1");
+    assert_eq!(value(&["1 + i != 1 - i"]), "1");
+    assert_eq!(value(&["2 == 2 + 0 i"]), "1");
+    let order = eval(&["i > 0"]);
+    assert!(
+        order.starts_with("error: complex numbers have no order"),
+        "{order}"
+    );
+    for (statement, message) in [
+        (
+            "floor(1 + i)",
+            "error: floor needs a real argument, got 1 + i",
+        ),
+        ("i % 2", "error: % needs a real argument, got i"),
+        ("max(1, i)", "error: max needs a real argument, got i"),
+        (
+            "if(i, 1, 2)",
+            "error: a condition needs a real argument, got i",
+        ),
+        ("cbrt i", "error: cbrt needs a real argument, got i"),
+        ("arg 0", "error: arg needs a value other than 0"),
+        ("atan i", "error: atan is undefined at i and -i"),
+    ] {
+        let out = eval(&[statement]);
+        assert_eq!(out.lines().next().unwrap(), message, "{statement}");
+    }
+}
+
+#[test]
+fn complex_functions() {
+    assert_eq!(value(&["abs(3 + 4i)"]), "5");
+    assert_eq!(value(&["arg(-1)"]), "π ≈ 3.141592654");
+    assert_eq!(value(&["arg(-i)"]), "-π/2 ≈ -1.570796327");
+    assert_eq!(value(&["re i"]), "0");
+    assert_eq!(value(&["im 5"]), "0");
+    assert_eq!(value(&["im(3 - 4i)"]), "-4");
+    assert_eq!(value(&["sqrt(3 + 4i)"]), "2 + i");
+    assert_eq!(value(&["sqrt(3 - 4i)"]), "2 - i");
+    assert_eq!(value(&["sqrt(-3 + 4i)"]), "1 + 2i");
+    assert_eq!(value(&["(3 + 4i)^0.5"]), "2 + i");
+    assert_eq!(value(&["e^(i pi)"]), "-1");
+    assert_eq!(value(&["exp(i pi / 2)"]), "i");
+    assert_eq!(value(&["ln i"]), "π/2 i ≈ 1.570796327i");
+    assert_eq!(value(&["i^i"]), "≈ 0.2078795764");
+    assert_eq!(value(&["0^(1 + i)"]), "0");
+    assert_eq!(value(&["sin i"]), "≈ 1.175201194i");
+    assert_eq!(value(&["cos i"]), "≈ 1.543080635");
+    assert_eq!(value(&["sinh(i pi / 2)"]), "i");
+    assert_eq!(value(&["cosh(i pi)"]), "-1");
+    assert_eq!(value(&["sin(asin(2 + i))"]), "≈ 2 + i");
+}
+
+#[test]
+fn complex_mode() {
+    let mut s = session();
+    let off = run(&mut s, &["ln(-1)"]);
+    assert!(
+        off.ends_with("hint: :set complex on, or with complex on, for a complex result"),
+        "{off}"
+    );
+    // log 0 has no complex value either.
+    assert!(!run(&mut s, &["ln 0 with complex on"]).contains("hint"));
+    assert_eq!(run(&mut s, &[":set complex on"]), "complex = on");
+    assert_eq!(
+        run(&mut s, &["sqrt(-2)"]),
+        "[ √(-2) ] => √2 i ≈ 1.414213562i"
+    );
+    assert_eq!(run(&mut s, &["ln(-1)"]), "[ ln(-1) ] => π i ≈ 3.141592654i");
+    assert_eq!(
+        run(&mut s, &["log(-100)"]).split(" => ").nth(1).unwrap(),
+        "≈ 2 + 1.364376354i"
+    );
+    assert_eq!(run(&mut s, &["(-4)^1.5"]), "[ (-4)^1.5 ] => -8i");
+    assert_eq!(run(&mut s, &["cbrt(-8)"]), "[ cbrt(-8) ] => -2");
+    assert_eq!(run(&mut s, &["acos 2"]), "[ acos(2) ] => ≈ 1.316957897i");
+    assert_eq!(
+        run(&mut s, &[":set"])
+            .lines()
+            .filter(|l| l.starts_with("complex"))
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn complex_display() {
+    let mut s = session();
+    assert_eq!(run(&mut s, &[":set polar angle"]), "polar = angle");
+    assert_eq!(value_in(&mut s, "-1 - i"), "√2∠-135° ≈ 1.414213562∠-135°");
+    assert_eq!(value_in(&mut s, "2i"), "2∠90°");
+    // Real numbers are not changed.
+    assert_eq!(value_in(&mut s, "-2"), "-2");
+    assert_eq!(value_in(&mut s, "(3 + 4i) ohm"), "≈ (5∠53.13010235°) Ω");
+    run(&mut s, &[":set polar exp"]);
+    assert_eq!(value_in(&mut s, "i"), "e^(π/2 i) ≈ e^(1.570796327i)");
+    assert_eq!(value_in(&mut s, "-2"), "-2");
+    run(&mut s, &[":set polar off"]);
+    // Units: parentheses around more than one piece; the best unit by size.
+    assert_eq!(value_in(&mut s, "2i m"), "2i m");
+    assert_eq!(value_in(&mut s, "(3000 + 4000i) m to best"), "(3 + 4i) km");
+    assert_eq!(value_in(&mut s, "re((3 + 4i) ohm)"), "3 Ω");
+    assert_eq!(value_in(&mut s, "conj((3 + 4i) ohm)"), "(3 - 4i) Ω");
+    assert_eq!(value_in(&mut s, "arg((1 + i) m)"), "π/4 ≈ 0.7853981634");
+    let temperature = run(&mut s, &["(1 + i) K to degC"]);
+    assert!(
+        temperature.starts_with("error: a temperature cannot be complex"),
+        "{temperature}"
+    );
+    // Other bases: each part in the base.
+    assert_eq!(value_in(&mut s, "0x3 + 0x4 * i"), "0x3 + 0x4 i");
+    assert_eq!(value_in(&mut s, "(1/2 + i) to hex"), "16'0.8 + i");
+    // `{ans}`: rectangular; the parts share the width, and ` + `, `i` and units do not count.
+    s.execute("1/3 + 2/3 i").unwrap();
+    assert_eq!(s.summary(8).ans.unwrap(), "0.33 + 0.67i");
+    s.execute("(1/3 + 2/3 i) ohm").unwrap();
+    assert_eq!(s.summary(8).ans.unwrap(), "(0.33 + 0.67i) Ω");
+    s.execute("3 + 4i").unwrap();
+    assert_eq!(s.summary(8).ans.unwrap(), "3 + 4i");
+    s.execute("2^100 i").unwrap();
+    assert_eq!(s.summary(8).ans.unwrap(), "1.268e30 i");
+}
+
+/// The value of a statement in session `s`, without the echo.
+fn value_in(s: &mut Session, statement: &str) -> String {
+    let out = run(s, &[statement]);
+    out.split_once(" => ")
+        .unwrap_or_else(|| panic!("no value: {out}"))
+        .1
+        .to_owned()
+}

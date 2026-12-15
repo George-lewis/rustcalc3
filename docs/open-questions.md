@@ -7,13 +7,14 @@ Settled so far: Q1–Q15 ([0001](decisions/0001-initial-language-decisions.md)),
 ([0002](decisions/0002-logical-functions.md)), Q17
 ([0003](decisions/0003-number-representation.md)), Q18 ([0004](decisions/0004-units.md)), Q19
 ([0005](decisions/0005-number-bases.md)), Q20 ([0006](decisions/0006-local-bindings.md)), Q21
-([0007](decisions/0007-bitwise-functions.md)), Q22 ([0008](decisions/0008-work-limit.md)) and Q23
-([0009](decisions/0009-prompt-templates.md)).
+([0007](decisions/0007-bitwise-functions.md)), Q22 ([0008](decisions/0008-work-limit.md)), Q23
+([0009](decisions/0009-prompt-templates.md)) and Q29
+([0010](decisions/0010-complex-numbers.md)).
 
 Open: Q24 (lists), Q25 (solving equations), Q26 (functions as values), Q27 (vectors and
-matrices), Q28 (a NumPy-style API) and Q29 (complex numbers). Q25 and Q27 build on Q24, and Q28
-on Q27; Q26 is optional for all of them. Q29 stands alone, but complex eigenvalues (Q27.9) and
-complex roots (Q25) need it.
+matrices) and Q28 (a NumPy-style API). Q25 and Q27 build on Q24, and Q28 on Q27; Q26 is optional
+for all of them. Complex numbers (§3.10) exist; complex roots of polynomials and complex
+eigenvalues (Q27.9) still need a root finder for polynomials.
 
 ## Q24. Lists
 
@@ -413,7 +414,8 @@ and a poor fit here.**
 - **Stopping** compares computed reals near the limit, which can be undecidable. `compare
   tolerant` handles it, at a cost per step.
 
-**5. Complex eigenvalues: need complex numbers** (Q28: XL), whatever the route.
+**5. Complex eigenvalues** use the complex numbers of §3.10, and need a root finder for
+polynomials (Durand–Kerner or Aberth), whatever the route.
 
 | Route | Needs besides matrix values | Gives |
 |---|---|---|
@@ -421,13 +423,14 @@ and a poor fit here.**
 | 2. `solve` on det(*A* − λ*I*) | Q25, `det`, `eye` | any small size; real eigenvalues; exact when simple |
 | 3. Exact polynomial and its roots | a builtin for the coefficients; roots of a polynomial | the same, with repeated eigenvalues found exactly |
 | 4. Iterative | recursion or loops; indexing and building; `approx` | the largest eigenvalue easily; the full QR algorithm with difficulty |
-| 5. Complex | complex numbers | rotations, oscillations |
+| 5. Complex | complex numbers (§3.10) and a root finder for polynomials | rotations, oscillations |
 
 **Recommendation.** Do not make the language more powerful just for eigenvalues. Once Q25
 exists, route 2 lets users compute them for small matrices. If `eig` becomes a builtin, build it
 on route 3: the exact characteristic polynomial and Q25's root search with exact candidates. That
 gives exact answers such as `√2` and `φ`, which floating-point libraries cannot, and finds
-repeated eigenvalues correctly. It stays real-only until complex numbers exist. Eigenvectors then
+repeated eigenvalues correctly. It stays real-only until there is a root finder for polynomials, which also finds the complex
+eigenvalues. Eigenvectors then
 come from the null space of *A* − λ*I*, exact for rational λ.
 
 ### 27.10 Display
@@ -509,7 +512,7 @@ Matching names is easy. Matching behaviour is not, because rustcalc3 has differe
 | indexes from 0, negative indexes from the end | Q24 proposed `item(list, n)` from 1 | A choice to make: following NumPy means 0 |
 | mutation and views: `a[0] = 5` changes `a` | values never change; variables are reassigned | No in-place updates; `put`, `fill` and views are out |
 | `nan`, `inf`, warnings | errors (§6.1) | `1/0` stops the statement and does not return `inf` |
-| complex results: `eig` of a rotation is complex | no complex numbers | `eig` only for real eigenvalues, or a complex number kind first |
+| complex results: `eig` of a rotation is complex | complex numbers (§3.10), but only with `complex on` for real input | `#np.sqrt(-1)` can give `i` whatever the setting; `eig` needs a root finder for polynomials |
 | units: none | units on every value (§7) | An addition: `mean([1 m, 50 cm])` is `75 cm` |
 
 Namespaces (28.5) remove the name clashes in this table: `#np.log`, `#np.round` and `#np.where`
@@ -654,8 +657,8 @@ Rough sizes, compared with work already done: **S** is like adding `:copy`, **M*
 - **Keep the builtins' meanings:** `log` stays base 10 and `round` rounds half away from zero.
   NumPy's differing behaviour lives in `#np.log` and `#np.round`.
 - **Write the remaining differences down** in the library's documentation: exactness, units,
-  no mutation, no complex numbers, ranks 1 and 2 only.
-- **Leave out for now:** complex numbers, `eig` and `svd`, slicing syntax and keyword arguments.
+  no mutation, ranks 1 and 2 only.
+- **Leave out for now:** `eig` and `svd`, slicing syntax and keyword arguments.
 
 ### 28.8 Open sub-questions
 
@@ -669,120 +672,3 @@ Rough sizes, compared with work already done: **S** is like adding `:copy`, **M*
    as `#np._shape_ok`. A rule could hide names that start with `_`.
 5. **Libraries that load libraries.** A library that runs `:import` inside its file: the inner
    names become `#np.other.…`, or are shared. Recommended: not allowed in the first version.
-
-## Q29. Complex numbers
-
-### 29.1 The question
-
-Every number is real today: `sqrt(-4)`, `ln(-1)` and `asin 2` are domain errors (§6.1). Should
-rustcalc3 support complex numbers, and should they replace those errors?
-
-### 29.2 Use cases
-
-| Use case | Example | Without complex numbers |
-|---|---|---|
-| Roots of polynomials | `x² + 1 = 0` has roots `±i` | no roots, or an error |
-| Eigenvalues | a rotation matrix has eigenvalues `cos θ ± i sin θ` (Q27.9) | a domain error |
-| AC circuits | the impedance of a resistor and an inductor: `(3 + 4i) Ω`, its size `5 Ω` and phase `53.13°` | two separate calculations |
-| Signals | phasors, `e^(iωt)`, the FFT (Q28) | not possible |
-| Mathematics | `e^(iπ) = -1`, `i^i`, the principal value of `ln(-1)` | domain errors |
-| Quadratic formula | `#quad` that works for every discriminant | fails when it is negative |
-
-### 29.3 Recommended design
-
-**Literal.** `i` is a new constant, like `π` and `e`: `3 + 4i`, `2i`, `i^2`. `i` is free today:
-it is not a unit or a builtin. `4i` already parses as `4 × i` by juxtaposition (§2.4.1), so no new
-syntax is needed. The echo shows `3 + 4i`.
-
-**Values.** A complex number is a pair of the existing numbers: real part and imaginary part,
-each rational, form or computed real (§3.1). So:
-
-- **Gaussian rationals are exact:** `(1 + 2i)(3 - i)` is `5 + 5i`, and `1 / (1 + i)` is
-  `1/2 - i/2`.
-- **Forms work in each part:** `sqrt(-2)` is `√2 i`, and `e^(iπ/2)` can be recognized as `i`.
-- **The limit is the same as for real numbers:** a part that mixes two constants (`1 + √2`)
-  is a computed real (§3.1.2).
-- **A result whose imaginary part is exactly 0 is real,** and is shown and used as a real number.
-  If the imaginary part is only decided to be 0 within the tolerance (§3.1.3), the result is real
-  and marked.
-
-**Operations.**
-
-| Kind | Rule |
-|---|---|
-| `+ - × ÷`, `^` with an integer exponent | exact where the parts allow |
-| `^` with another exponent, `sqrt`, `exp`, `ln`, `sin`, `cos`, `tan`, `asin`, … | principal values, with the usual branch cuts (written in the spec, as in C99 and IEEE) |
-| new builtins | `re`, `im`, `conj`, `arg` (the angle, in (−π, π]), `abs` (the modulus), `cis θ` (= cos θ + i sin θ) |
-| `< ≤ > ≥`, `max`, `min`, `floor`, `round`, `sign`, `!`, bitwise functions | an *invalid argument* error for a non-real value: complex numbers have no order |
-| `==`, `≠` | compare both parts |
-
-**Real or complex mode.** This is the main choice, since it changes the meaning of existing input.
-
-- **A. Always complex.** `sqrt(-4)` is `2i`. Simple, but a user who never wants complex numbers
-  gets `2i` where an error would have caught a mistake. `(-8)^(1/3)` becomes the principal root
-  `1 + √3 i`, not `-2`, which surprises most people.
-- **B. A setting** *(recommended)*: `:set complex on` (off by default), also `with complex on`
-  and `--complex on`. `i` and complex values always work, since writing `i` is a clear request.
-  But a real function given a real argument outside its real domain only returns a complex result
-  when the setting is on. Otherwise it stays a domain error, with a new hint: "`:set complex on`
-  for a complex result". This keeps today's behaviour, and the hint makes the feature easy to
-  find. Most scientific calculators work this way.
-- **C. Separate functions,** such as `csqrt`, `cln`. No surprises, but twice the function names,
-  and `^` cannot have a twin.
-
-**Display.**
-
-- Rectangular by default: `3 + 4i`, `-2i`, `≈ 0.5 + 0.8660254038i`. The exact form, then `≈` and
-  the approximate one, as for real numbers: `1/2 + √3/2 i ≈ 0.5 + 0.8660254038i`.
-- A polar display could be a setting value, such as `display polar`: `5∠53.13010235°`, or
-  `5 e^(0.927i)`. See 29.5.
-- One line in all places: plain value, `{ans}`, `inputs:`, `:copy`. `{ans}` rounds each part by
-  the same rule (§5.10.1).
-- Values in another base: each part in that base, or an error. See 29.5.
-
-**Units.** A complex quantity has one unit: `(3 + 4i) Ω`. The number is put in parentheses
-before a unit, as fractions are (§7.5.3). `abs` keeps the unit (`5 Ω`), and `arg` gives an angle
-(§7). Temperatures cannot be complex.
-
-**Interaction with other questions.**
-
-- **Q25 `solve`** searches a real range, so it finds real roots only. Complex roots of polynomials
-  need a separate algorithm (Durand–Kerner or Aberth), as a `roots` builtin for polynomials.
-- **Q27.9 eigenvalues:** route 3 (the exact characteristic polynomial) gives all eigenvalues,
-  complex ones included, with that polynomial algorithm.
-- **Q28 NumPy:** `#np.sqrt(-1)` can return `i` regardless of the setting, as NumPy's complex
-  functions do, which namespaces make possible.
-
-### 29.4 Difficulty
-
-**XL**, like the units system: a new kind of number through the whole core.
-
-| Part | Size |
-|---|---|
-| The value: a pair of numbers, with exact arithmetic and the "is it real?" decision | M |
-| Display: rectangular, exact and approximate, `{ans}`, units | M |
-| Elementary functions with principal values and branch cuts, as computed reals | L |
-| Domain rules for every builtin: which accept complex values, which give an error | M |
-| The `complex` setting, hints, `with`, `--complex` | S |
-| Spec: a new section of §3, and changes in §4, §5, §6 and §7 | L |
-| Roots of polynomials (Durand–Kerner) | M |
-
-**Recommended stages:**
-
-1. Complex values, `i`, `+ - × ÷`, integer powers, `re`, `im`, `conj`, `abs`, `arg`, display.
-   Exact Gaussian rationals.
-2. Elementary functions with principal values, and the `complex` setting.
-3. Roots of polynomials, then complex eigenvalues (Q27.9).
-4. Polar display, if wanted.
-
-### 29.5 Open sub-questions
-
-1. **`i` or `j`.** Electrical engineers write `j`. Options: `i` only (recommended), both, or a
-   setting.
-2. **Mode:** option A, B (recommended) or C in 29.3.
-3. **Odd roots of negative numbers** in complex mode: `(-8)^(1/3)` as the principal value
-   `1 + √3 i`, as in mathematics software, or `-2`. `cbrt` stays real either way.
-4. **Polar display:** a value of `display`, or a separate setting such as `complex polar`. Also
-   the notation: `5∠53.13°` or `5 e^(0.927i)`.
-5. **`arg` and angle units:** a number in radians, as `atan2` returns today, or an angle quantity.
-6. **Other bases:** each part shown in the base, or an *invalid argument* error.

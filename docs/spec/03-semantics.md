@@ -536,7 +536,7 @@ The session holds:
 |---|---|
 | variables | map from name to value, including `$ans` once it is set |
 | functions | map from name to (parameters, body tree, body source) |
-| settings | `precision`, `display`, `exponent`, `base`, `units`, `compare`, `compare_digits`, `exact_bits`, `max_depth` |
+| settings | `precision`, `display`, `exponent`, `polar`, `base`, `units`, `complex`, `compare`, `compare_digits`, `exact_bits`, `max_depth` |
 | rng | the random number generator (§3.8) |
 
 The list commands print entries **sorted by name**, in Unicode code point order:
@@ -592,8 +592,10 @@ not know either is an *unknown command* error, with a hint from both lists of na
 | `:set` | session | `precision N` | sets the display precision *P* (1–1000, §3.2.1) | `precision = N` |
 | `:set` | session | `display decimal` / `display fraction` | how rationals are shown (§3.2.1) | `display = fraction` |
 | `:set` | session | `exponent e` / `exponent power` | how decimal scientific notation is written: `1.5e-7` or `1.5×10⁻⁷` (§3.2.1) | `exponent = power` |
+| `:set` | session | `polar off` / `polar angle` / `polar exp` | how complex numbers are shown: `3 + 4i`, `5∠53.13010235°` or `5 e^(0.927295218i)` (§3.10.4) | `polar = angle` |
 | `:set` | session | `base dec` / `hex` / `oct` / `bin` / `N` (2–36) | default output base for dimensionless results (§3.2.3) | `base = hex` |
 | `:set` | session | `units written` / `units best` / `units base` | default display unit of quantities (§7.5.2) | `units = best` |
+| `:set` | session | `complex on` / `complex off` | whether a real function outside its real domain gives a complex result, as `sqrt(-4)` = `2i` (§3.10.3). Off by default | `complex = on` |
 | `:set` | session | `compare tolerant` / `compare strict` | what happens when a decision cannot be made (§3.1.3) | `compare = strict` |
 | `:set` | session | `compare_digits N` | digits computed before a decision counts as undecidable (10–10000, §3.1.3) | `compare_digits = N` |
 | `:set` | session | `exact_bits N` | size limit for exact numbers (1024–16777216, §3.1) | `exact_bits = N` |
@@ -622,4 +624,137 @@ Problems with commands are reported as *unknown command* (with a "did you mean" 
 error: unknown command `:frobnicate`
   :frobnicate
   ^^^^^^^^^^^
+```
+
+## 3.10 Complex numbers
+
+### 3.10.1 Values
+
+A **complex number** is *a* + *b*i, where the real part *a* and the imaginary part *b* are
+numbers of §3.1: each is a rational, a form or a computed real. The constant `i` (§4.3) is the
+imaginary unit, and `4i` is `4 × i` by juxtaposition (§2.4.1). `i` is a word like `pi`: it is a
+constant wherever a word is classified (§2.2.4).
+
+- **Exact where the parts are.** The rules of §3.1.1 apply to each part, so Gaussian rationals
+  stay exact: `(1 + 2i)(3 − i)` is `5 + 5i`. A part that mixes constants, such as `1 + √2`, is a
+  computed real, as it would be on its own.
+- **A value whose imaginary part is exactly 0 is real.** `i^2` is the real number −1, and works
+  everywhere a real number does. An imaginary part that is a computed real is not tested for 0.
+- The *approximately decided* mark (§3.1.3) covers the whole value.
+
+```
+> 3 + 4i
+[ 3 + 4i ] => 3 + 4i
+> (1 + 2i) * (3 - i)
+[ (1 + 2i) × (3 - i) ] => 5 + 5i
+> 1 / (1 + i)
+[ 1 ÷ (1 + i) ] => 0.5 - 0.5i
+> i^2
+[ i² ] => -1
+```
+
+### 3.10.2 Arithmetic and comparisons
+
+- `+`, `-`, `×`, `÷` and `^` with an integer exponent take complex operands, with the usual
+  rules: (*a* + *b*i)(*c* + *d*i) = (*ac* − *bd*) + (*ad* + *bc*)i.
+- `==` and `≠` compare both parts.
+- **Complex numbers have no order.** `<`, `≤`, `>` and `≥` with a complex operand are a
+  *domain* error, "complex numbers have no order", with a hint to compare with `==` or `≠`, or
+  to compare `abs`, `re` or `im`.
+- **Real-only functions.** `%`, `cbrt`, `hypot`, `atan2`, `floor`, `ceil`, `trunc`, `round`,
+  `sign`, `fact`, `max`, `min`, `randf`, `randi`, the bitwise functions (§4.2.6) and a condition
+  of `if`, `and`, `or` and `not` need real arguments. A complex argument is a *domain* error:
+  "floor needs a real argument, got i".
+
+```
+> i == i
+[ i == i ] => 1
+> 1 < i
+error: complex numbers have no order
+  1 < i
+  ^^^^^
+  hint: compare them with == or ≠, or compare abs, re or im
+```
+
+### 3.10.3 Functions and the `complex` setting
+
+The functions of §4.2.2 and §4.2.3 take complex arguments and give **principal values**:
+
+| Function | Definition for *z* = *a* + *b*i |
+|---|---|
+| `sqrt` | √((\|*z*\| + *a*)/2) + i·sgn(*b*)·√((\|*z*\| − *a*)/2), the root with a positive real part |
+| `exp` | *e*<sup>*a*</sup>(cos *b* + i sin *b*) |
+| `ln` | ln \|*z*\| + i·arg *z*, with arg *z* in (−π, π] |
+| `log`, `log2` | ln *z* ÷ ln 10, ln *z* ÷ ln 2 |
+| `^` | *z*<sup>*w*</sup> = *e*<sup>*w* ln *z*</sup> for a non-integer *w*; 0<sup>*w*</sup> = 0 when re *w* > 0 |
+| `sin`, `cos`, `tan` | sin *a* cosh *b* + i cos *a* sinh *b*; cos *a* cosh *b* − i sin *a* sinh *b*; sin/cos |
+| `sinh`, `cosh`, `tanh` | sinh *a* cos *b* + i cosh *a* sin *b*; cosh *a* cos *b* + i sinh *a* sin *b*; sinh/cosh |
+| `asin` | −i·ln(i*z* + √(1 − *z*²)) |
+| `acos` | π/2 − asin *z* |
+| `atan` | (i/2)·(ln(1 − i*z*) − ln(1 + i*z*)); a *domain* error at ±i |
+
+**The `complex` setting** (§3.9), off by default, decides what a real function does with a real
+argument outside its real domain:
+
+- **Off:** a *domain* error, as for real numbers, with the hint `:set complex on, or with
+  complex on, for a complex result`. This applies to `sqrt` of a negative number, `ln`, `log`
+  and `log2` of a negative number, `asin` and `acos` outside [−1, 1], and a negative base with a
+  non-integer exponent.
+- **On:** the principal value from the table above: `sqrt(-4)` is `2i`, `ln(-1)` is `π i`,
+  and `(-8)^(1/3)` is `1 + √3 i`, not −2. `cbrt` stays real: `cbrt(-8)` is −2.
+
+`ln 0` and `log 0` are errors in both modes. A complex argument always gives a complex result,
+whatever the setting: writing `i` asks for complex numbers.
+
+```
+> sqrt(-4)
+error: sqrt needs a non-negative argument, got -4
+  sqrt(-4)
+  ^^^^^^^^
+  hint: :set complex on, or with complex on, for a complex result
+> sqrt(-4) with complex on
+[ √(-4) with complex on ] => 2i
+> :set complex on
+[ :set complex on ] => complex = on
+> (-8)^(1/3)
+[ (-8)^(1 ÷ 3) ] => 1 + √3 i ≈ 1 + 1.732050808i
+> e^(i pi)
+[ e^(i × π) ] => -1
+> sqrt(3 + 4i)
+[ √(3 + 4i) ] => 2 + i
+> asin 2
+[ asin(2) ] => ≈ 1.570796327 - 1.316957897i
+```
+
+### 3.10.4 Display
+
+- **Rectangular,** by default: the real part, then `+` or `-`, then the imaginary part followed
+  by `i`. A real part of exactly 0 is left out (`2i`), and an imaginary part of ±1 is written
+  `i` or `-i`.
+- The `i` follows a plain decimal directly (`4i`, `0.5i`), and is separated by a space from any
+  other text, where it could be read as part of the number: `√3 i`, `3/4 i`, `π i`, `1.5e-7 i`.
+- **Exact and rounded.** The value is exact if both parts are, and is followed by `≈` and the
+  rounded value if either part is rounded: `0.5 + √3/2 i ≈ 0.5 + 0.8660254038i`. Each part is
+  rounded to *P* digits (§3.2.1) on its own.
+- **Polar,** with the `polar` setting (§3.9): `polar angle` shows the size and the angle in
+  degrees, `5∠53.13010235°`; `polar exp` shows the size and *e* to the power of the angle in
+  radians, `5 e^(0.927295218i)`, or `e^(π/2 i)` when the size is 1. `polar off` is rectangular.
+  Exact and rounded forms follow the same rule: `√2∠45° ≈ 1.414213562∠45°`.
+- **Units.** A complex number of more than one piece is put in parentheses before units, as
+  fractions are (§7.5.3): `(3 + 4i) Ω`, `(5∠53.13010235°) Ω`, but `2i m`. The best display unit
+  (§7.5.2) is chosen by the size \|*z*\|.
+- **Other bases** (§3.2.3): each part in the base, with a space before `i`: `0x3 + 0x4 i`.
+- **The plain value** (§5.6), `{ans}` (§5.10.1) and messages use the rectangular form. In
+  `{ans}`, the two parts share the width, and ` + `, `i` and the parentheses do not count: at
+  width 8, `1/3 + 2/3 i` is `0.33 + 0.67i`. An imaginary number alone has the whole width.
+
+```
+> exp(i pi / 3)
+[ exp(i × π ÷ 3) ] => 0.5 + √3/2 i ≈ 0.5 + 0.8660254038i
+> (3 + 4i) ohm
+[ (3 + 4i) ohm ] => (3 + 4i) Ω
+> 1 + i with polar angle
+[ 1 + i with polar angle ] => √2∠45° ≈ 1.414213562∠45°
+> 1 + i with polar exp
+[ 1 + i with polar exp ] => √2 e^(π/4 i) ≈ 1.414213562 e^(0.7853981634i)
 ```

@@ -26,8 +26,10 @@ rustcalc3 [OPTIONS] [EXPRESSION…]
 | `--precision N` | Significant digits in the result format, 1–1000 (§3.2.1). |
 | `--display MODE` | `decimal` or `fraction`: how exact fractions are shown, as `:set display` (§3.2.1). |
 | `--exponent MODE` | `e` or `power`: how decimal scientific notation is written, as `:set exponent` (§3.2.1). |
+| `--polar MODE` | `off`, `angle` or `exp`: how complex numbers are shown, as `:set polar` (§3.10.4). |
 | `--base BASE` | `dec`, `hex`, `oct`, `bin` or a number 2–36: the default output base, as `:set base` (§3.2.3). |
 | `--units MODE` | `written`, `best` or `base`: the default display unit, as `:set units` (§7.5.2). |
+| `--complex` | Complex results where a real function has no real one, as `:set complex on` (§3.10.3). |
 | `--compare MODE` | `tolerant` or `strict`: what happens when a decision cannot be made, as `:set compare` (§3.1.3). |
 | `--strict` | The same as `--compare strict`. Of `--compare` and `--strict`, the last one given wins. |
 | `--compare-digits N` | 10–10000, as `:set compare_digits` (§3.1.3). |
@@ -47,8 +49,8 @@ rustcalc3 [OPTIONS] [EXPRESSION…]
 An invalid option or value is a usage error: a message on stderr, then exit code 2.
 
 Every setting of §3.9 has an option, with the same values: `--precision`, `--display`,
-`--exponent`, `--base`, `--units`, `--compare` (or `--strict`), `--compare-digits`, `--exact-bits`, `--max-depth` and
-`--seed`. They are applied before the RC file runs (§5.5), and again after it, so an option wins
+`--exponent`, `--polar`, `--base`, `--units`, `--complex`, `--compare` (or `--strict`),
+`--compare-digits`, `--exact-bits`, `--max-depth` and `--seed`. They are applied before the RC file runs (§5.5), and again after it, so an option wins
 over a `:set` in the RC file. A value out of range is a usage error.
 
 ## 5.3 REPL

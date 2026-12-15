@@ -38,6 +38,7 @@ Exact fractions, roots and π · units with checked dimensions · variables and 
   - [User functions](#user-functions)
   - [Units and conversion](#units-and-conversion)
   - [Number bases and bits](#number-bases-and-bits)
+  - [Complex numbers](#complex-numbers)
   - [Settings](#settings)
   - [The RC file](#the-rc-file)
   - [Colour themes](#colour-themes)
@@ -63,6 +64,8 @@ Exact fractions, roots and π · units with checked dimensions · variables and 
   ASCII, Unicode or word forms of operators (`*`, `×`, `times`).
 - **Other bases.** Literals and output in any base from 2 to 36 (`0xff`, `0b1010`, `36'zz`,
   `to hex`), and bitwise functions.
+- **Complex numbers.** `3 + 4i`, exact where the parts are (`sqrt(3 + 4i)` = `2 + i`), with
+  principal values of every function and an optional polar display.
 - **Clear errors.** Each error marks the exact place in the input, and suggests a fix when it can.
 
 ## Install
@@ -294,6 +297,30 @@ error: cannot add length and time
 - `band bor bxor bnot shl shr` work on integers of any size, and negative numbers act as
   two's complement.
 
+### Complex numbers
+
+```
+> (1 + 2i) * (3 - i)
+[ (1 + 2i) × (3 - i) ] => 5 + 5i
+> sqrt(3 + 4i)
+[ √(3 + 4i) ] => 2 + i
+> e^(i pi)
+[ e^(i × π) ] => -1
+> abs(3 + 4i)
+[ abs(3 + 4i) ] => 5
+> sqrt(-4) with complex on
+[ √(-4) with complex on ] => 2i
+> 1 + i with polar angle
+[ 1 + i with polar angle ] => √2∠45° ≈ 1.414213562∠45°
+```
+
+- `i` is the imaginary unit; `4i` is `4 × i`. The parts stay exact where they can.
+- `re`, `im`, `conj`, `arg` and `cis` work on complex numbers, and `abs` gives the size. `sqrt`,
+  `exp`, `ln`, `^` and the trigonometric functions give principal values.
+- With `complex off` (the default), `sqrt(-4)` and `ln(-1)` stay errors, and the error says how
+  to get a complex result. `:set complex on` turns them into complex results.
+- Complex numbers have no order: `<` and `max` give an error. `==` and `≠` work.
+
 ### Settings
 
 `:set NAME VALUE` changes a setting for the session, and `:set` alone lists them all. Each setting
@@ -317,8 +344,10 @@ To change settings for one statement only, end it with `with` and the settings:
 | `precision` | 1–1000 | 10 | significant digits shown |
 | `display` | `decimal`, `fraction` | `decimal` | show exact fractions as `p/q` |
 | `exponent` | `e`, `power` | `e` | write scientific notation as `1.5e-7` or `1.5×10⁻⁷` |
+| `polar` | `off`, `angle`, `exp` | `off` | show complex numbers as `3 + 4i`, `5∠53.13°` or `5 e^(0.927i)` |
 | `base` | `dec`, `hex`, `oct`, `bin`, 2–36 | `dec` | default output base |
 | `units` | `written`, `best`, `base` | `written` | default display unit |
+| `complex` | `on`, `off` | `off` | give complex results where a real function has none: `sqrt(-4)` = `2i` |
 | `compare` | `tolerant`, `strict` | `tolerant` | what to do when a comparison cannot be decided |
 | `compare_digits` | 10–10000 | 100 | digits computed before a comparison counts as undecided |
 | `exact_bits` | 1024–16777216 | 65536 | size limit for exact numbers |

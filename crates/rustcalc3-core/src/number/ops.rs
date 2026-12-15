@@ -32,6 +32,15 @@ fn needs(function: &str, what: &str, got: &Number, ctx: &Ctx) -> Error {
     ))
 }
 
+/// A domain error for a real argument outside a function's real domain, where `complex on`
+/// would give a complex result (spec §3.10.3).
+fn not_real(function: &str, what: &str, got: &Number, ctx: &Ctx) -> Error {
+    Error::NotReal {
+        message: format!("{function} needs {what}, got {}", format::brief(got, ctx)),
+        note: None,
+    }
+}
+
 /// The error for dividing by a value decided to be 0.
 fn division_by_zero(c: Comparison, ctx: &Ctx) -> Error {
     Error::Domain {
@@ -98,6 +107,7 @@ impl Number {
                 // so multiply by −1 at the same depth as an addition would.
                 Err(_) => Value::Real(x.clone()),
             },
+            Value::Complex(_) => return self.c_neg(),
         };
         Number::new(value, self.marked)
     }
@@ -106,11 +116,18 @@ impl Number {
     fn negate(&self) -> Outcome {
         match &self.value {
             Value::Real(x) => Ok(Number::from_real(real::neg(x)?, self.marked)),
+            Value::Complex(_) => {
+                let (a, b) = self.re_im();
+                Ok(Number::complex(a.negate()?, b.negate()?))
+            }
             _ => Ok(self.neg()),
         }
     }
 
     pub(crate) fn add(&self, other: &Number, ctx: &Ctx) -> Outcome {
+        if self.is_complex() || other.is_complex() {
+            return self.c_add(other, ctx);
+        }
         let mark = self.marked || other.marked;
         let n = match (&self.value, &other.value) {
             (Value::Rational(a), Value::Rational(b)) => {
@@ -131,6 +148,9 @@ impl Number {
     }
 
     pub(crate) fn mul(&self, other: &Number, ctx: &Ctx) -> Outcome {
+        if self.is_complex() || other.is_complex() {
+            return self.c_mul(other, ctx);
+        }
         let mark = self.marked || other.marked;
         let limit = ctx.exact_bits;
         let n = match (&self.value, &other.value) {
@@ -196,7 +216,14 @@ impl Number {
     }
 
     pub(crate) fn div(&self, other: &Number, ctx: &Ctx) -> Outcome {
+        // A complex divisor is never 0: its imaginary part is not.
+        if other.is_complex() {
+            return self.c_div(other, ctx);
+        }
         let mark = other.check_divisor(ctx)?;
+        if self.is_complex() {
+            return Ok(self.c_div(other, ctx)?.marked_if(mark));
+        }
         let limit = ctx.exact_bits;
         let n = match (&self.value, &other.value) {
             (Value::Rational(a), Value::Rational(b)) => {
@@ -216,6 +243,8 @@ impl Number {
 
     /// The truncated remainder a − b·trunc(a/b), with the sign of a (§4.1).
     pub(crate) fn rem(&self, other: &Number, ctx: &Ctx) -> Outcome {
+        self.need_real("%", ctx)?;
+        other.need_real("%", ctx)?;
         other.check_divisor(ctx)?;
         if let (Value::Rational(a), Value::Rational(b)) = (&self.value, &other.value) {
             let t = rat::div(ctx.exact_bits, a, b)?.trunc();
@@ -229,6 +258,9 @@ impl Number {
     // ---- powers (§4.1 ^, §4.2.2) ----
 
     pub(crate) fn pow(&self, exponent: &Number, ctx: &Ctx) -> Outcome {
+        if self.is_complex() || exponent.is_complex() {
+            return self.c_pow(exponent, ctx);
+        }
         let mark = self.marked || exponent.marked;
         let n = match &exponent.value {
             Value::Rational(e) if e.is_integer() => self.pow_int(e.numer(), ctx)?,
@@ -308,8 +340,12 @@ impl Number {
         let limit = ctx.exact_bits;
         let s = sign(self, ctx)?;
         match s.ordering {
+            Ordering::Less if ctx.complex => {
+                let e = Number::rational(e.clone());
+                return Ok(self.c_pow(&e, ctx)?.marked_if(s.marked));
+            }
             Ordering::Less => {
-                return Err(needs(
+                return Err(not_real(
                     "^",
                     "a non-negative base for a non-integer exponent",
                     self,
@@ -357,7 +393,8 @@ impl Number {
             }
             Ordering::Less => match decide::integer(y, ctx)? {
                 Some((k, marked)) => Ok(self.pow_int(&k, ctx)?.marked_if(s.marked || marked)),
-                None => Err(needs(
+                None if ctx.complex => Ok(self.c_pow(y, ctx)?.marked_if(s.marked)),
+                None => Err(not_real(
                     "^",
                     "a non-negative base for a non-integer exponent",
                     self,
@@ -368,10 +405,14 @@ impl Number {
     }
 
     pub(crate) fn sqrt(&self, ctx: &Ctx) -> Outcome {
+        if self.is_complex() {
+            return self.c_sqrt(ctx);
+        }
         let limit = ctx.exact_bits;
         let s = sign(self, ctx)?;
         match s.ordering {
-            Ordering::Less => return Err(needs("sqrt", "a non-negative argument", self, ctx)),
+            Ordering::Less if ctx.complex => return self.c_sqrt(ctx),
+            Ordering::Less => return Err(not_real("sqrt", "a non-negative argument", self, ctx)),
             Ordering::Equal => return Ok(Number::zero().marked_if(self.marked || s.marked)),
             Ordering::Greater => {}
         }
@@ -389,6 +430,7 @@ impl Number {
     }
 
     pub(crate) fn cbrt(&self, ctx: &Ctx) -> Outcome {
+        self.need_real("cbrt", ctx)?;
         let limit = ctx.exact_bits;
         let s = sign(self, ctx)?;
         let mark = self.marked || s.marked;
@@ -413,6 +455,8 @@ impl Number {
     }
 
     pub(crate) fn hypot(&self, other: &Number, ctx: &Ctx) -> Outcome {
+        self.need_real("hypot", ctx)?;
+        other.need_real("hypot", ctx)?;
         self.mul(self, ctx)?
             .add(&other.mul(other, ctx)?, ctx)?
             .sqrt(ctx)
@@ -421,6 +465,9 @@ impl Number {
     // ---- exponentials and logarithms (§4.2.2) ----
 
     pub(crate) fn exp(&self, ctx: &Ctx) -> Outcome {
+        if self.is_complex() {
+            return self.c_exp(ctx);
+        }
         let n = match &self.value {
             Value::Rational(r) => Number::form(BigRational::one(), Constant::Exp(r.clone())),
             // exp(c·ln n) = n^c
@@ -435,9 +482,15 @@ impl Number {
     }
 
     fn logarithm(&self, name: &str, ctx: &Ctx) -> Outcome {
+        if self.is_complex() {
+            return self.c_ln(ctx);
+        }
         let s = sign(self, ctx)?;
-        if s.ordering != Ordering::Greater {
-            return Err(needs(name, "a positive argument", self, ctx));
+        match s.ordering {
+            Ordering::Less if ctx.complex => return Ok(self.c_ln(ctx)?.marked_if(s.marked)),
+            Ordering::Less => return Err(not_real(name, "a positive argument", self, ctx)),
+            Ordering::Equal => return Err(needs(name, "a positive argument", self, ctx)),
+            Ordering::Greater => {}
         }
         let mark = self.marked || s.marked;
         let n = match &self.value {
@@ -476,14 +529,20 @@ impl Number {
 
     // ---- trigonometry (§4.2.3) ----
 
-    pub(crate) fn sin(&self, _ctx: &Ctx) -> Outcome {
+    pub(crate) fn sin(&self, ctx: &Ctx) -> Outcome {
+        if self.is_complex() {
+            return self.c_sin(ctx);
+        }
         if let Some(v) = self.pi_multiple().and_then(|t| form::sin_pi(&t)) {
             return Ok(Number::from_table(v).marked_if(self.marked));
         }
         Ok(Number::from_real(real::sin(&self.to_real()?)?, self.marked))
     }
 
-    pub(crate) fn cos(&self, _ctx: &Ctx) -> Outcome {
+    pub(crate) fn cos(&self, ctx: &Ctx) -> Outcome {
+        if self.is_complex() {
+            return self.c_cos(ctx);
+        }
         if let Some(v) = self
             .pi_multiple()
             .and_then(|t| form::sin_pi(&(t + q(1, 2))))
@@ -494,6 +553,9 @@ impl Number {
     }
 
     pub(crate) fn tan(&self, ctx: &Ctx) -> Outcome {
+        if self.is_complex() {
+            return self.c_sin(ctx)?.div(&self.c_cos(ctx)?, ctx);
+        }
         let undefined = |note: Option<String>| Error::Domain {
             message: "tan is undefined at odd multiples of π/2".to_owned(),
             note,
@@ -531,6 +593,9 @@ impl Number {
     }
 
     fn arcsine(&self, name: &str, ctx: &Ctx) -> Outcome {
+        if self.is_complex() {
+            return self.c_asin(ctx);
+        }
         if let Some(t) = self.table_value().and_then(|v| form::asin_pi(&v)) {
             return Ok(Number::form(t, Constant::Pi).marked_if(self.marked));
         }
@@ -538,7 +603,10 @@ impl Number {
         let upper = decide::compare(self, &one, ctx)?;
         let lower = decide::compare(self, &one.neg(), ctx)?;
         if upper.ordering == Ordering::Greater || lower.ordering == Ordering::Less {
-            return Err(needs(name, "an argument in [-1, 1]", self, ctx));
+            if ctx.complex {
+                return self.c_asin(ctx);
+            }
+            return Err(not_real(name, "an argument in [-1, 1]", self, ctx));
         }
         let mark = self.marked || upper.marked || lower.marked;
         if upper.ordering == Ordering::Equal {
@@ -554,7 +622,10 @@ impl Number {
         Ok(Number::from_real(real::atan(&ratio)?, mark))
     }
 
-    pub(crate) fn atan(&self, _ctx: &Ctx) -> Outcome {
+    pub(crate) fn atan(&self, ctx: &Ctx) -> Outcome {
+        if self.is_complex() {
+            return self.c_atan(ctx);
+        }
         if let Some(t) = self.table_value().and_then(|v| form::atan_pi(&v)) {
             return Ok(Number::form(t, Constant::Pi).marked_if(self.marked));
         }
@@ -566,6 +637,8 @@ impl Number {
 
     /// The angle of the point (x, y), in (−π, π] (§4.2.3).
     pub(crate) fn atan2(y: &Number, x: &Number, ctx: &Ctx) -> Outcome {
+        y.need_real("atan2", ctx)?;
+        x.need_real("atan2", ctx)?;
         let sx = sign(x, ctx)?;
         let sy = sign(y, ctx)?;
         let mark = sx.marked || sy.marked || x.marked || y.marked;
@@ -585,16 +658,25 @@ impl Number {
     }
 
     pub(crate) fn sinh(&self, ctx: &Ctx) -> Outcome {
+        if self.is_complex() {
+            return self.c_sinh(ctx);
+        }
         let (a, b) = (self.exp(ctx)?, self.negate()?.exp(ctx)?);
         a.sub(&b, ctx)?.mul(&Number::rational(q(1, 2)), ctx)
     }
 
     pub(crate) fn cosh(&self, ctx: &Ctx) -> Outcome {
+        if self.is_complex() {
+            return self.c_cosh(ctx);
+        }
         let (a, b) = (self.exp(ctx)?, self.negate()?.exp(ctx)?);
         a.add(&b, ctx)?.mul(&Number::rational(q(1, 2)), ctx)
     }
 
     pub(crate) fn tanh(&self, ctx: &Ctx) -> Outcome {
+        if self.is_complex() {
+            return self.c_sinh(ctx)?.div(&self.c_cosh(ctx)?, ctx);
+        }
         let (a, b) = (self.exp(ctx)?, self.negate()?.exp(ctx)?);
         a.sub(&b, ctx)?.div(&a.add(&b, ctx)?, ctx)
     }
@@ -606,21 +688,25 @@ impl Number {
             Value::Rational(r) => Number::rational(r.abs()),
             Value::Form(c, k) => Number::form(c.abs(), k.clone()),
             Value::Real(x) => Number::real(real::abs(x)?),
+            // |a + bi| = √(a² + b²)
+            Value::Complex(_) => return self.magnitude(ctx),
         };
-        let _ = ctx;
         Ok(n.marked_if(self.marked))
     }
 
     pub(crate) fn floor(&self, ctx: &Ctx) -> Outcome {
+        self.need_real("floor", ctx)?;
         let (n, mark) = decide::floor(self, ctx)?;
         Ok(Number::integer(n).marked_if(self.marked || mark))
     }
 
     pub(crate) fn ceil(&self, ctx: &Ctx) -> Outcome {
+        self.need_real("ceil", ctx)?;
         Ok(self.negate()?.floor(ctx)?.neg())
     }
 
     pub(crate) fn trunc(&self, ctx: &Ctx) -> Outcome {
+        self.need_real("trunc", ctx)?;
         let f = self.floor(ctx)?;
         if f.as_rational().is_some_and(Signed::is_negative) {
             self.ceil(ctx)
@@ -631,6 +717,7 @@ impl Number {
 
     /// Round to nearest, ties away from zero (§4.2.4).
     pub(crate) fn round(&self, ctx: &Ctx) -> Outcome {
+        self.need_real("round", ctx)?;
         let s = sign(self, ctx)?;
         let half = Number::rational(q(1, 2));
         let n = match s.ordering {
@@ -642,6 +729,7 @@ impl Number {
     }
 
     pub(crate) fn sign(&self, ctx: &Ctx) -> Outcome {
+        self.need_real("sign", ctx)?;
         let s = sign(self, ctx)?;
         let n = match s.ordering {
             Ordering::Less => -1,
@@ -654,6 +742,7 @@ impl Number {
     // ---- combinatorics and extremes (§4.2.5) ----
 
     pub(crate) fn factorial(&self, ctx: &Ctx) -> Outcome {
+        self.need_real("factorial", ctx)?;
         let fail = || needs("factorial", "a non-negative integer", self, ctx);
         let Some((n, mark)) = decide::integer(self, ctx)? else {
             return Err(fail());
@@ -669,6 +758,16 @@ impl Number {
         let Some((first, rest)) = values.split_first() else {
             return Err(Error::domain("max needs at least one argument"));
         };
+        for v in values {
+            v.need_real(
+                if want == Ordering::Greater {
+                    "max"
+                } else {
+                    "min"
+                },
+                ctx,
+            )?;
+        }
         let mut best = first.clone();
         let mut mark = first.marked;
         for v in rest {
@@ -685,6 +784,9 @@ impl Number {
 
     /// a op b as 0 or 1.
     pub(crate) fn compare(a: &Number, b: &Number, accept: &[Ordering], ctx: &Ctx) -> Outcome {
+        if a.is_complex() || b.is_complex() {
+            return Number::c_compare(a, b, accept, ctx);
+        }
         let c = decide::compare(a, b, ctx)?;
         let truth = accept.contains(&c.ordering);
         Ok(Number::integer(i32::from(truth)).marked_if(a.marked || b.marked || c.marked))
@@ -692,6 +794,7 @@ impl Number {
 
     /// Whether the value is true (non-zero), and whether that was decided approximately.
     pub(crate) fn truth(&self, ctx: &Ctx) -> Result<(bool, bool), Error> {
+        self.need_real("a condition", ctx)?;
         let s = sign(self, ctx)?;
         Ok((s.ordering != Ordering::Equal, self.marked || s.marked))
     }

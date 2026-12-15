@@ -18,7 +18,11 @@ pub(crate) struct Style {
     pub fraction: bool,
     /// `exponent power`: `1.2×10⁵` in place of `1.2e5`.
     pub power: bool,
+    /// The `polar` setting: how complex numbers are shown (spec §3.10.4).
+    pub polar: Polar,
 }
+
+pub(crate) use crate::Polar;
 
 impl Default for Style {
     fn default() -> Self {
@@ -26,6 +30,7 @@ impl Default for Style {
             precision: 10,
             fraction: false,
             power: false,
+            polar: Polar::Off,
         }
     }
 }
@@ -100,6 +105,9 @@ pub(crate) fn compact(
     power: bool,
     ctx: &Ctx,
 ) -> Result<String, Error> {
+    if x.is_complex() {
+        return super::complex::compact(x, precision, scientific_notation, power, ctx);
+    }
     Ok(match rounded(x, precision, ctx)? {
         Some((n, e10, _)) if scientific_notation => {
             let sign = if n.is_negative() { "-" } else { "" };
@@ -257,6 +265,7 @@ fn rounded_decimal(x: &Number, style: Style, ctx: &Ctx) -> Result<(String, bool)
 /// The value as the result format shows it: exact if it is shown exactly, otherwise rounded to
 /// P digits. `999.9996` at P = 4 gives 1000.
 pub(crate) fn shown_value(x: &Number, style: Style, ctx: &Ctx) -> Result<BigRational, Error> {
+    x.need_real("this", ctx)?;
     if let Value::Rational(q) = &x.value
         && !x.marked
         && (style.fraction || exact_decimal(q, style.precision, style.power).is_some())
@@ -273,6 +282,7 @@ pub(crate) fn shown_value(x: &Number, style: Style, ctx: &Ctx) -> Result<BigRati
 /// ⌊log10 |shown value|⌋: the decimal exponent of the value as the result format shows it,
 /// after rounding to P digits, so that 999.9996 at P = 4 gives 3. `None` for 0.
 pub(crate) fn shown_exponent(x: &Number, style: Style, ctx: &Ctx) -> Result<Option<i64>, Error> {
+    x.need_real("this", ctx)?;
     if let Value::Rational(q) = &x.value
         && !x.marked
     {
@@ -420,6 +430,7 @@ pub(crate) fn parts(x: &Number, style: Style, ctx: &Ctx) -> Result<Parts, Error>
             let (d, marked) = rounded_decimal(x, style, ctx)?;
             Ok(only(None, Some(d), marked))
         }
+        Value::Complex(_) => super::complex::parts(x, style, ctx),
     }
 }
 
@@ -441,5 +452,6 @@ pub(crate) fn brief(x: &Number, ctx: &Ctx) -> String {
         Value::Form(c, k) => form_text(c, k),
         Value::Real(_) => rounded_decimal(x, style, ctx)
             .map_or_else(|_| "a computed value".to_owned(), |(d, _)| format!("≈ {d}")),
+        Value::Complex(_) => super::complex::brief(x, ctx),
     }
 }

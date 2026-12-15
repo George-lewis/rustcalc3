@@ -4,7 +4,7 @@ use super::ast::{Command, NameArg};
 use super::suggest::closest;
 use crate::diag::{Diagnostic, Kind, Span};
 use crate::settings::{self, Setting};
-use crate::{Compare, Display, Exponent, UnitDisplay};
+use crate::{Compare, Display, Exponent, Polar, UnitDisplay};
 
 /// The commands the session carries out (spec §3.9). Others are passed to the caller.
 pub(crate) const COMMANDS: &[&str] = &["vars", "funcs", "unset", "clear", "set"];
@@ -217,8 +217,18 @@ fn word_setting(name: &str, word: &str) -> Result<Setting, &'static [&'static st
         ("compare", "tolerant") => Setting::Compare(Compare::Tolerant),
         ("compare", "strict") => Setting::Compare(Compare::Strict),
         ("compare", _) => return Err(&["tolerant", "strict"]),
-        (_, "on") => Setting::ShowInputs(true),
-        (_, "off") => Setting::ShowInputs(false),
+        ("polar", "off") => Setting::Polar(Polar::Off),
+        ("polar", "angle") => Setting::Polar(Polar::Angle),
+        ("polar", "exp") => Setting::Polar(Polar::Exp),
+        ("polar", _) => return Err(&["off", "angle", "exp"]),
+        (_, "on" | "off") => {
+            let on = word == "on";
+            if name == "complex" {
+                Setting::Complex(on)
+            } else {
+                Setting::ShowInputs(on)
+            }
+        }
         _ => return Err(&["on", "off"]),
     })
 }
@@ -285,7 +295,7 @@ fn set(args: &[Arg], end: Span, by: &str) -> Result<Command, Diagnostic> {
     // The ranges fit the target types, so the conversions cannot fail.
     let narrow = |n: u64| u32::try_from(n).unwrap_or(u32::MAX);
     let setting = match name.as_str() {
-        "display" | "exponent" | "units" | "compare" | "show_inputs" => {
+        "display" | "exponent" | "polar" | "units" | "complex" | "compare" | "show_inputs" => {
             word_setting(&name, &word).map_err(choice)?
         }
         "precision" => {

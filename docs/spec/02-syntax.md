@@ -302,6 +302,7 @@ a `signed` expression, so it ends before the next `×`, `÷`, `%`, `+`, `-` or j
 error: sqrt needs a non-negative argument, got -4
   √ -4
   ^^^^
+  hint: :set complex on, or with complex on, for a complex result
 > sin 0 cos 0
 [ sin(0) × cos(0) ] => 0
 ```
@@ -465,7 +466,7 @@ are as before, also when the statement fails.
 Each accepted statement is printed back in canonical form (goal G3). The rendering is produced
 from the parsed structure, not from the source text, using these rules:
 
-1. Each builtin is shown with its **primary symbol** (§4): `+ - × ÷ % ^ ! √ π τ φ e` and
+1. Each builtin is shown with its **primary symbol** (§4): `+ - × ÷ % ^ ! √ π τ φ e i` and
    `< ≤ > ≥ == ≠`. Builtin function names, keywords and target words are shown in lower case;
    `->` is shown as `to`, with one space on each side.
 2. Juxtaposition is shown as an explicit ` × `, except before a unit (§7.5.4). A multiplication,

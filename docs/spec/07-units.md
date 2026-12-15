@@ -305,6 +305,8 @@ no unit: `5 km/h to base` gives
 - A number written as a fraction is put in parentheses when a unit follows it: `(25π/4) m`,
   `(3/4) m` with `display fraction`, `(1/3)°`. Without them, the output would read back as a
   division by a quantity literal (`3/4 m` is 3 ÷ (4 m), §7.3.2). A decimal needs none: `0.75 m`.
+- A complex number of more than one piece is put in parentheses too: `(3 + 4i) Ω`, but `2i m`
+  (§3.10.4). The best unit is chosen by its size. A temperature cannot be complex.
 - Units with positive powers are joined by `·`. Then come `/` and the units with negative
   powers, joined by `·` and in parentheses if there are two or more: `kg·m²/(s³·A)`. If no unit
   has a positive power, the negative powers are shown as superscripts: `0.5 m⁻¹`, `50 s⁻¹`.

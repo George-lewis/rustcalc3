@@ -51,6 +51,14 @@ pub(crate) enum ExponentArg {
     Power,
 }
 
+/// How complex numbers are shown (spec §3.10.4, setting `polar`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub(crate) enum PolarArg {
+    Off,
+    Angle,
+    Exp,
+}
+
 /// The default display unit (spec §7.5.2, setting `units`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 pub(crate) enum UnitsArg {
@@ -108,6 +116,14 @@ impl Args {
             };
             settings.push(format!(":set exponent {mode}"));
         }
+        if let Some(p) = self.polar {
+            let mode = match p {
+                PolarArg::Off => "off",
+                PolarArg::Angle => "angle",
+                PolarArg::Exp => "exp",
+            };
+            settings.push(format!(":set polar {mode}"));
+        }
         if let Some(base) = &self.base {
             settings.push(format!(":set base {base}"));
         }
@@ -118,6 +134,9 @@ impl Args {
                 UnitsArg::Base => "base",
             };
             settings.push(format!(":set units {mode}"));
+        }
+        if self.complex {
+            settings.push(":set complex on".to_owned());
         }
         match (self.compare, self.strict) {
             (Some(CompareArg::Strict), _) | (None, true) => {
@@ -193,6 +212,10 @@ pub(crate) struct Args {
     #[arg(long, value_enum, value_name = "MODE")]
     pub exponent: Option<ExponentArg>,
 
+    /// Show complex numbers as 3 + 4i (off), 5∠53.13° (angle) or 5 e^(0.93i) (exp)
+    #[arg(long, value_enum, value_name = "MODE")]
+    pub polar: Option<PolarArg>,
+
     /// Default output base: dec, hex, oct, bin or 2-36
     #[arg(long, value_name = "BASE", value_parser = parse_base)]
     pub base: Option<String>,
@@ -200,6 +223,10 @@ pub(crate) struct Args {
     /// Default display unit of quantities
     #[arg(long, value_enum, value_name = "MODE")]
     pub units: Option<UnitsArg>,
+
+    /// Give complex results where a real function has no real one: sqrt(-4) = 2i
+    #[arg(long)]
+    pub complex: bool,
 
     /// What to do when a comparison cannot be decided
     #[arg(long, value_enum, value_name = "MODE", overrides_with = "strict")]

@@ -64,6 +64,18 @@ pub enum Exponent {
     Power,
 }
 
+/// How complex numbers are shown (spec §3.10.4, setting `polar`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Polar {
+    /// Rectangular: `3 + 4i`.
+    #[default]
+    Off,
+    /// `5∠53.13010235°`.
+    Angle,
+    /// `5 e^(0.927295218i)`.
+    Exp,
+}
+
 /// What happens when a decision cannot be made (spec §3.1.3, setting `compare`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Compare {
@@ -79,9 +91,12 @@ pub struct Config {
     pub precision: u16,
     pub display: Display,
     pub exponent: Exponent,
+    pub polar: Polar,
     /// Default output base, 2–36.
     pub base: u8,
     pub units: UnitDisplay,
+    /// A real function outside its real domain gives a complex result (spec §3.10.3).
+    pub complex: bool,
     pub compare: Compare,
     /// 10–10000.
     pub compare_digits: u32,
@@ -101,8 +116,10 @@ impl Default for Config {
             precision: 10,
             display: Display::Decimal,
             exponent: Exponent::E,
+            polar: Polar::Off,
             base: 10,
             units: UnitDisplay::Written,
+            complex: false,
             compare: Compare::Tolerant,
             compare_digits: 100,
             exact_bits: 65_536,
