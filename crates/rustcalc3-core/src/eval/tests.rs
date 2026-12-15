@@ -860,3 +860,18 @@ fn statement_settings_that_made_a_difference() {
     // The session's settings are as before.
     assert_eq!(run(&mut s, &["pi"]), "[ π ] => π ≈ 3.141592654");
 }
+
+/// sin and cos of numbers far larger than the working precision: the argument reduction needs
+/// π to as many bits as the integer part has. These took minutes before.
+#[test]
+fn trigonometry_of_huge_arguments() {
+    assert_eq!(
+        value(&["sin(10^80) with precision 20"]),
+        "≈ -0.05658992442818188003"
+    );
+    assert_eq!(
+        value(&["sin(10^100) with precision 20"]),
+        "≈ -0.37237612366127668826"
+    );
+    assert_eq!(value(&["cos(10^80)"]), "≈ -0.9983975062");
+}

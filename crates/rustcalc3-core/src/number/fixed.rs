@@ -181,12 +181,13 @@ pub(crate) fn sin_cos(x: &BigInt, w: u64) -> (BigInt, BigInt) {
     // and up to `most` more for the square root that gives sin (see below).
     let wg = w + GUARD + 3 * most;
     let xg = shift(x, wi(wg - w));
-    // x = n·π/2 + r, |r| ≤ π/4.
-    let half_pi = pi(wg) >> 1u32;
-    let n = div_round(&xg, &half_pi);
-    let n_bits = u64::try_from(bits(&n)).unwrap_or(0);
-    let fine_half_pi = pi(wg + n_bits + 2) >> 1u32;
-    let r = xg - shift(&(&n * fine_half_pi), -wi(n_bits + 2));
+    // x = n·π/2 + r, |r| ≤ π/4. π/2 needs about as many more bits as n has, both to find n
+    // (an error of 2^-wg in π/2 moves x/(π/2) by |n|·2^-wg) and to subtract n·π/2 exactly
+    // enough. n has at most the bits of x's integer part, plus one.
+    let int_bits = u64::try_from(bits(&xg) - wi(wg)).unwrap_or(0) + 2;
+    let half_pi = pi(wg + int_bits) >> 1u32;
+    let n = div_round(&shift(&xg, wi(int_bits)), &half_pi);
+    let r = xg - shift(&(&n * half_pi), -wi(int_bits));
     // |r| ≈ 2^-small. A small r already makes the series converge fast, so it needs fewer
     // halvings; a tiny r needs none.
     let small = u64::try_from(wi(wg) - bits(&r)).unwrap_or(0);
@@ -322,6 +323,26 @@ mod tests {
             if v > 0.0 {
                 assert!(close(to_f64(&ln(&x, w), w), v.ln()), "ln {v}");
             }
+        }
+    }
+
+    /// An argument whose integer part has more bits than the working precision: the reduction
+    /// by π/2 must still leave |r| ≤ π/4. Reference values from a 400-digit computation.
+    #[test]
+    fn sin_cos_of_huge_arguments() {
+        let close = |a: f64, b: f64| (a - b).abs() < 1e-12;
+        for (exponent, sine) in [
+            (62, 0.557_451_220_581_189_8),
+            (80, -0.056_589_924_428_181_88),
+            (100, -0.372_376_123_661_276_7),
+        ] {
+            // At 72 bits the integer part of 10^62 (206 bits) is far wider than the precision.
+            let w = 72;
+            let x = num_traits::pow(BigInt::from(10), exponent) << w;
+            let (s, c) = sin_cos(&x, w);
+            let (s, c) = (to_f64(&s, w), to_f64(&c, w));
+            assert!(close(s, sine), "sin 10^{exponent} = {s}");
+            assert!(close(s * s + c * c, 1.0), "cos 10^{exponent} = {c}");
         }
     }
 
