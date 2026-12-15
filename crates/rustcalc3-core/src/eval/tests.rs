@@ -30,9 +30,13 @@ fn eval(statements: &[&str]) -> String {
 /// The value of the last statement, without the echo.
 fn value(statements: &[&str]) -> String {
     let out = eval(statements);
+    // The result line alone, without a `with:` line.
     out.split_once(" => ")
         .unwrap_or_else(|| panic!("no value: {out}"))
         .1
+        .lines()
+        .next()
+        .unwrap_or_default()
         .to_owned()
 }
 
@@ -346,7 +350,7 @@ fn exponent_setting() {
     assert_eq!(run(&mut s, &["1/8"]), "[ 1 ÷ 8 ] => 0.125");
     assert_eq!(
         run(&mut s, &["2^100 with exponent e"]),
-        "[ 2¹⁰⁰ with exponent e ] => ≈ 1.2676506e30"
+        "[ 2¹⁰⁰ ] => ≈ 1.2676506e30\n  with: exponent e"
     );
     // `{ans}` follows it too.
     s.execute("2^1000").unwrap();
@@ -574,7 +578,7 @@ fn statement_settings() {
     let mut s = session();
     assert_eq!(
         run(&mut s, &["pi with precision 5"]),
-        "[ π with precision 5 ] => π ≈ 3.1416"
+        "[ π ] => π ≈ 3.1416\n  with: precision 5"
     );
     // Afterwards the session's settings hold again, also after a failure.
     assert_eq!(run(&mut s, &["pi"]), "[ π ] => π ≈ 3.141592654");
@@ -584,17 +588,17 @@ fn statement_settings() {
         Some("error: `:set precision` needs a value")
     );
     assert_eq!(run(&mut s, &["sqrt 2"]), "[ √(2) ] => √2 ≈ 1.414213562");
-    // Several settings; names and values in any case; a comment; the echo as `:set` lists them.
+    // Several settings; names and values in any case; a comment; shown as `:set` lists them.
     assert_eq!(
         run(
             &mut s,
             &["2/3 + 1/7 with DISPLAY Fraction, precision 3 // note"]
         ),
-        "[ 2 ÷ 3 + 1 ÷ 7 with display fraction, precision 3 ] => 17/21"
+        "[ 2 ÷ 3 + 1 ÷ 7 ] => 17/21\n  with: display fraction"
     );
     assert_eq!(
         run(&mut s, &["255 with base 16"]),
-        "[ 255 with base hex ] => 0xff"
+        "[ 255 ] => 0xff\n  with: base hex"
     );
     // The value is kept: only this statement is shown with fewer digits.
     run(&mut s, &["$x = pi with precision 3"]);
@@ -602,11 +606,11 @@ fn statement_settings() {
     // After `where`, a block, or `to`.
     assert_eq!(
         run(&mut s, &["{ $a = 2; $a * pi } with precision 3"]),
-        "[ { $a = 2; $a × π } with precision 3 ] => 2π ≈ 6.28"
+        "[ { $a = 2; $a × π } ] => 2π ≈ 6.28\n  with: precision 3"
     );
     assert_eq!(
         run(&mut s, &["pi * $a where $a = 1 with precision 2"]),
-        "[ π × $a where $a = 1 with precision 2 ] => π ≈ 3.1"
+        "[ π × $a where $a = 1 ] => π ≈ 3.1\n  with: precision 2"
     );
     // Errors.
     let first = |s: &mut Session, input: &str| run(s, &[input]).lines().next().unwrap().to_owned();
@@ -782,8 +786,77 @@ fn complex_display() {
 /// The value of a statement in session `s`, without the echo.
 fn value_in(s: &mut Session, statement: &str) -> String {
     let out = run(s, &[statement]);
+    // The result line alone, without a `with:` line.
     out.split_once(" => ")
         .unwrap_or_else(|| panic!("no value: {out}"))
         .1
+        .lines()
+        .next()
+        .unwrap_or_default()
         .to_owned()
+}
+
+/// Only the settings of a `with` clause that made a difference are shown (spec §2.5.3).
+#[test]
+fn statement_settings_that_made_a_difference() {
+    let mut s = session();
+    s.execute("#d($n) = if($n == 0, 0, 1 + #d($n - 1))")
+        .unwrap();
+    let with = |s: &mut Session, statement: &str| {
+        let out = run(s, &[statement]);
+        out.lines()
+            .find_map(|l| l.strip_prefix("  with: "))
+            .unwrap_or_default()
+            .to_owned()
+    };
+    for (statement, shown) in [
+        // Display settings: the text would differ.
+        ("pi with precision 3", "precision 3"),
+        ("pi with precision 10", ""),
+        ("1/2 with precision 3", ""),
+        ("1/3 with precision 3, polar angle", "precision 3"),
+        ("255 with base hex", "base hex"),
+        ("0xff with base hex", ""),
+        ("1.5e-7 with exponent power", "exponent power"),
+        ("2 with exponent power", ""),
+        ("2/3 with display fraction", "display fraction"),
+        ("1000 m with units best", "units best"),
+        ("1 m with units best", ""),
+        ("3 + 4i with polar exp", "polar exp"),
+        // The last value holds, and a value equal to the session's is left out.
+        ("pi with precision 3, precision 10", ""),
+        // Computation settings: a decision would have gone the other way.
+        ("sqrt(-4) with complex on", "complex on"),
+        ("pi with complex on", ""),
+        ("#d(300) with max_depth 1000", "max_depth 1000"),
+        ("#d(10) with max_depth 1000", ""),
+        ("2^70000 with exact_bits 100000", "exact_bits 100000"),
+        ("2^100 with exact_bits 100000", ""),
+        (
+            "sin(1)^2 + cos(1)^2 == 1 with compare_digits 20",
+            "compare_digits 20",
+        ),
+        ("sqrt 2 > 1 with compare_digits 20", ""),
+        ("1 + 1 == 2 with compare strict", ""),
+        // π + 10^-80 and π are told apart at about 80 digits: 60 are too few, and 200 are no
+        // better than the session's 100. 10^-300 needs more than 100; then `compare strict`
+        // also made a difference, since the session's tolerant setting would have decided.
+        (
+            "pi + 1e-80 > pi with compare_digits 60",
+            "compare_digits 60",
+        ),
+        ("pi + 1e-80 > pi with compare_digits 200", ""),
+        (
+            "pi + 1e-300 > pi with compare_digits 500",
+            "compare_digits 500",
+        ),
+        (
+            "pi + 1e-300 > pi with compare strict, compare_digits 500",
+            "compare strict, compare_digits 500",
+        ),
+    ] {
+        assert_eq!(with(&mut s, statement), shown, "{statement}");
+    }
+    // The session's settings are as before.
+    assert_eq!(run(&mut s, &["pi"]), "[ π ] => π ≈ 3.141592654");
 }

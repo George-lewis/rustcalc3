@@ -17,6 +17,7 @@ use crate::syntax::ast::{Command, NameArg, Stmt};
 use crate::syntax::{parser, render};
 use crate::units::display;
 use crate::units::quantity::{Quantity, UnitCtx};
+use crate::usage;
 use crate::{Compare, Config, Display, Exponent, Outcome, Rendered, Summary, UnitDisplay};
 use compile::Code;
 use rand::SeedableRng as _;
@@ -361,10 +362,36 @@ impl State {
             // The settings hold for this statement alone, even if it fails (spec §2.5.3).
             Stmt::With { stmt, settings } => {
                 let saved = self.config.clone();
+                // If a name is given twice, the last value holds.
+                let mut last: Vec<Setting> = Vec::new();
                 for setting in settings {
+                    last.retain(|s| s.parts().0 != setting.parts().0);
+                    last.push(setting);
+                }
+                for &setting in &last {
                     self.apply(setting);
                 }
-                let result = self.statement(*stmt, echo, statement, number);
+                // Only settings that differ from the session's can make a difference.
+                let changed: Vec<Setting> = last
+                    .into_iter()
+                    .filter(|s| {
+                        let name = s.parts().0;
+                        setting_value(&self.config, name) != setting_value(&saved, name)
+                    })
+                    .collect();
+                let recording = usage::Recording::start(watch(&changed, &saved));
+                let mut result = self.statement(*stmt, echo, statement, number);
+                let used = recording.finish();
+                if let Ok(Outcome::Value {
+                    value,
+                    note,
+                    settings,
+                    ..
+                }) = &mut result
+                {
+                    let kept = self.effective(&changed, &saved, used, (value, note.as_ref()));
+                    *settings = render::settings(&kept);
+                }
                 self.config = saved;
                 result
             }
@@ -384,6 +411,7 @@ impl State {
                     value: shown.text,
                     plain: shown.plain,
                     note,
+                    settings: Rendered::default(),
                     inputs,
                 })
             }
@@ -401,6 +429,7 @@ impl State {
                     value: shown.text,
                     plain: shown.plain,
                     note,
+                    settings: Rendered::default(),
                     inputs,
                 })
             }
@@ -592,10 +621,82 @@ impl State {
         }
     }
 
+    /// The settings of a `with` clause that made a difference to its result (spec §2.5.3).
+    /// `changed` are those whose value differs from the session's, `saved` holds the session's
+    /// settings, `used` says which computation settings decided something, and `shown` is the
+    /// result text and note. The clause's settings are in effect.
+    fn effective(
+        &mut self,
+        changed: &[Setting],
+        saved: &Config,
+        used: usage::Used,
+        shown: (&String, Option<&String>),
+    ) -> Vec<Setting> {
+        let with = self.config.clone();
+        let ans = self.env.vars.get("ans").cloned();
+        let mut kept = Vec::new();
+        for &setting in changed {
+            let effective = match setting {
+                Setting::Complex(_) => used.complex,
+                Setting::Compare(_) => used.compare,
+                Setting::CompareDigits(_) => used.compare_digits,
+                Setting::ExactBits(_) => used.exact_bits,
+                Setting::MaxDepth(_) => used.max_depth,
+                // A display setting: show the result with the session's value instead.
+                _ => ans.as_ref().is_none_or(|value| {
+                    copy_setting(&mut self.config, saved, setting.parts().0);
+                    let again = self.show(value, Span::new(0, 0));
+                    self.config = with.clone();
+                    again.is_ok_and(|(text, note)| (&text.text, note.as_ref()) != shown)
+                }),
+            };
+            if effective {
+                kept.push(setting);
+            }
+        }
+        kept
+    }
+
     /// `name = value` for `:set` (spec §3.9).
     fn setting_line(&self, name: &str) -> String {
-        let c = &self.config;
-        let value = match name {
+        format!("{name} = {}", setting_value(&self.config, name))
+    }
+}
+
+/// The computation settings of a `with` clause to watch (spec §2.5.3): those in `changed`, with
+/// the session's values from `saved`.
+fn watch(changed: &[Setting], saved: &Config) -> usage::Watch {
+    let mut w = usage::Watch::default();
+    for setting in changed {
+        match setting {
+            Setting::Complex(_) => w.complex = true,
+            Setting::Compare(_) => w.compare = true,
+            Setting::CompareDigits(_) => w.compare_digits = Some(saved.compare_digits),
+            Setting::ExactBits(_) => w.exact_bits = Some(u64::from(saved.exact_bits)),
+            Setting::MaxDepth(_) => w.max_depth = Some(saved.max_depth),
+            _ => {}
+        }
+    }
+    w
+}
+
+/// Copies the display setting `name` from one configuration to another.
+fn copy_setting(to: &mut Config, from: &Config, name: &str) {
+    match name {
+        "precision" => to.precision = from.precision,
+        "display" => to.display = from.display,
+        "exponent" => to.exponent = from.exponent,
+        "polar" => to.polar = from.polar,
+        "base" => to.base = from.base,
+        "units" => to.units = from.units,
+        _ => {}
+    }
+}
+
+/// The value of setting `name` as `:set` lists it (spec §3.9).
+fn setting_value(c: &Config, name: &str) -> String {
+    {
+        match name {
             "precision" => c.precision.to_string(),
             "display" => match c.display {
                 Display::Decimal => "decimal".to_owned(),
@@ -630,7 +731,6 @@ impl State {
             _ => c
                 .seed
                 .map_or_else(|| "random".to_owned(), |s| s.to_string()),
-        };
-        format!("{name} = {value}")
+        }
     }
 }

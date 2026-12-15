@@ -713,7 +713,8 @@ error: sqrt needs a non-negative argument, got -4
   ^^^^^^^^
   hint: :set complex on, or with complex on, for a complex result
 > sqrt(-4) with complex on
-[ √(-4) with complex on ] => 2i
+[ √(-4) ] => 2i
+  with: complex on
 > :set complex on
 [ :set complex on ] => complex = on
 > (-8)^(1/3)
@@ -754,7 +755,9 @@ error: sqrt needs a non-negative argument, got -4
 > (3 + 4i) ohm
 [ (3 + 4i) ohm ] => (3 + 4i) Ω
 > 1 + i with polar angle
-[ 1 + i with polar angle ] => √2∠45° ≈ 1.414213562∠45°
+[ 1 + i ] => √2∠45° ≈ 1.414213562∠45°
+  with: polar angle
 > 1 + i with polar exp
-[ 1 + i with polar exp ] => √2 e^(π/4 i) ≈ 1.414213562 e^(0.7853981634i)
+[ 1 + i ] => √2 e^(π/4 i) ≈ 1.414213562 e^(0.7853981634i)
+  with: polar exp
 ```

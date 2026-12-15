@@ -1,8 +1,9 @@
 //! Transcript conformance tests (docs/design/testing.md §1).
 //!
-//! Every fenced block in `docs/spec/*.md` whose first line starts with `> ` is a transcript.
-//! Transcripts are read straight from the Markdown, so the spec and the tests cannot drift
-//! apart. Each one runs in a new session (default settings, seed 0) and its output must match
+//! Every fenced block in `docs/spec/*.md` and `README.md` whose first line starts with `> ` is a
+//! transcript. Transcripts are read straight from the Markdown, so the docs and the tests cannot
+//! drift apart. A block directly after the line `<!-- not tested -->` is skipped: use it for an
+//! example that needs the terminal program, such as `:load` of a file. Each one runs in a new session (default settings, seed 0) and its output must match
 //! exactly.
 //!
 //! Transcripts that a later stage of the implementation plan will make pass are listed in
@@ -31,8 +32,22 @@ struct Transcript {
     steps: Vec<Step>,
 }
 
+/// The line before a fenced block that is not run as a transcript.
+const NOT_TESTED: &str = "<!-- not tested -->";
+
 fn spec_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/spec")
+}
+
+fn readme() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../README.md")
+}
+
+/// The text of a Markdown heading line in quotes, such as `"Complex numbers"`, for files whose
+/// headings have no numbers.
+fn heading_text(line: &str) -> Option<String> {
+    let rest = line.trim_start_matches('#');
+    (rest.len() != line.len() && rest.starts_with(' ')).then(|| format!("\"{}\"", rest.trim()))
 }
 
 /// The section number of a Markdown heading line, such as `3.2.1` for `### 3.2.1 Result format`.
@@ -78,17 +93,24 @@ fn parse_steps(lines: &[&str]) -> Vec<Step> {
     steps
 }
 
-fn extract(file_name: &str, markdown: &str) -> Vec<Transcript> {
+/// The transcripts of one Markdown file. Each is named by the section it is in: the heading's
+/// number (`§3.2.1`), or with `numbered` false, its text (`§"Complex numbers"`).
+fn extract(file_name: &str, markdown: &str, numbered: bool) -> Vec<Transcript> {
     let mut transcripts = Vec::new();
     let mut section = String::from("0");
     let mut count_in_section: BTreeMap<String, usize> = BTreeMap::new();
     let mut block: Option<Vec<&str>> = None;
+    let mut skip = false;
+    let mut previous = "";
     for line in markdown.lines() {
         if line.trim_start().starts_with("```") {
             match block.take() {
-                None => block = Some(Vec::new()),
+                None => {
+                    skip = previous.trim() == NOT_TESTED;
+                    block = Some(Vec::new());
+                }
                 Some(lines) => {
-                    if lines.first().is_some_and(|l| l.starts_with("> ")) {
+                    if !skip && lines.first().is_some_and(|l| l.starts_with("> ")) {
                         let n = count_in_section.entry(section.clone()).or_default();
                         *n += 1;
                         transcripts.push(Transcript {
@@ -100,14 +122,19 @@ fn extract(file_name: &str, markdown: &str) -> Vec<Transcript> {
             }
             continue;
         }
-        match &mut block {
-            Some(lines) => lines.push(line),
-            None => {
-                if let Some(number) = heading_number(line) {
-                    section = number;
-                }
-            }
+        if let Some(lines) = &mut block {
+            lines.push(line);
+            continue;
         }
+        let heading = if numbered {
+            heading_number(line)
+        } else {
+            heading_text(line)
+        };
+        if let Some(heading) = heading {
+            section = heading;
+        }
+        previous = line;
     }
     assert!(block.is_none(), "{file_name}: a fenced block is not closed");
     transcripts
@@ -124,8 +151,13 @@ fn all_transcripts() -> Vec<Transcript> {
         .iter()
         .flat_map(|path| {
             let name = path.file_name().unwrap().to_string_lossy().into_owned();
-            extract(&name, &std::fs::read_to_string(path).unwrap())
+            extract(&name, &std::fs::read_to_string(path).unwrap(), true)
         })
+        .chain(extract(
+            "README.md",
+            &std::fs::read_to_string(readme()).unwrap(),
+            false,
+        ))
         .collect()
 }
 
@@ -284,6 +316,19 @@ fn spec_echoes_and_syntax_errors() {
         "{} mismatches:\n{}",
         failures.len(),
         failures.join("\n")
+    );
+}
+
+#[test]
+fn readme_sections_and_skipped_blocks() {
+    let markdown = "## Basics\n\n```\n> 1 + 1\n[ 1 + 1 ] => 2\n```\n\n<!-- not tested -->\n```\n> :load f\n```\n\n```\n> 2\n[ 2 ] => 2\n```\n";
+    let ids: Vec<_> = extract("README.md", markdown, false)
+        .into_iter()
+        .map(|t| t.id)
+        .collect();
+    assert_eq!(
+        ids,
+        [r#"README.md §"Basics" #1"#, r#"README.md §"Basics" #2"#]
     );
 }
 

@@ -309,9 +309,11 @@ error: cannot add length and time
 > abs(3 + 4i)
 [ abs(3 + 4i) ] => 5
 > sqrt(-4) with complex on
-[ √(-4) with complex on ] => 2i
+[ √(-4) ] => 2i
+  with: complex on
 > 1 + i with polar angle
-[ 1 + i with polar angle ] => √2∠45° ≈ 1.414213562∠45°
+[ 1 + i ] => √2∠45° ≈ 1.414213562∠45°
+  with: polar angle
 ```
 
 - `i` is the imaginary unit; `4i` is `4 × i`. The parts stay exact where they can.
@@ -331,9 +333,11 @@ To change settings for one statement only, end it with `with` and the settings:
 
 ```
 > pi with precision 5
-[ π with precision 5 ] => π ≈ 3.1416
+[ π ] => π ≈ 3.1416
+  with: precision 5
 > 2/3 + 1/7 with display fraction
-[ 2 ÷ 3 + 1 ÷ 7 with display fraction ] => 17/21
+[ 2 ÷ 3 + 1 ÷ 7 ] => 17/21
+  with: display fraction
 ```
 
 `with` changes only how that result is computed and shown. The value itself is kept exactly.
@@ -487,6 +491,7 @@ $ rustcalc3 -f data.calc > results.txt
 **Load a file into a session** with `:load`. It works at the prompt, in scripts, in one-shot
 mode and in the RC file. Keep functions and constants in files and load them when you need them:
 
+<!-- not tested -->
 ```
 > :load ~/calc/physics.calc
 // Free fall.

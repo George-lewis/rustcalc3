@@ -11,7 +11,7 @@ Set Shell "bash"
 Set FontFamily "JetBrainsMono Nerd Font Mono"
 Set FontSize 20
 Set Width 1200
-Set Height 960
+Set Height 1080
 Set Padding 24
 Set Theme "Catppuccin Mocha"
 Set TypingSpeed 60ms
@@ -58,6 +58,12 @@ Sleep 1s
 Type "2^100 with exponent power"
 Enter
 Sleep 1500ms
+Type "e^(i pi) + 1"
+Enter
+Sleep 1500ms
+Type "sqrt(3 + 4i)"
+Enter
+Sleep 1200ms
 Type "@1 * 3"
 Enter
 Sleep 1500ms

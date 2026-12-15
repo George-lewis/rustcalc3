@@ -436,11 +436,18 @@ are as before, also when the statement fails.
 
 ```
 > pi with precision 5
-[ π with precision 5 ] => π ≈ 3.1416
+[ π ] => π ≈ 3.1416
+  with: precision 5
 > pi
 [ π ] => π ≈ 3.141592654
+> 2^100 with precision 3, exponent power
+[ 2¹⁰⁰ ] => ≈ 1.27×10³⁰
+  with: precision 3, exponent power
 > 2/3 + 1/7 with display fraction, precision 3
-[ 2 ÷ 3 + 1 ÷ 7 with display fraction, precision 3 ] => 17/21
+[ 2 ÷ 3 + 1 ÷ 7 ] => 17/21
+  with: display fraction
+> pi with complex on
+[ π ] => π ≈ 3.141592654
 ```
 
 - A setting is a name and a value, as for `:set` (§3.9), with the same names, values and errors:
@@ -454,7 +461,22 @@ are as before, also when the statement fails.
 - `with` belongs to the whole statement, after a `where` clause or a block. A `with` inside
   brackets or a block is an *unexpected token* error, with a hint. `with` at the start of a
   statement, or after a function definition, is an *unexpected token* error too.
-- The echo shows `with` and each setting as `:set` lists it (`base hex`, `display fraction`).
+- The echo leaves out the `with` clause. The settings are shown on their own line below the
+  result, indented by two spaces, after `with:` and as `:set` lists them: `with: base hex`,
+  `with: display fraction, precision 3` (§5.6). The line comes before any `inputs:` line.
+- **Only the settings that made a difference are shown**, in the order written, each name once
+  with its last value. A setting is left out if the session already has that value, or if the
+  result would be the same with the session's value:
+  - A display setting (`precision`, `display`, `exponent`, `polar`, `base`, `units`) made a
+    difference if the result text or the note (§6.4) would differ with the session's value:
+    `1/2 with precision 3` is `0.5` either way.
+  - A computation setting made a difference if a decision in the evaluation would have gone
+    the other way with the session's value: `complex` if a real function was given a real
+    argument outside its real domain (§3.10.3); `compare` and `compare_digits` if a comparison
+    would have stopped at a different digit or been decided differently (§3.1.3); `exact_bits`
+    if an exact number passed the session's limit; `max_depth` if calls went deeper than the
+    session's limit.
+  - If no setting made a difference, there is no `with:` line.
 
 - Nesting depth (parentheses, calls, applications, signs, powers) MUST be limited. The default is
   256. Going past it is an *expression too deep* error. It MUST NOT overflow the stack.
@@ -493,7 +515,8 @@ from the parsed structure, not from the source text, using these rules:
    with a superscript keeps `^` (`m²^2`), because `²²` would read back as one power of 22.
 8. Blocks are shown on one line, `{ item; item; result }`, and `where` clauses as
    ` where $a = …, $b = …` (§2.5.2). Quantities follow §7.5.4.
-9. Settings for one statement are shown as ` with name value, name value` (§2.5.3).
+9. Settings for one statement are not part of the echo: they are shown below the result
+   (§2.5.3).
 
 **Round trip.** For every statement *s* that parses, parsing `render(s)` MUST give the same tree
 as *s*, apart from two things: how calls were written (paren-less, bare or parenthesized), and

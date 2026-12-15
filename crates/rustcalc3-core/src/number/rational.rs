@@ -23,6 +23,7 @@ fn check(limit: u64, estimate: u64) -> Sized<()> {
     if estimate > limit {
         Err(SizeLimit(limit))
     } else {
+        crate::usage::exact_size(estimate);
         Ok(())
     }
 }
@@ -129,6 +130,8 @@ pub(crate) fn factorial(limit: u64, n: &BigInt) -> Sized<BigInt> {
         if estimate > limit as f64 + 1.0 {
             return Err(SizeLimit(limit));
         }
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        crate::usage::exact_size((estimate - 1.0).max(0.0) as u64);
     }
     Ok(product(1, small))
 }

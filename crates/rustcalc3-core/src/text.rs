@@ -15,10 +15,14 @@ pub fn format_outcome(outcome: &Outcome) -> String {
         Outcome::Value {
             echo,
             value,
+            settings,
             inputs,
             ..
         } => {
             let mut out = format!("[ {echo} ] => {value}");
+            if !settings.0.is_empty() {
+                let _ = write!(out, "\n  with: {settings}");
+            }
             if !inputs.is_empty() {
                 let list: Vec<String> = inputs
                     .iter()

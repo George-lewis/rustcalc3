@@ -179,6 +179,16 @@ A command without output, such as `:quit`, prints nothing.
 
 A result that is marked approximately decided is followed by a note on **stderr** (§6.4).
 
+**Settings.** A statement with a `with` clause (§2.5.3) is followed by a line, indented by two
+spaces, that lists the settings that made a difference to the result, whatever `show_inputs`
+is. It comes before the inputs line:
+
+```
+> 9.8 km/L to mi/gal with precision 3
+[ 9.8 km/L to mi/gal ] => ≈ 23.1 mi/gal
+  with: precision 3
+```
+
 **Inputs.** With the `show_inputs` setting on (§3.9), an expression or assignment is followed
 by a line, indented by two spaces, that lists the values it read from the session:
 

@@ -13,6 +13,7 @@ mod settings;
 mod syntax;
 pub mod text;
 mod units;
+mod usage;
 
 pub use diag::{Diagnostic, Frame, Kind, Span};
 pub use interrupt::Interrupter;
@@ -145,6 +146,9 @@ pub enum Outcome {
         /// with its units: `0.6666666667`, `2.828427125`, `5 km`.
         plain: String,
         note: Option<String>,
+        /// The settings of a `with` clause (spec §2.5.3), as `:set` lists them; empty without
+        /// one. Shown below the result.
+        settings: Rendered,
         /// With `show_inputs` (spec §5.6): the values that the statement read from the session,
         /// in the order first read, as written (`$r`, `_2`, `@5`) and shown in brief (`2`).
         /// Empty if the statement is only one name.

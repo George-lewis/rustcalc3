@@ -54,6 +54,7 @@ impl Painter {
             Outcome::Value {
                 echo,
                 value,
+                settings,
                 inputs,
                 ..
             } => {
@@ -62,6 +63,14 @@ impl Painter {
                     rendered(t, echo, false),
                     t.paint(Part::Result, value)
                 );
+                // The settings of a `with` clause (spec §2.5.3).
+                if !settings.0.is_empty() {
+                    out = format!(
+                        "{out}\n  {} {}",
+                        t.paint(Part::Hint, "with:"),
+                        rendered(t, settings, false)
+                    );
+                }
                 // The values the statement read (spec §5.6).
                 if !inputs.is_empty() {
                     let list: Vec<String> = inputs

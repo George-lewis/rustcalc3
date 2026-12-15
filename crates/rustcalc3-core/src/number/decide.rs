@@ -112,6 +112,10 @@ fn compare_with(a: &Number, b: &Number, ctx: &Ctx, strict: bool) -> Result<Compa
         BigInt::from(10),
         ctx.compare_digits as usize,
     ));
+    // With a `with` clause that changed `compare_digits`: would the session's value have stopped
+    // this comparison sooner?
+    let session_ten = crate::usage::session_compare_digits()
+        .map(|n| BigRational::from_integer(num_traits::pow(BigInt::from(10), n as usize)));
     let mut w: u64 = 64;
     loop {
         let (Some((alo, ahi)), Some((blo, bhi))) = (sa.enclose(w)?, sb.enclose(w)?) else {
@@ -131,7 +135,14 @@ fn compare_with(a: &Number, b: &Number, ctx: &Ctx, strict: bool) -> Result<Compa
                 .max(abs_lower(&blo, &bhi))
                 .max(BigRational::one());
             let width = (&ahi - &alo) + (&bhi - &blo);
+            if session_ten
+                .as_ref()
+                .is_some_and(|ten| &width * ten <= scale)
+            {
+                crate::usage::session_digits_reached();
+            }
             if width * &ten_n <= scale {
+                crate::usage::tolerance_reached();
                 if strict {
                     return Err(Error::Undecidable(ctx.compare_digits));
                 }

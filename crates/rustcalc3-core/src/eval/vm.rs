@@ -559,6 +559,7 @@ impl Machine<'_> {
                     .with_hint(hint)
                     .into());
                 }
+                crate::usage::call_depth(depth);
                 let params = stack.split_off(stack.len().saturating_sub(argc));
                 let locals = vec![None; function.code.locals];
                 frames.push(Activation {
@@ -807,6 +808,7 @@ impl Machine<'_> {
                             span,
                         ));
                     }
+                    crate::usage::exact_size(bits);
                     &values[0] << n
                 }
             }

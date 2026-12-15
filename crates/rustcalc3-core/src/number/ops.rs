@@ -32,6 +32,12 @@ fn needs(function: &str, what: &str, got: &Number, ctx: &Ctx) -> Error {
     ))
 }
 
+/// The `complex` setting, where it decides what a real function does outside its real domain.
+fn complex_mode(ctx: &Ctx) -> bool {
+    crate::usage::complex_decided();
+    ctx.complex
+}
+
 /// A domain error for a real argument outside a function's real domain, where `complex on`
 /// would give a complex result (spec §3.10.3).
 fn not_real(function: &str, what: &str, got: &Number, ctx: &Ctx) -> Error {
@@ -340,7 +346,7 @@ impl Number {
         let limit = ctx.exact_bits;
         let s = sign(self, ctx)?;
         match s.ordering {
-            Ordering::Less if ctx.complex => {
+            Ordering::Less if complex_mode(ctx) => {
                 let e = Number::rational(e.clone());
                 return Ok(self.c_pow(&e, ctx)?.marked_if(s.marked));
             }
@@ -393,7 +399,7 @@ impl Number {
             }
             Ordering::Less => match decide::integer(y, ctx)? {
                 Some((k, marked)) => Ok(self.pow_int(&k, ctx)?.marked_if(s.marked || marked)),
-                None if ctx.complex => Ok(self.c_pow(y, ctx)?.marked_if(s.marked)),
+                None if complex_mode(ctx) => Ok(self.c_pow(y, ctx)?.marked_if(s.marked)),
                 None => Err(not_real(
                     "^",
                     "a non-negative base for a non-integer exponent",
@@ -411,7 +417,7 @@ impl Number {
         let limit = ctx.exact_bits;
         let s = sign(self, ctx)?;
         match s.ordering {
-            Ordering::Less if ctx.complex => return self.c_sqrt(ctx),
+            Ordering::Less if complex_mode(ctx) => return self.c_sqrt(ctx),
             Ordering::Less => return Err(not_real("sqrt", "a non-negative argument", self, ctx)),
             Ordering::Equal => return Ok(Number::zero().marked_if(self.marked || s.marked)),
             Ordering::Greater => {}
@@ -487,7 +493,7 @@ impl Number {
         }
         let s = sign(self, ctx)?;
         match s.ordering {
-            Ordering::Less if ctx.complex => return Ok(self.c_ln(ctx)?.marked_if(s.marked)),
+            Ordering::Less if complex_mode(ctx) => return Ok(self.c_ln(ctx)?.marked_if(s.marked)),
             Ordering::Less => return Err(not_real(name, "a positive argument", self, ctx)),
             Ordering::Equal => return Err(needs(name, "a positive argument", self, ctx)),
             Ordering::Greater => {}
@@ -603,7 +609,7 @@ impl Number {
         let upper = decide::compare(self, &one, ctx)?;
         let lower = decide::compare(self, &one.neg(), ctx)?;
         if upper.ordering == Ordering::Greater || lower.ordering == Ordering::Less {
-            if ctx.complex {
+            if complex_mode(ctx) {
                 return self.c_asin(ctx);
             }
             return Err(not_real(name, "an argument in [-1, 1]", self, ctx));

@@ -64,25 +64,30 @@ pub(crate) fn statement(stmt: &Stmt) -> Option<Rendered> {
             out.body(body);
         }
         Stmt::Expr(body) => out.body(body),
-        Stmt::With { stmt, settings } => {
-            out.segments = statement(stmt)?.0;
-            out.push(Role::Punctuation, " ");
-            out.push(Role::Keyword, "with");
-            for (i, setting) in settings.iter().enumerate() {
-                out.push(Role::Punctuation, if i == 0 { " " } else { ", " });
-                let (name, value) = setting.parts();
-                out.push(Role::Keyword, name);
-                out.push(Role::Punctuation, " ");
-                let role = if value.starts_with(|c: char| c.is_ascii_digit()) {
-                    Role::Number
-                } else {
-                    Role::Keyword
-                };
-                out.push(role, value);
-            }
-        }
+        // The settings are shown below the result, not in the echo (spec §2.5.3).
+        Stmt::With { stmt, .. } => return statement(stmt),
     }
     Some(Rendered(out.segments))
+}
+
+/// The settings of a `with` clause as `:set` lists them: `precision 3, display fraction`.
+pub(crate) fn settings(settings: &[crate::settings::Setting]) -> Rendered {
+    let mut out = Out::default();
+    for (i, setting) in settings.iter().enumerate() {
+        if i > 0 {
+            out.push(Role::Punctuation, ", ");
+        }
+        let (name, value) = setting.parts();
+        out.push(Role::Keyword, name);
+        out.push(Role::Punctuation, " ");
+        let role = if value.starts_with(|c: char| c.is_ascii_digit()) {
+            Role::Number
+        } else {
+            Role::Keyword
+        };
+        out.push(role, value);
+    }
+    Rendered(out.segments)
 }
 
 /// The plain-text rendering of an expression.

@@ -4,14 +4,18 @@ The spec is normative, so the tests are built from it.
 
 ## 1. Transcript conformance tests
 
-Every fenced block in `spec/` whose first line starts with `> ` is a **transcript**. The test
+Every fenced block in `spec/` and in `README.md` whose first line starts with `> ` is a
+**transcript**. The test
 `crates/rustcalc3-core/tests/spec_transcripts.rs` reads the transcripts **straight from the Markdown**, so there is one
-copy and the spec and the tests cannot drift apart.
+copy and the docs and the tests cannot drift apart.
 
 Rules:
 
 - A transcript's id is `<file> §<section> #<n>`: the *n*-th transcript under that section heading,
-  for example `03-semantics.md §3.6.5 #1`.
+  for example `03-semantics.md §3.6.5 #1`. README headings have no numbers, so there the section
+  is the heading text: `README.md §"Complex numbers" #1`.
+- A block directly after the line `<!-- not tested -->` is not a transcript. Use it only for an
+  example that needs the terminal program, such as `:load` of a file.
 - Each transcript runs in a **new session**: default config, no RC file, seed 0, no colour.
 - A line that starts with `> ` is input. Lines right after it that start with `... ` are more input
   for the same statement (a block, §2.5.2), as the REPL shows them. The lines after that, up to
