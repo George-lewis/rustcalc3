@@ -22,7 +22,7 @@ Exact fractions, roots and π · units with checked dimensions · variables and 
 > 98.6 degF to degC
 [ 98.6 °F to °C ] => 37 °C
 > #hyp $a $b = sqrt($a^2 + $b^2)
-[ #hyp($a, $b) = √($a^2 + $b^2) ]
+[ #hyp($a, $b) = √($a² + $b²) ]
 > #hyp(3 m, 4 m)
 [ #hyp(3 m, 4 m) ] => 5 m
 ```
@@ -142,7 +142,7 @@ cannot be read.
 > sqrt 2
 [ √(2) ] => √2 ≈ 1.414213562
 > $ans^2
-[ $ans^2 ] => 2
+[ $ans² ] => 2
 ```
 
 - **Operators:** `+ - * / % ^ !` and comparisons `< <= > >= == !=`. Unicode forms
@@ -187,7 +187,7 @@ A variable name starts with `$`. Variables keep their exact value and their unit
 > $r = 3 cm
 [ $r = 3 cm ] => 3 cm
 > pi $r^2
-[ π × $r^2 ] => 9π cm² ≈ 28.27433388 cm²
+[ π × $r² ] => 9π cm² ≈ 28.27433388 cm²
 ```
 
 `$` (or `:vars`) lists the variables. `:unset $r` removes one, and `:clear` removes all
@@ -199,7 +199,7 @@ A function name starts with `#`. Write the parameters after the name, then `=` a
 
 ```
 > #hyp $a $b = sqrt($s) where $s = $a^2 + $b^2
-[ #hyp($a, $b) = √($s) where $s = $a^2 + $b^2 ]
+[ #hyp($a, $b) = √($s) where $s = $a² + $b² ]
 > #hyp(3, 4)
 [ #hyp(3, 4) ] => 5
 ```
@@ -458,7 +458,7 @@ mode and in the RC file. Keep functions and constants in files and load them whe
 > :load ~/calc/physics.calc
 // Free fall.
 [ $g = 9.80665 ] => 9.80665
-[ #fall($t) = $g × $t^2 ÷ 2 ]
+[ #fall($t) = $g × $t² ÷ 2 ]
 loaded /home/me/calc/physics.calc: 2 statements
 > #fall(3)
 [ #fall(3) ] => 44.129925
@@ -499,7 +499,7 @@ rationals are exact.
 ```
 [ 0.1 + 0.2 == 0.3 ] => 1
 [ 1 ÷ 3 × 3 == 1 ] => 1
-[ 10^-30 + 1 == 1 ] => 0
+[ 10⁻³⁰ + 1 == 1 ] => 0
 ```
 
 A rational with more digits than the display precision is shown rounded and marked `≈`. The value
@@ -536,7 +536,7 @@ inverse functions cancel:
 [ ln(8) ] => 3 ln(2) ≈ 2.079441542
 [ 8^(2 ÷ 3) ] => 4
 [ exp(ln(7)) ] => 7
-[ sin(10^40 × π) ] => 0
+[ sin(10⁴⁰ × π) ] => 0
 ```
 
 Forms also work with units: the area of a circle of radius 3 m, in square feet, is
@@ -562,7 +562,7 @@ digit shown is correct, at any precision:
 A float cannot find `sin(10^40)`, because the error in 10^40 is larger than 2π. rustcalc3 can:
 
 ```
-[ sin(10^40) ] => ≈ -0.569633401
+[ sin(10⁴⁰) ] => ≈ -0.569633401
 ```
 
 It also shows that e^(π√163) is very close to an integer, but is not one:

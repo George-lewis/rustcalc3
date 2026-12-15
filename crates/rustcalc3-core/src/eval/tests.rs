@@ -151,7 +151,7 @@ fn locals_are_not_kept() {
     let mut s = session();
     assert_eq!(
         run(&mut s, &["{ $s = 2; $s^2 }"]),
-        "[ { $s = 2; $s^2 } ] => 4"
+        "[ { $s = 2; $s² } ] => 4"
     );
     assert_eq!(run(&mut s, &["$"]), "[ $ans => 4 ]");
     assert_eq!(value(&["$t^2 where $t = 3"]), "9");
@@ -494,7 +494,7 @@ fn show_inputs() {
     );
     assert_eq!(
         out,
-        "[ π × $r^2 + $r + _ ] => ≈ 16.56637061\n  inputs: $r = 2, _ = 2"
+        "[ π × $r² + $r + _ ] => ≈ 16.56637061\n  inputs: $r = 2, _ = 2"
     );
     // Exact forms when short; `≈` for approximate values; @N too.
     let out = run(&mut s, &["sqrt 8", "1/3", "$p = pi", "_ + _2 + $p + @4"]);

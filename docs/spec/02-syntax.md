@@ -297,7 +297,7 @@ a `signed` expression, so it ends before the next `×`, `÷`, `%`, `+`, `-` or j
 > sin pi
 [ sin(π) ] => 0
 > sqrt 2^4 + 1
-[ √(2^4) + 1 ] => 5
+[ √(2⁴) + 1 ] => 5
 > √ -4
 error: sqrt needs a non-negative argument, got -4
   √ -4
@@ -410,7 +410,7 @@ binding      = variable "=" expr ;
 - These checks use only the text of the statement, so G2 holds.
 - **Echo** (§2.7): a block is shown on one line, with items separated by `; `:
   `{ $vx = $v × cos($th); $vy = $v × sin($th); $t = 2 × $vy ÷ (9.81 m/s²); $vx × $t }`. A
-  `where` clause is shown as `… where $s = $a^2 + $b^2, …`. Comments are not shown.
+  `where` clause is shown as `… where $s = $a² + $b², …`. Comments are not shown.
 
 ### 2.5.1 Commands
 
@@ -486,6 +486,10 @@ from the parsed structure, not from the source text, using these rules:
    - no space around `^`, before `!`, after a prefix sign, or between a function name and `(`;
    - in argument lists, `", "` between arguments and no space inside the parentheses.
 7. Variables and functions keep their sigils and exact spelling: `$rate`, `#area`.
+   Powers: a power whose exponent is a decimal integer literal, with or without `-`, is shown with
+   superscripts, however it was written: `$r^2` as `$r²`, `10^-3` as `10⁻³`, `2^1e2` as `2¹⁰⁰`.
+   Other exponents keep `^`: `2^0.5`, `$x^$n`, `2^(3)`, `2^0x10`. A power whose base already ends
+   with a superscript keeps `^` (`m²^2`), because `²²` would read back as one power of 22.
 8. Blocks are shown on one line, `{ item; item; result }`, and `where` clauses as
    ` where $a = …, $b = …` (§2.5.2). Quantities follow §7.5.4.
 9. Settings for one statement are shown as ` with name value, name value` (§2.5.3).

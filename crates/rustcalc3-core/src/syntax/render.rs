@@ -469,14 +469,12 @@ fn ends_with_literal(expr: &Expr) -> bool {
     }
 }
 
-/// Superscripts in the input stay superscripts, and an integer power of a unit word is shown
-/// as a superscript too (spec §7.5.4).
+/// A power whose exponent is an integer literal is shown with superscripts, however it was
+/// written: `$r^2` as `$r²`, `10^-3` as `10⁻³` (spec §2.7, §7.5.4).
 ///
 /// Not after a base that ends with a superscript: `²²` would read back as one power of 22.
-fn shown_as_superscript(base: &Expr, exponent: &Expr, style: PowerStyle) -> bool {
-    superscript_of(exponent).is_some()
-        && (style == PowerStyle::Superscript || matches!(base.kind, ExprKind::Unit(_)))
-        && !ends_with_superscript(base)
+fn shown_as_superscript(base: &Expr, exponent: &Expr, _style: PowerStyle) -> bool {
+    superscript_of(exponent).is_some() && !ends_with_superscript(base)
 }
 
 fn ends_with_superscript(expr: &Expr) -> bool {

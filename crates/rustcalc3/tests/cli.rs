@@ -523,7 +523,7 @@ fn load_files() {
     assert_eq!(code, 0);
     assert_eq!(
         out,
-        "// constants\n[ $g = 9.8 ] => 9.8\n[ #fall($t) = $g × $t^2 ÷ 2 ]\n"
+        "// constants\n[ $g = 9.8 ] => 9.8\n[ #fall($t) = $g × $t² ÷ 2 ]\n"
     );
     assert_eq!(
         err,

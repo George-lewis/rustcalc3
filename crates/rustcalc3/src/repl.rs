@@ -362,7 +362,7 @@ mod tests {
     #[test]
     fn blocks_use_the_continuation_prompt() {
         let (out, _, script) = repl(vec![line("{ $a = 2"), line("$a^2"), line("}"), line("1")]);
-        assert_eq!(out, "[ { $a = 2; $a^2 } ] => 4\n[ 1 ] => 1\n");
+        assert_eq!(out, "[ { $a = 2; $a² } ] => 4\n[ 1 ] => 1\n");
         assert_eq!(script.prompts, ["> ", "... ", "... ", "> ", "> "]);
         // A block is one history entry, with its lines.
         assert_eq!(script.history, ["{ $a = 2\n$a^2\n}", "1"]);

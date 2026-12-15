@@ -175,7 +175,7 @@ by a line, indented by two spaces, that lists the values it read from the sessio
 > $r = 2
 [ $r = 2 ] => 2
 > pi * $r^2 + _
-[ π × $r^2 + _ ] => ≈ 14.56637061
+[ π × $r² + _ ] => ≈ 14.56637061
   inputs: $r = 2, _ = 2
 ```
 
@@ -428,7 +428,7 @@ $ rustcalc3
 > :load lib/physics.calc
 // Free fall.
 [ $g = 9.80665 ] => 9.80665
-[ #fall($t) = $g × $t^2 ÷ 2 ]
+[ #fall($t) = $g × $t² ÷ 2 ]
 loaded lib/physics.calc: 2 statements
 > #fall(3)
 [ #fall(3) ] => 44.129925

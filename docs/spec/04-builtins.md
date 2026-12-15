@@ -156,9 +156,9 @@ All constants are exact (§3.1). They are never rounded values.
 > 7 times 6
 [ 7 × 6 ] => 42
 > 2 pow 10 over 4
-[ 2^10 ÷ 4 ] => 256
+[ 2¹⁰ ÷ 4 ] => 256
 > 2 ** 10
-[ 2^10 ] => 1024
+[ 2¹⁰ ] => 1024
 > -5 mod 3
 [ -5 % 3 ] => -2
 > 5!
@@ -188,7 +188,7 @@ error: randi needs a non-empty range, got [5, 1]
 > not 0
 [ not(0) ] => 1
 > phi^2 - phi
-[ φ^2 - φ ] => ≈ 1
+[ φ² - φ ] => ≈ 1
 > round -2.5
 [ round(-2.5) ] => -3
 > ln 0
@@ -204,7 +204,7 @@ error: division by zero
 > sin(pi/6) + cos(pi)
 [ sin(π ÷ 6) + cos(π) ] => -0.5
 > sqrt(2)^2 == 2
-[ √(2)^2 == 2 ] => 1
+[ √(2)² == 2 ] => 1
 > sqrt 2 + sqrt 3 == sqrt(5 + 2 sqrt 6)
 [ √(2) + √(3) == √(5 + 2√(6)) ] => ≈ 1
   note: decided by comparing 100 digits

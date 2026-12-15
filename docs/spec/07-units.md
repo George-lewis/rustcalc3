@@ -324,9 +324,9 @@ Quantities in the echo (§2.7) follow §7.5.3, plus these rules:
 - A quantity literal is shown as number, space, units: `5 km/h`, `9.81 m/s²`.
 - A unit word juxtaposed with an operand is shown with a space, not `×`: `$x m`, `(5 + 3) km`.
   Exception: if the operand ends with a number literal, ` × ` is shown, so that the echo does not
-  read back as a quantity literal: `2^3 m` is shown as `2^3 × m`.
-- Superscript powers in the input are shown as superscripts; `^` on a unit is shown as a
-  superscript too.
+  read back as a quantity literal: the product of `2^0.5` and `m` is shown as `2^0.5 × m`.
+- Powers follow §2.7: an integer power is shown as a superscript (`m²`, `s⁻¹`), whether it was
+  written with `^` or with superscripts.
 - Unit symbols are shown exactly as written; long names are shown as the symbol, except where
   §7.5.3 would spell them out. Temperature scales are always shown as `°C` and `°F`, however
   they were written (`degC`, `celsius`).
@@ -516,7 +516,7 @@ error: cannot add length and time
   1 m + 1 s
   ^^^^^^^^^
 > #ke $m $v = $m $v^2 / 2
-[ #ke($m, $v) = $m × $v^2 ÷ 2 ]
+[ #ke($m, $v) = $m × $v² ÷ 2 ]
 > #ke(1200 kg, 100 km/h)
 [ #ke(1200 kg, 100 km/h) ] => 6000000 kg·km²/h²
 > #ke(1200 kg, 100 km/h) to kJ

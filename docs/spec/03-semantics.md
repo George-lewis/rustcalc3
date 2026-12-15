@@ -274,7 +274,7 @@ output base. When it is not `dec`:
 > -255 to hex
 [ -255 to hex ] => -0xff
 > 2^64 - 1 to hex
-[ 2^64 - 1 to hex ] => 0xffffffffffffffff
+[ 2⁶⁴ - 1 to hex ] => 0xffffffffffffffff
 > 0xff.8
 error: malformed number `0xff.8`
   0xff.8
@@ -400,7 +400,7 @@ Defining a function prints its signature and the rendered body, but no value:
 
 ```
 > #hyp $a $b = sqrt($a^2 + $b^2)
-[ #hyp($a, $b) = √($a^2 + $b^2) ]
+[ #hyp($a, $b) = √($a² + $b²) ]
 ```
 
 ### 3.6.2 Calls
@@ -493,19 +493,19 @@ A `where` clause or a block (§2.5.2) names intermediate values. The two forms m
 
 ```
 > #hyp $a $b = sqrt($s) / $s where $s = $a^2 + $b^2
-[ #hyp($a, $b) = √($s) ÷ $s where $s = $a^2 + $b^2 ]
+[ #hyp($a, $b) = √($s) ÷ $s where $s = $a² + $b² ]
 > #hyp(3, 4)
 [ #hyp(3, 4) ] => 0.2
 > #roll = $r + $r where $r = randi(1, 6)
 [ #roll() = $r + $r where $r = randi(1, 6) ]
 > $area = π $r^2 where $r = 2.5
-[ $area = π × $r^2 where $r = 2.5 ] => 25π/4 ≈ 19.63495408
+[ $area = π × $r² where $r = 2.5 ] => 25π/4 ≈ 19.63495408
 > $r
 error: unknown variable `$r`
   $r
   ^^
 > (3 + sqrt $d) / 4 where $d = (-3)^2 - 4 × 2 × (-5)
-[ (3 + √($d)) ÷ 4 where $d = (-3)^2 - 4 × 2 × (-5) ] => 2.5
+[ (3 + √($d)) ÷ 4 where $d = (-3)² - 4 × 2 × (-5) ] => 2.5
 > #range $v $th = {
 ...     $vx = $v cos $th
 ...     $vy = $v sin $th
