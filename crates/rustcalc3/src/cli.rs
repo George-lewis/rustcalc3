@@ -28,6 +28,15 @@ Themes:
   Built in: default, mono, catppuccin-latte, catppuccin-frappe, catppuccin-macchiato,
   catppuccin-mocha. rustcalc3 --dump-theme > themes/mine.toml starts your own.";
 
+/// What `--init` does with files that exist (spec §5.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub(crate) enum InitArg {
+    /// Write only the files that are missing.
+    Missing,
+    /// Replace the files, keeping each old one as NAME.bak.
+    Overwrite,
+}
+
 /// When to use colour (spec §5.7).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 pub(crate) enum ColorWhen {
@@ -260,10 +269,6 @@ pub(crate) struct Args {
     #[arg(long, value_enum, value_name = "WHEN", default_value_t = ColorWhen::Auto)]
     pub color: ColorWhen,
 
-    /// Write a commented template to the RC file path, print the path, and exit
-    #[arg(long)]
-    pub init_rc: bool,
-
     /// Colour theme: a built-in name, a name from the themes folder, or a file path
     #[arg(long, value_name = "NAME")]
     pub theme: Option<String>,
@@ -278,9 +283,17 @@ pub(crate) struct Args {
     )]
     pub dump_theme: Option<String>,
 
-    /// Write a commented config file, print its path, and exit
-    #[arg(long)]
-    pub init_config: bool,
+    /// Write the RC file and the config file from their templates, and exit; existing files
+    /// are kept, or with --init=overwrite replaced (the old one kept as NAME.bak)
+    #[arg(
+        long,
+        value_enum,
+        value_name = "MODE",
+        num_args = 0..=1,
+        require_equals = true,
+        default_missing_value = "missing"
+    )]
+    pub init: Option<InitArg>,
 
     /// Show each statement with its result: auto (if stdout is a terminal), always or never;
     /// --echo alone means always

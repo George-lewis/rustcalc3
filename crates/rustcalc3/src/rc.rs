@@ -3,7 +3,7 @@
 use directories::ProjectDirs;
 use std::path::PathBuf;
 
-const TEMPLATE: &str = "\
+pub(crate) const TEMPLATE: &str = "\
 // rustcalc3 RC file. These statements run before every session: interactive, script and
 // one-shot. A statement that succeeds prints nothing; an error is reported as rc:LINE: and
 // the next statement runs. Start rustcalc3 with --no-rc to skip this file.
@@ -88,36 +88,5 @@ pub(crate) fn read(option: Option<&PathBuf>) -> Result<Option<String>, String> {
         Ok(text) => Ok(Some(text)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound && !rc.named => Ok(None),
         Err(e) => Err(format!("cannot read RC file {}: {e}", rc.path.display())),
-    }
-}
-
-/// `--init-rc`: writes the template, unless the file exists. Returns the exit code.
-pub(crate) fn init(option: Option<&PathBuf>) -> u8 {
-    let Some(rc) = path(option) else {
-        eprintln!("error: no location for the RC file was found; use --rc FILE");
-        return 2;
-    };
-    let path = rc.path;
-    if path.exists() {
-        eprintln!(
-            "error: RC file {} already exists; it was not changed",
-            path.display()
-        );
-        return 2;
-    }
-    let written = match path.parent() {
-        Some(dir) if !dir.as_os_str().is_empty() => std::fs::create_dir_all(dir),
-        _ => Ok(()),
-    }
-    .and_then(|()| std::fs::write(&path, TEMPLATE));
-    match written {
-        Ok(()) => {
-            println!("{}", path.display());
-            0
-        }
-        Err(e) => {
-            eprintln!("error: cannot write RC file {}: {e}", path.display());
-            2
-        }
     }
 }

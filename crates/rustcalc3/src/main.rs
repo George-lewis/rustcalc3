@@ -5,6 +5,7 @@ mod clipboard;
 mod commands;
 mod config;
 mod help;
+mod init;
 mod prompt;
 mod rc;
 mod repl;
@@ -28,11 +29,12 @@ fn main() -> ExitCode {
 
 /// Runs the program; returns the exit code (spec §5.8).
 fn start(args: &cli::Args) -> u8 {
-    if args.init_rc {
-        return rc::init(args.rc.as_ref());
-    }
-    if args.init_config {
-        return config::init();
+    if let Some(mode) = args.init {
+        let mode = match mode {
+            cli::InitArg::Missing => init::Mode::Missing,
+            cli::InitArg::Overwrite => init::Mode::Overwrite,
+        };
+        return init::run(args.rc.as_ref(), mode);
     }
     if let Some(name) = &args.dump_theme {
         return theme::dump(name);
@@ -51,6 +53,13 @@ fn start(args: &cli::Args) -> u8 {
     // Inputs are shown by default only in the REPL (spec §5.6). The RC file and options can
     // change that.
     let repl = args.expression.is_empty() && args.file.is_none() && std::io::stdin().is_terminal();
+    // On the REPL's first start, the RC and config files are written from their templates
+    // (spec §5.3). They hold only comments, so nothing changes until the user edits them.
+    if repl {
+        for line in init::first_start() {
+            eprintln!("{line}");
+        }
+    }
     let mut session = Session::new(Config {
         show_inputs: repl,
         ..Config::default()

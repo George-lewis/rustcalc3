@@ -125,13 +125,10 @@ fn themes_and_config() {
     assert_eq!(code, 2);
     assert!(err.contains("error: unknown theme `ghost`"), "{err}");
     assert_eq!(output(env.cmd().arg("--dump-theme=ghost")).2, 2);
-    // --init-config writes a template once.
+    // The config template sets nothing.
     std::fs::remove_file(env.path("config/rustcalc3/config.toml")).unwrap();
-    let (out, _, code) = output(env.cmd().arg("--init-config"));
-    assert_eq!(code, 0);
-    assert!(out.trim_end().ends_with("config.toml"), "{out}");
+    assert_eq!(output(env.cmd().arg("--init")).2, 0);
     assert_eq!(paint(&[]).1, "", "the template sets nothing");
-    assert_eq!(output(env.cmd().arg("--init-config")).2, 2);
 }
 
 /// One-shot and script output for programs (not a terminal) and with `--echo` (spec §5.2, §5.6).
@@ -417,33 +414,61 @@ fn rc_file_spec_5_5() {
     assert_eq!(output(env.cmd().arg("--rc").arg(&named).arg("$a")).0, "1\n");
 }
 
+/// `--init` and `--init=overwrite` (spec §5.1).
 #[test]
-fn init_rc() {
+fn init() {
     let env = Env::new();
-    let (out, _, code) = output(env.cmd().arg("--init-rc"));
-    assert_eq!(code, 0);
-    assert_eq!(out.trim_end(), env.default_rc().display().to_string());
-    let text = std::fs::read_to_string(env.default_rc()).unwrap();
+    let rc = env.default_rc();
+    let config = rc.with_file_name("config.toml");
+    let lines = |out: String| out.lines().map(str::to_owned).collect::<Vec<_>>();
+    let (out, err, code) = output(env.cmd().arg("--init"));
+    assert_eq!((err.as_str(), code), ("", 0));
+    assert_eq!(
+        lines(out),
+        [
+            format!("created {}", rc.display()),
+            format!("created {}", config.display())
+        ]
+    );
+    let text = std::fs::read_to_string(&rc).unwrap();
     assert!(text.lines().all(|l| l.starts_with("//")), "{text}");
-    // The template runs cleanly.
+    // The templates run cleanly.
     assert_eq!(output(env.cmd().arg("1")), ("1\n".into(), String::new(), 0));
-    // An existing file is not changed.
-    std::fs::write(env.default_rc(), "$x = 1\n").unwrap();
-    let (_, err, code) = output(env.cmd().arg("--init-rc"));
-    assert_eq!(code, 2);
-    assert!(err.contains("already exists"), "{err}");
+    // Existing files are kept.
+    std::fs::write(&rc, "$x = 1\n").unwrap();
+    let (out, _, code) = output(env.cmd().arg("--init"));
+    assert_eq!(code, 0);
     assert_eq!(
-        std::fs::read_to_string(env.default_rc()).unwrap(),
-        "$x = 1\n"
+        lines(out),
+        [
+            format!("exists {}", rc.display()),
+            format!("exists {}", config.display())
+        ]
     );
-    // With --rc, the template goes there.
+    assert_eq!(std::fs::read_to_string(&rc).unwrap(), "$x = 1\n");
+    // --init=overwrite replaces a changed file and keeps it as .bak; an unchanged one is left.
+    let (out, _, code) = output(env.cmd().arg("--init=overwrite"));
+    assert_eq!(code, 0);
+    let backup = rc.with_file_name("rc.bak");
+    assert_eq!(
+        lines(out),
+        [
+            format!("replaced {} (old file: {})", rc.display(), backup.display()),
+            format!("unchanged {}", config.display())
+        ]
+    );
+    assert_eq!(std::fs::read_to_string(&backup).unwrap(), "$x = 1\n");
+    assert_eq!(std::fs::read_to_string(&rc).unwrap(), text);
+    assert!(!config.with_file_name("config.toml.bak").exists());
+    // With --rc, the RC template goes there.
     let named = env.path("sub/my-rc");
-    let (out, _, code) = output(env.cmd().arg("--init-rc").arg("--rc").arg(&named));
-    assert_eq!(
-        (out.trim_end(), code),
-        (named.display().to_string().as_str(), 0)
-    );
+    let (out, _, code) = output(env.cmd().arg("--init").arg("--rc").arg(&named));
+    assert_eq!(code, 0);
+    assert_eq!(lines(out)[0], format!("created {}", named.display()));
     assert!(named.exists());
+    // The old flags are gone, and a mode must follow `=`.
+    assert_eq!(output(env.cmd().arg("--init-rc")).2, 2);
+    assert_eq!(output(env.cmd().arg("--init=all")).2, 2);
 }
 
 #[test]

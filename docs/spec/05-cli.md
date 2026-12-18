@@ -39,8 +39,7 @@ rustcalc3 [OPTIONS] [EXPRESSION…]
 | `--color WHEN` | `auto` (default), `always` or `never` (§5.7). |
 | `--theme NAME` | Use the theme `NAME` (§5.10) for this run. |
 | `--dump-theme[=NAME]` | Print the theme file of `NAME` (default `default`) to stdout and exit 0, so that it can be saved and edited. An unknown theme is an error (exit 2). |
-| `--init-config` | Write a commented config file (§5.10), print its path, and exit 0. If the file already exists, it is not changed: a message on stderr, then exit 2. |
-| `--init-rc` | Write a commented template to the RC file path (after `--rc` / `RUSTCALC3_RC`), print the path, and exit 0. If the file already exists, it is not changed: a message on stderr, then exit 2. |
+| `--init[=MODE]` | Write the RC file (at its path after `--rc` / `RUSTCALC3_RC`, §5.5) and the config file (§5.10) from their commented templates, and exit. With no mode, or `missing`, a file that exists is not changed. With `overwrite`, a file that exists is replaced and the old file is kept as `NAME.bak` (an older `.bak` is replaced); a file that already holds the template is not written and gets no backup. One line on stdout per file: `created PATH`, `exists PATH`, `unchanged PATH` or `replaced PATH (old file: PATH.bak)`. Exit 0, or 2 if a file cannot be written. |
 | `--echo[=WHEN]` | One-shot and script mode: `always` echoes each statement (§5.4, §5.6), `never` prints only plain values, and `auto` (default) echoes when stdout is a terminal. `--echo` without a value means `always`. The value must follow `=`, so that `--echo 2+2` is the option and then an expression. |
 | `--no-echo` | The same as `--echo=never`. Of `--echo` and `--no-echo`, the last one given wins. |
 | `-h, --help` | Print help and exit 0. |
@@ -55,6 +54,13 @@ over a `:set` in the RC file. A value out of range is a usage error.
 
 ## 5.3 REPL
 
+- **First start.** If the config folder (`$XDG_CONFIG_HOME/rustcalc3`, §5.9) does not exist
+  when the REPL starts, the RC file and the config file are written there from their templates,
+  as with `--init`, and a line `created RC file PATH` / `created config file PATH` is printed on
+  stderr for each. The templates hold only comments, so nothing changes until they are edited.
+  Once the folder exists, files are never written again: a file the user deletes stays deleted.
+  One-shot and script mode never write them. If they cannot be written, the REPL starts
+  without a message.
 - Before the first prompt, the RC file runs (§5.5).
 - The prompt is the `prompt` template of the config file (§5.10.1). By default it shows the
   time, the number of the next statement, `✗` after a failure, the last result, and `❯`, in the
@@ -150,8 +156,8 @@ $ printf '$r = 2\npi $r^2\n' | rustcalc3 --no-rc | cat
 - An error prints `rc:LINE:` (lines count from 1, chosen as in §5.4), then the diagnostic, on
   stderr. Execution continues with the next statement. RC errors do not change the exit code of a one-shot or script
   run.
-- If the default RC file does not exist, nothing happens: no file is created and nothing is
-  printed. `--init-rc` creates a template on request. If a file named with `--rc` or `RUSTCALC3_RC` does not exist, that is an error
+- If the default RC file does not exist, nothing happens and nothing is printed. The REPL
+  writes a template on its first start (§5.3), and `--init` writes one on request. If a file named with `--rc` or `RUSTCALC3_RC` does not exist, that is an error
   (exit code 2).
 
 Example RC file:

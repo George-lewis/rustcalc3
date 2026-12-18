@@ -76,7 +76,7 @@ pub(crate) fn toml_error(e: &toml::de::Error, text: &str) -> String {
     }
 }
 
-const TEMPLATE: &str = "\
+pub(crate) const TEMPLATE: &str = "\
 # rustcalc3 configuration: settings of the terminal program. Calculator statements and
 # :set settings go in the RC file instead, next to this file.
 
@@ -107,35 +107,6 @@ const TEMPLATE: &str = "\
 # prompt = \"{@paren}{time} [{@number}{n}{@paren}]{reset} {@error}{status}{reset}{@result}{ans}{reset} {@keyword}❯{reset} \"
 # continuation_prompt = \"{@paren}{depth}...{reset} {@keyword}❯{reset} \"
 ";
-
-/// `--init-config`: writes a commented config file, unless it exists. Returns the exit code.
-pub(crate) fn init() -> u8 {
-    let Some(path) = path() else {
-        eprintln!("error: no location for the config file was found");
-        return 2;
-    };
-    if path.exists() {
-        eprintln!(
-            "error: config file {} already exists; it was not changed",
-            path.display()
-        );
-        return 2;
-    }
-    let written = path
-        .parent()
-        .map_or(Ok(()), std::fs::create_dir_all)
-        .and_then(|()| std::fs::write(&path, TEMPLATE));
-    match written {
-        Ok(()) => {
-            println!("{}", path.display());
-            0
-        }
-        Err(e) => {
-            eprintln!("error: cannot write config file {}: {e}", path.display());
-            2
-        }
-    }
-}
 
 #[cfg(test)]
 mod tests {

@@ -375,8 +375,9 @@ $g = 9.80665                 // standard gravity
 
 - **Location:** `$XDG_CONFIG_HOME/rustcalc3/rc`, usually `~/.config/rustcalc3/rc` on Linux. On
   macOS and Windows it is in the usual configuration folder.
-- **Create one:** `rustcalc3 --init-rc` writes a commented template and prints its path. It does
-  not change a file that already exists.
+- **Create one:** the REPL writes a commented template on its first start, together with the
+  config file. `rustcalc3 --init` writes any of the two that are missing;
+  `rustcalc3 --init=overwrite` restores the templates and keeps the old files as `.bak`.
 - **Other files:** `--rc FILE` or the environment variable `RUSTCALC3_RC` selects another file
   (`--rc` wins). `--no-rc` skips the RC file.
 - **Options win:** a setting given as an option, such as `--precision`, overrides a `:set` in
@@ -401,7 +402,8 @@ Try one with `--theme`, then choose it in the config file, `~/.config/rustcalc3/
 theme = "catppuccin-mocha"
 ```
 
-`rustcalc3 --init-config` writes a commented config file and prints its path.
+The REPL writes a commented config file on its first start; `rustcalc3 --init` writes it again
+if it is missing.
 
 **Make your own.** Save a copy of a built-in theme in the `themes` folder next to the config
 file, edit it, and name it in the config file:
