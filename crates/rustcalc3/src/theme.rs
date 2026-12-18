@@ -214,7 +214,7 @@ fn colour_code(word: &str, background: bool) -> Result<String, String> {
 }
 
 fn themes_dir() -> Option<PathBuf> {
-    Some(crate::rc::dirs()?.config_dir().join("themes"))
+    Some(crate::rc::config_dir()?.join("themes"))
 }
 
 /// Where a theme comes from: a file, or a built-in theme's text.

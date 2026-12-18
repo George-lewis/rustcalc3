@@ -12,7 +12,7 @@ pub(crate) struct ConfigFile {
 
 /// The config file: `config.toml` in the config folder.
 pub(crate) fn path() -> Option<PathBuf> {
-    Some(crate::rc::dirs()?.config_dir().join("config.toml"))
+    Some(crate::rc::config_dir()?.join("config.toml"))
 }
 
 /// Reads the config file. A missing file sets nothing. Problems are warnings, written to `warn`;

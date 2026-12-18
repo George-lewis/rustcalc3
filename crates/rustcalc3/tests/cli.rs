@@ -534,9 +534,14 @@ fn load_files() {
         out,
         "// constants\n[ $g = 9.8 ] => 9.8\n[ #fall($t) = $g × $t² ÷ 2 ]\n"
     );
+    // The nested file's path is joined to its folder, with the system's separator.
+    let consts = Path::new("lib").join("consts.calc");
     assert_eq!(
         err,
-        "loaded lib/consts.calc: 1 statement\nloaded lib/funcs.calc: 2 statements\n"
+        format!(
+            "loaded {}: 1 statement\nloaded lib/funcs.calc: 2 statements\n",
+            consts.display()
+        )
     );
 
     // Errors in a loaded file have its name and line; the rest of it still runs.

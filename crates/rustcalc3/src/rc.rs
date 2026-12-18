@@ -15,18 +15,41 @@ const TEMPLATE: &str = "\
 // :set show_inputs off      // do not list the values a result used
 ";
 
-pub(crate) fn dirs() -> Option<ProjectDirs> {
+fn dirs() -> Option<ProjectDirs> {
     ProjectDirs::from("", "", "rustcalc3")
+}
+
+/// `$VAR/rustcalc3`, if the XDG variable `var` is set to an absolute path. It is used on every
+/// system, so that a user (or a test) who sets it gets the same layout on macOS and Windows as
+/// on Linux (spec §5.9). A relative value is ignored, as the XDG specification says.
+fn xdg(var: &str) -> Option<PathBuf> {
+    std::env::var_os(var)
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .map(|p| p.join("rustcalc3"))
+}
+
+/// The config folder: `$XDG_CONFIG_HOME/rustcalc3`, or the system's (`~/.config/rustcalc3`,
+/// `~/Library/Application Support/rustcalc3`, `%APPDATA%\rustcalc3\config`).
+pub(crate) fn config_dir() -> Option<PathBuf> {
+    xdg("XDG_CONFIG_HOME").or_else(|| Some(dirs()?.config_dir().to_path_buf()))
+}
+
+/// The state folder, for the history: `$XDG_STATE_HOME/rustcalc3`, or the system's.
+fn state_dir() -> Option<PathBuf> {
+    xdg("XDG_STATE_HOME").or_else(|| {
+        let dirs = dirs()?;
+        Some(
+            dirs.state_dir()
+                .unwrap_or_else(|| dirs.data_local_dir())
+                .to_path_buf(),
+        )
+    })
 }
 
 /// The history file: `$XDG_STATE_HOME/rustcalc3/history`, or the platform equivalent.
 pub(crate) fn history_path() -> Option<PathBuf> {
-    let dirs = dirs()?;
-    let dir = dirs
-        .state_dir()
-        .unwrap_or_else(|| dirs.data_local_dir())
-        .to_path_buf();
-    Some(dir.join("history"))
+    Some(state_dir()?.join("history"))
 }
 
 /// Where the RC file is, and whether it was named (`--rc`, `RUSTCALC3_RC`) or is the default.
@@ -50,7 +73,7 @@ pub(crate) fn path(option: Option<&PathBuf>) -> Option<RcPath> {
         });
     }
     Some(RcPath {
-        path: dirs()?.config_dir().join("rc"),
+        path: config_dir()?.join("rc"),
         named: false,
     })
 }

@@ -300,6 +300,12 @@ With colour off, the output MUST be exactly the plain text in the examples of th
 | `RUSTCALC3_RC` | overrides the RC file path |
 | `NO_COLOR` | turns off colour in `auto` mode |
 
+`$XDG_CONFIG_HOME` and `$XDG_STATE_HOME` are used on **every** system when they are set to an
+absolute path, so the layout is the same on macOS and Windows as on Linux. A relative value is
+ignored. When they are not set, Linux uses `~/.config` and `~/.local/state`, and macOS and
+Windows use the system's folders: `~/Library/Application Support/rustcalc3` on macOS, and
+`%APPDATA%\rustcalc3\config` on Windows.
+
 ## 5.10 Config file and themes
 
 The **config file** holds settings of the program itself, as opposed to the RC file (§5.5),
