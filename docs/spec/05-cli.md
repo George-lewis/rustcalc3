@@ -456,7 +456,9 @@ settings that the file makes stay afterwards, as if its lines had been typed.
 - **Errors of the command.** A file that cannot be read, a file that is already being loaded (a
   loop, directly or through other files), or nesting deeper than 16 files is a *load failed*
   error (§6.1) at the path, and nothing of the file runs. The script and the RC file count as
-  being loaded while they run.
+  being loaded while they run. The reason a file cannot be read has the same words on every
+  system for a missing file, a denied permission and a folder (`No such file or directory`,
+  `Permission denied`, `Is a directory`); other reasons are the system's.
 - **Ctrl-C** stops the statement that is running and the rest of the file, and of every file
   that loaded it. The statements that ran stay done.
 
