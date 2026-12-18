@@ -315,15 +315,24 @@ impl<'a> Runner<'a> {
 /// `dir`, or else the current folder.
 fn resolve(path: &str, dir: Option<&Path>) -> PathBuf {
     if let Some(rest) = path.strip_prefix("~/")
-        && let Some(home) = directories::BaseDirs::new()
+        && let Some(home) = home()
     {
-        return home.home_dir().join(rest);
+        return home.join(rest);
     }
     let path = Path::new(path);
     match dir {
         Some(dir) if path.is_relative() => dir.join(path),
         _ => path.to_path_buf(),
     }
+}
+
+/// The home folder: `$HOME` if it is set, on every system (Git Bash and MSYS set it on
+/// Windows), or else the system's.
+fn home() -> Option<PathBuf> {
+    std::env::var_os("HOME")
+        .filter(|h| !h.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| directories::BaseDirs::new().map(|b| b.home_dir().to_path_buf()))
 }
 
 /// An I/O error for people: `No such file or directory`, without `(os error 2)`.

@@ -26,7 +26,8 @@ impl Env {
 
     /// The default RC file location under this environment.
     fn default_rc(&self) -> PathBuf {
-        self.path("config/rustcalc3/rc")
+        // Joined part by part, as the program does, so the separators match on Windows.
+        self.path("config").join("rustcalc3").join("rc")
     }
 
     fn write(path: &Path, text: &str) {

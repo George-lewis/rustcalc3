@@ -439,8 +439,8 @@ continuation_prompt = "{dim}{depth}...{reset} "
 REPL, script mode, one-shot mode, the RC file and files that are loaded. Variables, functions and
 settings that the file makes stay afterwards, as if its lines had been typed.
 
-- **The path.** `~/` at the start is the home folder. A relative path starts from the folder of
-  the file that holds the `:load`: the script, the RC file or a loaded file. In the REPL, in
+- **The path.** `~/` at the start is the home folder (`$HOME` if it is set, on every system).
+  A relative path starts from the folder of the file that holds the `:load`: the script, the RC file or a loaded file. In the REPL, in
   one-shot mode and for a script read from stdin, it starts from the current folder.
 - **Running.** The file is split into statements and run as in script mode (§5.4). Errors are
   reported with `FILE:LINE:` in front, where FILE is the path as resolved, and running continues
