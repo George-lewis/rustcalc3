@@ -667,6 +667,8 @@ Run one with `rustcalc3 -f examples/physics.calc`.
 The [specification](docs/README.md) defines the language and the program completely. The code
 follows it, and the examples in it are run as tests.
 
+Changes in each release are in the [changelog](CHANGELOG.md).
+
 The animation at the top is made with [VHS](https://github.com/charmbracelet/vhs) from
 [docs/demo/demo.tape](docs/demo/demo.tape). To make it again, install VHS, `ttyd` and `ffmpeg`,
 then run `cargo build --release && vhs docs/demo/demo.tape` from the repository root.
