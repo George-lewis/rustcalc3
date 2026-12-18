@@ -335,8 +335,17 @@ fn home() -> Option<PathBuf> {
         .or_else(|| directories::BaseDirs::new().map(|b| b.home_dir().to_path_buf()))
 }
 
-/// An I/O error for people: `No such file or directory`, without `(os error 2)`.
+/// An I/O error for people: `No such file or directory`, without `(os error 2)`. The common
+/// errors have the same words on every system (Windows says "The system cannot find the file
+/// specified"), so messages and scripts that match them do not depend on the system.
 fn io_message(e: &std::io::Error) -> String {
+    use std::io::ErrorKind;
+    match e.kind() {
+        ErrorKind::NotFound => return "No such file or directory".to_owned(),
+        ErrorKind::PermissionDenied => return "Permission denied".to_owned(),
+        ErrorKind::IsADirectory => return "Is a directory".to_owned(),
+        _ => {}
+    }
     let text = e.to_string();
     match text.find(" (os error") {
         Some(i) => text[..i].to_owned(),
