@@ -7,7 +7,7 @@ use crate::settings::{self, Setting};
 use crate::{Compare, Display, Exponent, Polar, UnitDisplay};
 
 /// The commands the session carries out (spec §3.9). Others are passed to the caller.
-pub(crate) const COMMANDS: &[&str] = &["vars", "funcs", "unset", "clear", "set"];
+pub(crate) const COMMANDS: &[&str] = &["vars", "funcs", "unset", "reset", "set"];
 
 /// Names kept for later session commands: an *unknown command* error, never passed on.
 const RESERVED: &[&str] = &["unit", "units"];
@@ -128,7 +128,7 @@ pub(crate) fn parse(source: &str) -> Result<Command, Diagnostic> {
     let command = match folded.as_str() {
         "vars" => Command::Vars,
         "funcs" => Command::Funcs,
-        "clear" => Command::Clear,
+        "reset" => Command::Reset,
         "unset" => return unset(&args, end),
         "set" => return set(&args, end, ":set"),
         _ if name.is_empty() || RESERVED.contains(&folded.as_str()) => {
@@ -352,7 +352,7 @@ mod tests {
         );
         assert_eq!(parse(":VARS"), Ok(Command::Vars));
         assert_eq!(parse(":funcs"), Ok(Command::Funcs));
-        assert_eq!(parse(":clear"), Ok(Command::Clear));
+        assert_eq!(parse(":reset"), Ok(Command::Reset));
         assert_eq!(parse(":set"), Ok(Command::ShowSettings));
     }
 

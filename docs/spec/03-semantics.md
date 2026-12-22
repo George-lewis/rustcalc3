@@ -318,7 +318,7 @@ error: cannot show a value with units in another base
 - Variables and functions are separate namespaces: `$area` and `#area` can both exist. Builtin
   names are a third namespace: `$pi` is an ordinary variable and does not hide the constant `pi`.
 - `$ans` is reserved (§3.5). Assigning to it is a *reserved name* error.
-- `:unset` removes variables and functions; `:clear` removes all of them (§3.9).
+- `:unset` removes variables and functions; `:reset` removes all of them (§3.9).
 
 ```
 > $n = 1
@@ -359,19 +359,19 @@ set to, in order. `_N` is the result N results back: `_1` is the last one, the s
   is called.
 - `_N` cannot be assigned, and it is not in the variable list.
 - `_0`, or an N past the earliest result kept, is an *unknown variable* error (§6.1).
-- `:clear` forgets the earlier results, as it removes `$ans`.
+- `:reset` forgets the earlier results, as it removes `$ans`.
 - The echo shows `_` and `_N` as written.
 
 **Statement numbers.** The session numbers its statements from 1. Every statement that is not
 empty (§2.1) takes the next number, whether it succeeds or fails: expressions, assignments,
-definitions and commands, and the statements of the RC file and of loaded files (§5.11). `:clear`
+definitions and commands, and the statements of the RC file and of loaded files (§5.11). `:reset`
 does not reset the numbers. The REPL prompt can show the next number (`{n}`, §5.10.1).
 
 `@N` is the result of statement N, from the same 1000 results that `_N` uses. It has the same
 rules as `_N`: no precision is lost, it is read when it is evaluated, it cannot be assigned, and
 the echo shows it as written. It is an *unknown variable* error (§6.1) when statement N has no
 result (it failed, or was not an expression or assignment), has not run yet, is older than the
-results kept, or was before a `:clear`.
+results kept, or was before a `:reset`.
 
 ```
 > 6 × 7
@@ -571,7 +571,8 @@ themselves. Like every other statement, a command is atomic: if it fails, nothin
 ran stay done, and the file's statements can change `$ans`.
 
 There are two kinds of command. **Session commands** are carried out by the session itself.
-**Program commands** (`:help`, `:examples`, `:quit`, `:load`) concern the program around the session: its
+**Program commands** (`:help`, `:examples`, `:quit`, `:load`, `:copy`, `:clear`, `:version`,
+`:about`) concern the program around the session: its
 help text, its input and its files. The session passes any command that is not a session command
 to the program, with the rest of the line as its argument (§2.5.1). A name that the program does
 not know either is an *unknown command* error, with a hint from both lists of names.
@@ -583,11 +584,14 @@ not know either is an *unknown command* error, with a hint from both lists of na
 | `:quit`, `:q` | program | none | REPL: exit with code 0. Script, RC file or loaded file: stop reading that file | none |
 | `:load` | program | a file path | runs the statements of the file in this session (§5.11) | the output of the file's statements |
 | `:copy` | program | none | REPL: puts the output of the last statement on the clipboard (§5.3). Elsewhere: an *invalid argument* error | `Copied N lines` |
+| `:clear` | program | none | REPL: clears the screen, as Ctrl-L does. Script and one-shot mode: clears the screen if stdout is a terminal, and does nothing otherwise. RC file: nothing. The session is not changed | none |
+| `:version` | program | none | — | `rustcalc3 VERSION (COMMIT DATE, TARGET)`, such as `rustcalc3 0.1.2 (72e3ce2fc 2026-12-22, x86_64-unknown-linux-gnu)`: the git commit and its date, and the target the program was built for. The commit is left out for a build that was not made from a git checkout |
+| `:about` | program | none | — | a short description of rustcalc3, its version and the address of its repository; the content is not specified |
 | `:vars` | session | none | same as `$` | the variable list |
 | `:funcs` | session | none | same as `#` | the function list |
 | `:unit`, `:units` | session | — | reserved for user-defined units (§7.11); currently an *unknown command* error | — |
 | `:unset` | session | one or more `$var` / `#func` | removes each one. All must exist; otherwise the error is *unknown variable* / *unknown function* and nothing is removed | `Removed $x, #f` |
-| `:clear` | session | none | removes all variables (including `$ans`), the earlier results (§3.5) and all functions | `Cleared` |
+| `:reset` | session | none | removes all variables (including `$ans`), the earlier results (§3.5) and all functions | `Reset` |
 | `:set` | session | none | — | one `name = value` line per setting |
 | `:set` | session | `precision N` | sets the display precision *P* (1–1000, §3.2.1) | `precision = N` |
 | `:set` | session | `display decimal` / `display fraction` | how rationals are shown (§3.2.1) | `display = fraction` |

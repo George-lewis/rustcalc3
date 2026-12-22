@@ -253,7 +253,7 @@ pub(crate) struct State {
     pub rng: ChaCha8Rng,
     /// The number of the next non-empty statement, from 1 (spec §3.5).
     pub next_statement: u64,
-    /// The number of the last `:clear`, which forgot the results before it.
+    /// The number of the last `:reset`, which forgot the results before it.
     pub cleared: u64,
 }
 
@@ -511,10 +511,10 @@ impl State {
             },
             Command::Vars => self.list_vars()?,
             Command::Funcs => self.list_funcs(),
-            Command::Clear => {
+            Command::Reset => {
                 self.env = Env::default();
                 self.cleared = self.next_statement;
-                Outcome::Message("Cleared".to_owned())
+                Outcome::Message("Reset".to_owned())
             }
             Command::Unset(names) => {
                 // Every name must exist; otherwise nothing is removed (spec §3.9).

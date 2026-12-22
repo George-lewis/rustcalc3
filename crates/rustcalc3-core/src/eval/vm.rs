@@ -29,7 +29,7 @@ pub(crate) struct Machine<'a> {
     pub input_source: &'a str,
     /// The number of the statement that is running (spec §3.5).
     pub statement: u64,
-    /// The number of the last `:clear`, or 0.
+    /// The number of the last `:reset`, or 0.
     pub cleared: u64,
     /// With `show_inputs`, the values the input statement read from the session, each name
     /// once, in the order first read (spec §5.6). Reads inside called functions are not kept.
@@ -199,7 +199,7 @@ impl Machine<'_> {
         } else if n >= self.statement {
             format!("this is statement {}", self.statement)
         } else if n < self.cleared {
-            format!("`:clear` at statement {} forgot it", self.cleared)
+            format!("`:reset` at statement {} forgot it", self.cleared)
         } else if results.len() == super::MAX_RESULTS
             && results.front().is_some_and(|(first, _)| n < *first)
         {

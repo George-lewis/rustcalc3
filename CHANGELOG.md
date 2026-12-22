@@ -3,6 +3,19 @@
 All notable changes to rustcalc3. Versions follow [Semantic Versioning](https://semver.org/);
 before 1.0, a minor version can change behaviour.
 
+## 0.1.2 - 2026-12-22
+
+### Changed
+
+- `:clear` now clears the screen, as Ctrl-L does. The old `:clear`, which removes all
+  variables, functions and earlier results, is now `:reset`.
+
+### Added
+
+- `:version` prints the version, the git commit it was built from and the target, for bug
+  reports: `rustcalc3 0.1.2 (72e3ce2fc 2026-12-22, x86_64-unknown-linux-gnu)`.
+- `:about` prints a short description and the address of the repository.
+
 ## 0.1.1 - 2026-12-18
 
 ### Changed

@@ -605,3 +605,35 @@ fn load_files() {
     assert!(err.contains("is already being loaded"), "{err}");
     assert!(err.contains("hint: a file cannot load itself"), "{err}");
 }
+
+/// `:version`, `:about`, `:clear` and `:reset` (spec §3.9).
+#[test]
+fn version_about_clear_reset() {
+    let env = Env::new();
+    let version = format!("rustcalc3 {} (", env!("CARGO_PKG_VERSION"));
+    let (out, err, code) = output(env.cmd().args(["--no-rc", ":version"]));
+    assert_eq!((err.as_str(), code), ("", 0));
+    assert!(out.starts_with(&version) && out.ends_with(")\n"), "{out}");
+    let (out, _, code) = output(env.cmd().args(["--no-rc", ":about"]));
+    assert_eq!(code, 0);
+    assert!(
+        out.contains("https://github.com/George-lewis/rustcalc3"),
+        "{out}"
+    );
+    // With echo, as command output.
+    let (out, _, _) = output(env.cmd().args(["--no-rc", "--echo", ":version"]));
+    assert!(
+        out.starts_with(&format!("[ :version ] => {version}")),
+        "{out}"
+    );
+    // Not a terminal: :clear writes nothing.
+    assert_eq!(
+        output(env.cmd().args(["--no-rc", ":clear"])),
+        (String::new(), String::new(), 0)
+    );
+    assert_eq!(output(env.cmd().args(["--no-rc", ":clear now"])).2, 1);
+    // :reset removes variables and functions.
+    let (out, err, code) = output(env.cmd().arg("--no-rc").write_stdin("$a = 1\n:reset\n$a\n"));
+    assert_eq!((out.as_str(), code), ("1\nReset\n", 1));
+    assert!(err.contains("unknown variable"), "{err}");
+}

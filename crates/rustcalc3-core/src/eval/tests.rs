@@ -278,7 +278,7 @@ fn unset_is_all_or_nothing() {
     assert_eq!(run(&mut s, &["$a"]), "[ $a ] => 1");
     assert_eq!(run(&mut s, &[":unset $a #f"]), "Removed $a, #f");
     assert_eq!(run(&mut s, &["#"]), "No functions");
-    assert_eq!(run(&mut s, &[":clear"]), "Cleared");
+    assert_eq!(run(&mut s, &[":reset"]), "Reset");
     assert_eq!(run(&mut s, &["$"]), "No variables");
 }
 
@@ -473,8 +473,8 @@ fn earlier_results() {
         out.contains("hint: `_1`, or `_`, is the last result"),
         "{out}"
     );
-    // :clear forgets them; `_foo` is still an ordinary word.
-    assert!(eval(&["1", ":clear", "_"]).contains("no result yet"));
+    // :reset forgets them; `_foo` is still an ordinary word.
+    assert!(eval(&["1", ":reset", "_"]).contains("no result yet"));
     assert!(eval(&["_foo"]).starts_with("error: unknown name `_foo`"));
 }
 
@@ -529,8 +529,8 @@ fn statement_results() {
         out.ends_with("[ @13 ] => ≈ 0.84147098480789650665250232163"),
         "{out}"
     );
-    run(&mut s, &[":clear"]);
-    assert_eq!(hint(&mut s, "@1"), "`:clear` at statement 16 forgot it");
+    run(&mut s, &[":reset"]);
+    assert_eq!(hint(&mut s, "@1"), "`:reset` at statement 16 forgot it");
     assert!(eval(&["@x"]).contains("`@x` is not a statement number"));
 }
 

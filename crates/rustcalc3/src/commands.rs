@@ -1,10 +1,13 @@
-//! The commands of the program (spec §3.9): `:help`, `:examples`, `:quit`, `:load` and `:copy`. The session carries out
+//! The commands of the program (spec §3.9): `:help`, `:examples`, `:quit`, `:load`, `:copy`,
+//! `:clear`, `:version` and `:about`. The session carries out
 //! its own commands and passes these on as [`Outcome::Command`].
 
 use rustcalc3_core::{Diagnostic, Kind, Outcome, Span, unknown_command};
 
 /// The names of the program's commands, for the hint of an unknown command.
-const NAMES: &[&str] = &["help", "examples", "quit", "q", "load", "copy"];
+const NAMES: &[&str] = &[
+    "help", "examples", "quit", "q", "load", "copy", "clear", "version", "about",
+];
 
 /// A command of the program.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -25,6 +28,12 @@ pub(crate) enum Program {
     Copy {
         span: Span,
     },
+    /// `:clear`: clears the screen.
+    Clear,
+    /// `:version`: the version and the build details.
+    Version,
+    /// `:about`: what rustcalc3 is, and where it lives.
+    About,
 }
 
 /// The program's command in `outcome`, or `None` if it is not a command. An unknown name or a
@@ -54,6 +63,9 @@ pub(crate) fn parse(outcome: &Outcome) -> Option<Result<Program, Diagnostic>> {
         "help" => no_argument(Program::Help),
         "quit" | "q" => no_argument(Program::Quit),
         "copy" => no_argument(Program::Copy { span: *name_span }),
+        "clear" => no_argument(Program::Clear),
+        "version" => no_argument(Program::Version),
+        "about" => no_argument(Program::About),
         "examples" => Ok(Program::Examples {
             topic: (!argument.is_empty()).then(|| argument.clone()),
             span: *argument_span,

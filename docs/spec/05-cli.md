@@ -101,6 +101,7 @@ over a `:set` in the RC file. A value out of range is a usage error.
   session is unchanged (§3.3). This is an escape for the user, not part of the semantics: the
   limits of §3.1 already make every statement finish.
 - **Ctrl-D** on an empty line, or `:quit`, exits with code 0.
+- **Ctrl-L**, or `:clear`, clears the screen. The session and the history are kept.
 - Commands (§3.9) are available in every mode. In a script or the RC file, `:quit` stops reading
   that file.
 - No banner is printed at startup.

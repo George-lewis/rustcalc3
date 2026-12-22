@@ -36,6 +36,8 @@ pub(crate) trait LineReader {
     fn read(&mut self, prompt: &str, styled: &str) -> Read;
     /// Adds an accepted statement to the history.
     fn remember(&mut self, entry: &str, err: &mut dyn Write);
+    /// Clears the screen (`:clear`).
+    fn clear_screen(&mut self);
 }
 
 /// The prompt templates: the main one, and the one while a block is open (spec §5.3, §5.10).
@@ -59,24 +61,7 @@ pub(crate) fn run(
     // The plain text that the last statement printed, for `:copy`.
     let mut last_output: Option<String> = None;
     loop {
-        // The continuation prompt while a block is open (spec §5.3).
-        let template = if statement.is_empty() {
-            &prompts.main
-        } else {
-            &prompts.continuation
-        };
-        let config = session.config().clone();
-        let number = session.next_statement();
-        let mut summary = |width| session.summary(width);
-        let mut context = Context {
-            now: jiff::ZonedDateTime::now(),
-            number,
-            failed,
-            depth: Session::open_blocks(&statement),
-            config: &config,
-            summary: &mut summary,
-        };
-        let (prompt, styled) = template.render(&mut context, painter.theme, painter.out);
+        let (prompt, styled) = render_prompt(session, prompts, &statement, failed, painter);
         match reader.read(&prompt, &styled) {
             Read::Line(line) => {
                 if !statement.is_empty() {
@@ -103,6 +88,11 @@ pub(crate) fn run(
                     failed = result.is_err();
                 }
                 let command = result.as_ref().ok().and_then(crate::commands::parse);
+                // `:clear` clears the screen through the line editor (spec §5.3).
+                if let Some(Ok(Program::Clear)) = command {
+                    reader.clear_screen();
+                    continue;
+                }
                 // `:copy` puts the output of the last statement on the clipboard (spec §5.3).
                 if let Some(Ok(Program::Copy { span })) = command {
                     failed = !copy(
@@ -160,6 +150,34 @@ pub(crate) fn run(
             Read::Eof => return,
         }
     }
+}
+
+/// The prompt as plain text and as shown: the continuation prompt while a block is open in
+/// `statement` (spec §5.3).
+fn render_prompt(
+    session: &mut Session,
+    prompts: &Prompts,
+    statement: &str,
+    failed: bool,
+    painter: Painter,
+) -> (String, String) {
+    let template = if statement.is_empty() {
+        &prompts.main
+    } else {
+        &prompts.continuation
+    };
+    let config = session.config().clone();
+    let number = session.next_statement();
+    let mut summary = |width| session.summary(width);
+    let mut context = Context {
+        now: jiff::ZonedDateTime::now(),
+        number,
+        failed,
+        depth: Session::open_blocks(statement),
+        config: &config,
+        summary: &mut summary,
+    };
+    template.render(&mut context, painter.theme, painter.out)
 }
 
 /// `:copy`: puts `last`, the plain text that the last statement printed, on the terminal's
@@ -325,6 +343,12 @@ impl LineReader for Editor {
             self.history = None;
         }
     }
+
+    fn clear_screen(&mut self) {
+        // The same as Ctrl-L. It fails only if the terminal cannot be written, and then there
+        // is no screen to clear.
+        let _ = self.editor.clear_screen();
+    }
 }
 
 #[cfg(test)]
@@ -334,12 +358,13 @@ mod tests {
     use rustcalc3_core::Config as SessionConfig;
     use std::collections::VecDeque;
 
-    /// Scripted input; records the prompts and the history.
+    /// Scripted input; records the prompts, the history and how often the screen was cleared.
     #[derive(Default)]
     struct Script {
         input: VecDeque<Read>,
         prompts: Vec<String>,
         history: Vec<String>,
+        clears: usize,
     }
 
     impl LineReader for Script {
@@ -350,6 +375,10 @@ mod tests {
 
         fn remember(&mut self, entry: &str, _: &mut dyn Write) {
             self.history.push(entry.to_owned());
+        }
+
+        fn clear_screen(&mut self) {
+            self.clears += 1;
         }
     }
 
@@ -388,6 +417,15 @@ mod tests {
             String::from_utf8(err).unwrap(),
             script,
         )
+    }
+
+    /// `:clear` clears the screen and prints nothing; the session is kept (spec §5.3).
+    #[test]
+    fn clear_the_screen() {
+        let (out, err, script) = repl(vec![line("$a = 2"), line(":clear"), line("$a")]);
+        assert_eq!(script.clears, 1);
+        assert_eq!(err, "");
+        assert_eq!(out, "[ $a = 2 ] => 2\n[ $a ] => 2\n");
     }
 
     /// `:copy` puts what the last statement printed on the clipboard, with OSC 52, as plain

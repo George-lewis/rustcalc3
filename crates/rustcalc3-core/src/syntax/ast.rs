@@ -252,7 +252,7 @@ pub(crate) enum Command {
     Vars,
     Funcs,
     Unset(Vec<(NameArg, Span)>),
-    Clear,
+    Reset,
     /// `:set` with no arguments.
     ShowSettings,
     Set(Setting),

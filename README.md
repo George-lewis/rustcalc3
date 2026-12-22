@@ -193,7 +193,7 @@ A variable name starts with `$`. Variables keep their exact value and their unit
 [ π × $r² ] => 9π cm² ≈ 28.27433388 cm²
 ```
 
-`$` (or `:vars`) lists the variables. `:unset $r` removes one, and `:clear` removes all
+`$` (or `:vars`) lists the variables. `:unset $r` removes one, and `:reset` removes all
 variables and functions.
 
 ### User functions
@@ -359,7 +359,8 @@ To change settings for one statement only, end it with `with` and the settings:
 | `seed` | integer | random | seed for `randi` and `randf` |
 | `show_inputs` | `on`, `off` | `on` in the REPL, else `off` | after a result, show the values of the variables and earlier results it used |
 
-Other commands: `:help`, `:vars`, `:funcs`, `:unset`, `:clear` and `:quit` (`:q`).
+Other commands: `:help`, `:vars`, `:funcs`, `:unset`, `:reset` (remove all variables and
+functions), `:clear` (clear the screen), `:version`, `:about` and `:quit` (`:q`).
 
 ### The RC file
 
@@ -442,6 +443,7 @@ RC file.
   support it, and tmux needs `set-clipboard on`.
 - **Ctrl-C** clears the line, or stops a long calculation. The session is not changed.
 - **Ctrl-D** on an empty line, or `:quit`, exits.
+- **Ctrl-L**, or `:clear`, clears the screen.
 
 ### Custom prompts
 

@@ -3,7 +3,7 @@
 use crate::commands::{self, Program};
 use crate::style::Painter;
 use rustcalc3_core::{Diagnostic, Kind, Outcome, Session, Span};
-use std::io::Write;
+use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
 
 /// One statement and the line it starts on, counting from 1.
@@ -203,12 +203,43 @@ impl<'a> Runner<'a> {
                 Ok(Done::Ran(Ran::default()))
             }
             Program::Load { path, span } => self.load(&path, span, dir).map(Done::Ran),
+            Program::Version => {
+                self.message(statement, &version());
+                Ok(Done::Ran(Ran::default()))
+            }
+            Program::About => {
+                self.message(statement, &about());
+                Ok(Done::Ran(Ran::default()))
+            }
+            // The REPL clears its screen with the line editor (spec §5.3). In script and
+            // one-shot mode the screen is cleared only when stdout is a terminal, so that
+            // output to a file or a pipe stays clean; the RC file prints nothing.
+            Program::Clear => {
+                if matches!(self.mode, Mode::Script { .. }) && std::io::stdout().is_terminal() {
+                    let _ = write!(self.out, "{CLEAR_SCREEN}");
+                    let _ = self.out.flush();
+                }
+                Ok(Done::Ran(Ran::default()))
+            }
             // The REPL carries out `:copy` itself (spec §5.3).
             Program::Copy { span } => Err(Diagnostic::new(
                 Kind::InvalidArgument,
                 "`:copy` works only in the interactive mode",
                 span,
             )),
+        }
+    }
+
+    /// Prints `text` as the output of the command `statement` (spec §5.6). The RC file prints
+    /// nothing.
+    fn message(&mut self, statement: &str, text: &str) {
+        if let Mode::Script { echo } = self.mode {
+            let text = if echo {
+                self.painter.command(statement, text)
+            } else {
+                text.to_owned()
+            };
+            let _ = writeln!(self.out, "{text}");
         }
     }
 
@@ -309,6 +340,34 @@ impl<'a> Runner<'a> {
             self.painter.diagnostic(d, &statement.text, &prefix)
         );
     }
+}
+
+/// Moves the cursor home and clears the screen, keeping the scrollback: what the line editor
+/// writes for Ctrl-L in the REPL.
+const CLEAR_SCREEN: &str = "\x1b[H\x1b[J";
+
+/// `:version`: `rustcalc3 0.1.1 (1a2b3c4d5 2026-12-22, x86_64-unknown-linux-gnu)`. The commit
+/// and its date are left out for a build that was not made from a git checkout.
+pub(crate) fn version() -> String {
+    let commit = env!("RUSTCALC3_COMMIT");
+    let target = env!("RUSTCALC3_TARGET");
+    let details = [commit, target]
+        .into_iter()
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!("rustcalc3 {} ({details})", env!("CARGO_PKG_VERSION"))
+}
+
+/// `:about`: a short description, the version and the repository.
+fn about() -> String {
+    format!(
+        "rustcalc3 {}: {}.\nFractions, roots and π stay exact; rounded results are marked ≈.\n\
+         Source, issues and releases: {}",
+        env!("CARGO_PKG_VERSION"),
+        env!("CARGO_PKG_DESCRIPTION"),
+        env!("CARGO_PKG_REPOSITORY"),
+    )
 }
 
 /// The file that a `:load` path names: `~/` is the home folder, and a relative path starts from

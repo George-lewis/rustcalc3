@@ -76,11 +76,14 @@ const COMMANDS: &[(&str, &str)] = &[
     (":vars", "list variables, like $"),
     (":funcs", "list functions, like #"),
     (":unset $x #f", "remove variables and functions"),
-    (":clear", "remove all variables and functions"),
+    (":reset", "remove all variables and functions"),
     (":load FILE", "run the statements of a file"),
     (":copy", "copy the output of the last statement"),
     (":examples", "more examples, by topic; :examples units"),
+    (":clear", "clear the screen; also Ctrl-L"),
     (":help", "show this text"),
+    (":version", "the version and build details"),
+    (":about", "what rustcalc3 is, and where to find it"),
     (":quit", "exit; also :q or Ctrl-D"),
 ];
 
