@@ -310,26 +310,45 @@ pub(crate) fn lookup_word(word: &str) -> Option<UnitWord> {
 /// long name, compared without case.
 #[cfg(test)]
 pub(crate) fn suggestion_words() -> Vec<(String, bool)> {
-    suggestion_words_near((0, 0), usize::MAX)
+    suggestion_words_near_list((0, 0), usize::MAX)
+}
+
+/// [`suggestion_words_near`] as a list of words.
+#[cfg(test)]
+pub(crate) fn suggestion_words_near_list(
+    lengths: (usize, usize),
+    limit: usize,
+) -> Vec<(String, bool)> {
+    let mut words = Vec::new();
+    suggestion_words_near(lengths, limit, |prefix, symbol, long| {
+        words.push((format!("{prefix}{symbol}"), long));
+    });
+    words
 }
 
 /// The unit words for suggestions, symbols and long names first and then prefixed symbols (`true`
 /// marks a long name, compared without case), that can be within `limit` edits of a
 /// word: symbols (and prefixed symbols) within `limit` chars of `lengths.0` long, long names
 /// within `limit` of `lengths.1`. A prefixed symbol is only built if its length is near.
-pub(crate) fn suggestion_words_near(lengths: (usize, usize), limit: usize) -> Vec<(String, bool)> {
+///
+/// Each word goes to `visit` as a prefix (empty if none) and the rest, so that nothing is built
+/// for a word that is not chosen.
+pub(crate) fn suggestion_words_near(
+    lengths: (usize, usize),
+    limit: usize,
+    mut visit: impl FnMut(&'static str, &'static str, bool),
+) {
     let near = |n: usize, of: usize| n.abs_diff(of) <= limit;
     let len = |s: &str| s.chars().count();
-    let mut words = Vec::new();
     for (_, unit) in ids() {
         for s in unit.symbols {
             if near(len(s), lengths.0) {
-                words.push(((*s).to_owned(), false));
+                visit("", s, false);
             }
         }
         for (s, _) in unit.long {
             if near(len(s), lengths.1) {
-                words.push(((*s).to_owned(), true));
+                visit("", s, true);
             }
         }
     }
@@ -339,14 +358,13 @@ pub(crate) fn suggestion_words_near(lengths: (usize, usize), limit: usize) -> Ve
                 for ps in prefix.symbols {
                     for s in unit.symbols {
                         if near(len(ps) + len(s), lengths.0) {
-                            words.push((format!("{ps}{s}"), false));
+                            visit(ps, s, false);
                         }
                     }
                 }
             }
         }
     }
-    words
 }
 
 /// [`lookup_word`] without the spelling.
@@ -463,7 +481,7 @@ mod tests {
                     .cloned()
                     .collect();
                 assert_eq!(
-                    suggestion_words_near(lengths, limit),
+                    suggestion_words_near_list(lengths, limit),
                     expected,
                     "{lengths:?} {limit}"
                 );

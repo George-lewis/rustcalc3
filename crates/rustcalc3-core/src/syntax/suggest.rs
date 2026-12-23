@@ -1,8 +1,10 @@
 //! "Did you mean" suggestions (spec §6.1): the closest name within edit distance 2.
 
 /// Edit distance over chars, counting a swap of two neighbouring chars as one edit (optimal
-/// string alignment), so that `sni` is one edit from `sin`.
-pub(crate) fn distance(a: &str, b: &str) -> usize {
+/// string alignment), so that `sni` is one edit from `sin`. The plain version: the tests check
+/// [`Matcher`] against it.
+#[cfg(test)]
+fn distance(a: &str, b: &str) -> usize {
     let a: Vec<char> = a.chars().collect();
     let b: Vec<char> = b.chars().collect();
     let width = b.len() + 1;
@@ -28,14 +30,72 @@ pub(crate) fn distance(a: &str, b: &str) -> usize {
     d[a.len() * width + b.len()]
 }
 
-/// The edit distance of `a` and `b` if it can be at most `limit`, otherwise `usize::MAX`. The
-/// distance is at least the difference in length, so a candidate of very different length is
-/// skipped without filling the table.
-pub(crate) fn distance_within(a: &str, b: &str, limit: usize) -> usize {
-    if a.chars().count().abs_diff(b.chars().count()) > limit {
-        return usize::MAX;
+/// Compares one word with many candidates by edit distance over chars, counting a swap of two
+/// neighbouring chars as one edit (optimal string alignment), so that `sni` is one edit from
+/// `sin`. Distances past a limit are not worked out. It reuses its buffers, so that a candidate
+/// costs no allocation.
+pub(crate) struct Matcher {
+    word: Vec<char>,
+    limit: usize,
+    candidate: Vec<char>,
+    /// Rows i − 2, i − 1 and i of the table.
+    rows: [Vec<usize>; 3],
+}
+
+impl Matcher {
+    pub(crate) fn new(word: &str, limit: usize) -> Self {
+        Self {
+            word: word.chars().collect(),
+            limit,
+            candidate: Vec::new(),
+            rows: Default::default(),
+        }
     }
-    distance(a, b)
+
+    /// The distance of the word and the chars of `candidate` if it is at most the limit,
+    /// otherwise `usize::MAX`. The distance is at least the difference in length, so a
+    /// candidate of very different length is skipped without filling the table; and it stops
+    /// once two rows in a row are past the limit, since later rows cannot come back under it.
+    pub(crate) fn distance(&mut self, candidate: impl Iterator<Item = char>) -> usize {
+        let (a, limit) = (&self.word, self.limit);
+        let b = &mut self.candidate;
+        b.clear();
+        b.extend(candidate);
+        if a.len().abs_diff(b.len()) > limit {
+            return usize::MAX;
+        }
+        let width = b.len() + 1;
+        let [two, one, row] = &mut self.rows;
+        for r in [&mut *two, &mut *one, &mut *row] {
+            r.clear();
+            r.resize(width, 0);
+        }
+        for (j, cell) in one.iter_mut().enumerate() {
+            *cell = j;
+        }
+        let mut previous_past = false;
+        for i in 1..=a.len() {
+            row[0] = i;
+            for j in 1..=b.len() {
+                let cost = usize::from(a[i - 1] != b[j - 1]);
+                let mut best = (one[j] + 1).min(row[j - 1] + 1).min(one[j - 1] + cost);
+                if i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] {
+                    best = best.min(two[j - 2] + 1);
+                }
+                row[j] = best;
+            }
+            let past = row.iter().all(|&d| d > limit);
+            if past && previous_past {
+                return usize::MAX;
+            }
+            previous_past = past;
+            // Rotate: row i − 1 becomes i − 2, row i becomes i − 1.
+            std::mem::swap(two, one);
+            std::mem::swap(one, row);
+        }
+        let d = one[b.len()];
+        if d <= limit { d } else { usize::MAX }
+    }
 }
 
 /// The candidate closest to `word`, if it is within distance 2 and closer than the length of
@@ -53,9 +113,10 @@ pub(crate) fn closest_by<'a, S: AsRef<str>>(
     candidates: impl IntoIterator<Item = (S, &'a str)>,
 ) -> Option<&'a str> {
     let limit = 2.min(word.chars().count().saturating_sub(1));
+    let mut matcher = Matcher::new(word, limit);
     let mut best: Option<(usize, &'a str)> = None;
     for (compare, show) in candidates {
-        let d = distance_within(word, compare.as_ref(), limit);
+        let d = matcher.distance(compare.as_ref().chars());
         if d > 0 && d <= limit && best.is_none_or(|(bd, _)| d < bd) {
             best = Some((d, show));
         }
@@ -77,11 +138,38 @@ mod tests {
     }
 
     #[test]
-    fn distance_within_skips_only_what_is_too_far() {
-        assert_eq!(distance_within("pie", "pi", 2), 1);
-        assert_eq!(distance_within("pi", "kilometre", 2), usize::MAX);
-        assert_eq!(distance_within("ab", "abcd", 2), 2);
-        assert_eq!(distance_within("ab", "abcde", 2), usize::MAX);
+    fn matcher_skips_only_what_is_too_far() {
+        let within = |a: &str, b: &str, limit| Matcher::new(a, limit).distance(b.chars());
+        assert_eq!(within("pie", "pi", 2), 1);
+        assert_eq!(within("pi", "kilometre", 2), usize::MAX);
+        assert_eq!(within("ab", "abcd", 2), 2);
+        assert_eq!(within("ab", "abcde", 2), usize::MAX);
+        assert_eq!(within("sni", "sin", 0), usize::MAX);
+    }
+
+    /// The matcher gives `distance` whenever that is within the limit, for every pair of short
+    /// words over a small alphabet, one matcher reused for all candidates.
+    #[test]
+    fn matcher_agrees_with_distance() {
+        let mut words = vec![String::new()];
+        for _ in 0..4 {
+            let longer: Vec<String> = words
+                .iter()
+                .filter(|w| w.len() == words.last().map_or(0, String::len))
+                .flat_map(|w| ["a", "b", "c"].map(|c| format!("{w}{c}")))
+                .collect();
+            words.extend(longer);
+        }
+        for a in &words {
+            for limit in 0..=2 {
+                let mut m = Matcher::new(a, limit);
+                for b in &words {
+                    let d = distance(a, b);
+                    let expected = if d <= limit { d } else { usize::MAX };
+                    assert_eq!(m.distance(b.chars()), expected, "{a:?} {b:?} {limit}");
+                }
+            }
+        }
     }
 
     #[test]

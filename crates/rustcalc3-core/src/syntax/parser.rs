@@ -12,7 +12,7 @@ use super::ast::{
 use super::command;
 use super::lexer::lex;
 use super::render;
-use super::suggest::distance_within;
+use super::suggest::Matcher;
 use super::token::{NumberLit, Token, TokenKind};
 use crate::builtins::{self, Arity, Func, Keyword, Op};
 use crate::diag::{Diagnostic, Kind, Span};
@@ -1196,34 +1196,39 @@ fn check_arity(f: Func, got: usize, style: CallStyle, span: Span) -> PResult<()>
 fn suggestion(word: &str) -> Option<String> {
     let folded = builtins::fold_case(word);
     let limit = 2.min(word.chars().count().saturating_sub(1));
-    let mut best: Option<(usize, String)> = None;
-    let mut consider = |d: usize, show: &str| {
-        if d > 0 && d <= limit && best.as_ref().is_none_or(|(bd, _)| d < *bd) {
-            best = Some((d, show.to_owned()));
+    // Names are compared without case (`folded`), unit symbols as written (`exact`).
+    let mut folded_matcher = Matcher::new(&folded, limit);
+    let mut exact_matcher = Matcher::new(word, limit);
+    // The best word so far, as a prefix and the rest: only the chosen one is built.
+    let mut best: Option<(usize, &'static str, &'static str)> = None;
+    let mut consider = |d: usize, prefix: &'static str, rest: &'static str| {
+        if d > 0 && d <= limit && best.is_none_or(|(bd, ..)| d < bd) {
+            best = Some((d, prefix, rest));
         }
     };
-    for f in builtins::Func::ALL {
-        for name in f.names() {
-            consider(distance_within(&folded, name, limit), name);
-        }
+    let names = builtins::Func::ALL
+        .iter()
+        .flat_map(|f| f.names().iter().copied())
+        .chain(builtins::CONSTANTS.iter().map(|(name, _)| *name))
+        .chain(builtins::WORD_OPS.iter().map(|(name, _)| *name));
+    for name in names {
+        consider(folded_matcher.distance(name.chars()), "", name);
     }
-    for (name, _) in builtins::CONSTANTS {
-        consider(distance_within(&folded, name, limit), name);
-    }
-    for (name, _) in builtins::WORD_OPS {
-        consider(distance_within(&folded, name, limit), name);
-    }
-    // Only the unit words that could be close enough: building every prefixed spelling for each
-    // unknown word was most of the time a script with errors took.
+    // Only the unit words that could be close enough.
     let lengths = (word.chars().count(), folded.chars().count());
-    for (symbol, long) in table::suggestion_words_near(lengths, limit) {
-        if long {
-            consider(distance_within(&folded, &symbol, limit), &symbol);
+    table::suggestion_words_near(lengths, limit, |prefix, symbol, long| {
+        let matcher = if long {
+            &mut folded_matcher
         } else {
-            consider(distance_within(word, &symbol, limit), &symbol);
-        }
-    }
-    best.map(|(_, s)| s)
+            &mut exact_matcher
+        };
+        consider(
+            matcher.distance(prefix.chars().chain(symbol.chars())),
+            prefix,
+            symbol,
+        );
+    });
+    best.map(|(_, prefix, rest)| format!("{prefix}{rest}"))
 }
 
 // ---- checks on a parsed body (spec §2.5.2, §7.9) ----
