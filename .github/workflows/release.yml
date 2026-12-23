@@ -131,6 +131,17 @@ jobs:
         if: "${{ contains(join(matrix.targets, ','), 'unknown-linux-gnu') }}"
         run: "echo \"RUSTFLAGS=-Ctarget-feature=+crt-static\" >> \"$GITHUB_ENV\""
         shell: "bash"
+      - name: "Profile for PGO"
+        run: |
+          target='${{ join(matrix.targets, ',') }}'
+          rustup component add llvm-tools
+          rustup target add "$target"
+          case "$target" in
+            *-musl) sudo apt-get update && sudo apt-get install -y musl-tools ;;
+          esac
+          profile=$(benches/pgo/profile.sh "$target" target/pgo/release.profdata)
+          echo "RUSTFLAGS=${RUSTFLAGS:-} -Cprofile-use=$profile" >> "$GITHUB_ENV"
+        shell: "bash"
       - name: Install dist
         run: ${{ matrix.install_dist.run }}
       # Get the dist-manifest

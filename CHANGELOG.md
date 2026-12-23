@@ -19,6 +19,9 @@ before 1.0, a minor version can change behaviour.
   with it give no warning (spec §5.10). A theme named with `--theme` is still checked.
 - The Linux glibc downloads link glibc statically and start about 0.45 ms sooner. The Linux
   musl downloads use jemalloc, which makes heavy work 1.5–2× faster on them.
+- Release builds use profile-guided optimisation: user functions and scripts run 10–38%
+  faster, big-number work 5–17%. User function calls are also about 1.4× faster from changes to
+  the evaluator: smaller values, and whole numbers added without fractions.
 
 ### Fixed
 

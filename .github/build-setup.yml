@@ -6,3 +6,18 @@
   if: ${{ contains(join(matrix.targets, ','), 'unknown-linux-gnu') }}
   shell: bash
   run: echo "RUSTFLAGS=-Ctarget-feature=+crt-static" >> "$GITHUB_ENV"
+# Profile-guided optimisation: 25-38% faster on user functions, 5-17% on big numbers
+# (docs/performance.md).
+# Each target is built on a runner that can run it, so every job profiles its own build.
+# This runs before dist installs musl-tools, so it installs them itself.
+- name: Profile for PGO
+  shell: bash
+  run: |
+    target='${{ join(matrix.targets, ',') }}'
+    rustup component add llvm-tools
+    rustup target add "$target"
+    case "$target" in
+      *-musl) sudo apt-get update && sudo apt-get install -y musl-tools ;;
+    esac
+    profile=$(benches/pgo/profile.sh "$target" target/pgo/release.profdata)
+    echo "RUSTFLAGS=${RUSTFLAGS:-} -Cprofile-use=$profile" >> "$GITHUB_ENV"
