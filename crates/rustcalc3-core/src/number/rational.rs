@@ -35,6 +35,12 @@ pub(crate) fn check_size(limit: u64, q: &BigRational) -> Sized<()> {
 }
 
 pub(crate) fn add(limit: u64, a: &BigRational, b: &BigRational) -> Sized<BigRational> {
+    if a.is_integer() && b.is_integer() {
+        // The estimate below with both denominators 1, without its gcd and divisions, and
+        // without the sum's own gcd: common in loops and recursion.
+        check(limit, bits(a.numer()).max(bits(b.numer())) + 2)?;
+        return Ok(BigRational::from_integer(a.numer() + b.numer()));
+    }
     // a/b + c/d = (a·(d/g) + c·(b/g)) / (b/g·d), g = gcd(b, d)
     let g = a.denom().gcd(b.denom());
     let bd = b.denom() / &g;
@@ -45,10 +51,19 @@ pub(crate) fn add(limit: u64, a: &BigRational, b: &BigRational) -> Sized<BigRati
 }
 
 pub(crate) fn sub(limit: u64, a: &BigRational, b: &BigRational) -> Sized<BigRational> {
+    if a.is_integer() && b.is_integer() {
+        check(limit, bits(a.numer()).max(bits(b.numer())) + 2)?;
+        return Ok(BigRational::from_integer(a.numer() - b.numer()));
+    }
     add(limit, a, &-b)
 }
 
 pub(crate) fn mul(limit: u64, a: &BigRational, b: &BigRational) -> Sized<BigRational> {
+    if a.is_integer() && b.is_integer() {
+        // The estimate below with both denominators 1.
+        check(limit, (bits(a.numer()) + bits(b.numer())).max(2))?;
+        return Ok(BigRational::from_integer(a.numer() * b.numer()));
+    }
     // Cancel across first: (a/b)·(c/d) with g1 = gcd(a, d), g2 = gcd(c, b).
     let g1 = a.numer().gcd(b.denom());
     let g2 = b.numer().gcd(a.denom());
