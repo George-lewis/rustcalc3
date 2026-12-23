@@ -1,6 +1,6 @@
 //! Runs compiled code (spec §3.3, §3.6): a loop with an explicit value stack and call stack.
 
-use super::compile::{BinOp, Code, Instr};
+use super::compile::{BinOp, Code, Instr, Literal};
 use super::{Env, Function};
 use crate::builtins::{Const, Func};
 use crate::diag::{Diagnostic, Frame, Kind, Span};
@@ -134,7 +134,19 @@ fn top_frame(frames: &mut [Activation]) -> &mut Activation {
 }
 
 /// The value of a number literal (spec §2.2.2), checked against the size limit.
-fn literal(lit: &NumberLit, ctx: &Ctx) -> number::Outcome {
+/// The value of a literal, worked out on its first run with this size limit.
+fn literal(literal: &Literal, ctx: &Ctx) -> number::Outcome {
+    if let Some((limit, value)) = &*literal.value.borrow()
+        && *limit == ctx.exact_bits
+    {
+        return value.clone();
+    }
+    let value = literal_value(&literal.lit, ctx);
+    *literal.value.borrow_mut() = Some((ctx.exact_bits, value.clone()));
+    value
+}
+
+fn literal_value(lit: &NumberLit, ctx: &Ctx) -> number::Outcome {
     let limit = ctx.exact_bits;
     match lit {
         NumberLit::Decimal {
@@ -308,7 +320,7 @@ impl Machine<'_> {
             &Instr::Literal(ref lit, span) => {
                 let mut q = Quantity::plain(num(literal(lit, &ctx), span)?);
                 // A based literal sets the output base (spec §3.2.3).
-                if let &NumberLit::Based { radix, .. } = lit {
+                if let NumberLit::Based { radix, .. } = lit.lit {
                     q.base = Some(radix);
                 }
                 stack.push(q);

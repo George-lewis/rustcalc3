@@ -11,6 +11,7 @@ use crate::UnitDisplay;
 use crate::builtins::{Const, Func};
 use crate::diag::Kind;
 use crate::diag::Span;
+use crate::number;
 use crate::syntax::ast::{
     Body, Call, CallStyle, Callee, ChainOp, CmpOp, Expr, ExprKind, Sign, Target, UnitFactor,
 };
@@ -18,6 +19,7 @@ use crate::syntax::render;
 use crate::syntax::token::NumberLit;
 use crate::units::quantity::UnitList;
 use crate::units::table::UnitRef;
+use std::cell::RefCell;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum BinOp {
@@ -29,9 +31,27 @@ pub(crate) enum BinOp {
     Pow,
 }
 
+/// A number literal, and its value once it has run. The value depends only on the literal and
+/// the size limit (`exact_bits`), so it is kept with the limit it was worked out for: a function
+/// body's literals are then worked out once, not on every call.
+#[derive(Clone, Debug)]
+pub(crate) struct Literal {
+    pub lit: NumberLit,
+    pub value: RefCell<Option<(u64, number::Outcome)>>,
+}
+
+impl Literal {
+    fn new(lit: NumberLit) -> Self {
+        Self {
+            lit,
+            value: RefCell::new(None),
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub(crate) enum Instr {
-    Literal(NumberLit, Span),
+    Literal(Literal, Span),
     Constant(Const),
     Param(usize),
     Local(usize),
@@ -75,10 +95,10 @@ pub(crate) enum Instr {
     /// A unit word as a value.
     Unit(UnitRef),
     /// A quantity literal: number × units (spec §7.3.2).
-    Quantity(NumberLit, UnitList, Span),
+    Quantity(Literal, UnitList, Span),
     /// `[-]number °C` or `°F` on the left of `to`: a temperature in kelvin (spec §7.9).
     Temperature {
-        number: NumberLit,
+        number: Literal,
         negative: bool,
         scale: UnitRef,
         span: Span,
@@ -87,7 +107,7 @@ pub(crate) enum Instr {
     ConvertMode(UnitDisplay),
     /// `to [number] units` (spec §7.7).
     ConvertUnits {
-        number: Option<(NumberLit, String)>,
+        number: Option<(Literal, String)>,
         units: UnitList,
         span: Span,
     },
@@ -135,7 +155,7 @@ impl Compiler {
         if let Some((number, negative, scale)) = temperature_literal(e) {
             let span = self.span(e.span);
             self.emit(Instr::Temperature {
-                number,
+                number: Literal::new(number),
                 negative,
                 scale,
                 span,
@@ -188,7 +208,7 @@ impl Compiler {
         let span = self.span(e.span);
         match &e.kind {
             ExprKind::Number(lit) => {
-                self.emit(Instr::Literal(lit.clone(), span));
+                self.emit(Instr::Literal(Literal::new(lit.clone()), span));
             }
             ExprKind::Constant(c) => {
                 self.emit(Instr::Constant(*c));
@@ -259,7 +279,11 @@ impl Compiler {
             }
             ExprKind::Quantity(lit) => match unit_list(&lit.units) {
                 Some(units) => {
-                    self.emit(Instr::Quantity(lit.number.clone(), units, span));
+                    self.emit(Instr::Quantity(
+                        Literal::new(lit.number.clone()),
+                        units,
+                        span,
+                    ));
                 }
                 None => {
                     self.emit(power_too_large(span));
@@ -286,7 +310,7 @@ impl Compiler {
                                 Some(list) => Instr::ConvertUnits {
                                     number: number
                                         .as_ref()
-                                        .map(|n| (n.clone(), render::literal(n))),
+                                        .map(|n| (Literal::new(n.clone()), render::literal(n))),
                                     units: list,
                                     span,
                                 },

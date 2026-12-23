@@ -975,3 +975,21 @@ fn on_this_thread_fits_in_stack_needed() {
         .join()
         .unwrap();
 }
+
+/// A function body's literal is worked out again when the size limit has changed since it last
+/// ran (its value is cached with the limit).
+#[test]
+fn literals_follow_the_size_limit() {
+    let mut s = session();
+    let ok = |out: String| assert!(out.starts_with("[ #big(1) ]"), "{out}");
+    run(&mut s, &[":set exact_bits 8192", "#big $x = 1e600 * $x"]);
+    ok(run(&mut s, &["#big(1)"]));
+    run(&mut s, &[":set exact_bits 1024"]);
+    let out = run(&mut s, &["#big(1)"]);
+    assert!(
+        out.starts_with("error: result would exceed 1024 bits"),
+        "{out}"
+    );
+    run(&mut s, &[":set exact_bits 8192"]);
+    ok(run(&mut s, &["#big(1)"]));
+}
