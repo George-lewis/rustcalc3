@@ -306,17 +306,42 @@ pub(crate) fn lookup_word(word: &str) -> Option<UnitWord> {
 
 /// Unit words for "did you mean" hints (spec §7.2.3): `(word, is_long_name)`. Unprefixed
 /// symbols and long names first, then prefixed symbols.
+/// Every unit word for suggestions: symbols and long names, then prefixed symbols; `true` marks a
+/// long name, compared without case.
+#[cfg(test)]
 pub(crate) fn suggestion_words() -> Vec<(String, bool)> {
+    suggestion_words_near((0, 0), usize::MAX)
+}
+
+/// The unit words for suggestions, symbols and long names first and then prefixed symbols (`true`
+/// marks a long name, compared without case), that can be within `limit` edits of a
+/// word: symbols (and prefixed symbols) within `limit` chars of `lengths.0` long, long names
+/// within `limit` of `lengths.1`. A prefixed symbol is only built if its length is near.
+pub(crate) fn suggestion_words_near(lengths: (usize, usize), limit: usize) -> Vec<(String, bool)> {
+    let near = |n: usize, of: usize| n.abs_diff(of) <= limit;
+    let len = |s: &str| s.chars().count();
     let mut words = Vec::new();
     for (_, unit) in ids() {
-        words.extend(unit.symbols.iter().map(|s| ((*s).to_owned(), false)));
-        words.extend(unit.long.iter().map(|(s, _)| ((*s).to_owned(), true)));
+        for s in unit.symbols {
+            if near(len(s), lengths.0) {
+                words.push(((*s).to_owned(), false));
+            }
+        }
+        for (s, _) in unit.long {
+            if near(len(s), lengths.1) {
+                words.push(((*s).to_owned(), true));
+            }
+        }
     }
     for (_, unit) in ids() {
         for (_, prefix) in prefix_ids() {
             if allows(unit.prefixable, prefix) {
                 for ps in prefix.symbols {
-                    words.extend(unit.symbols.iter().map(|s| (format!("{ps}{s}"), false)));
+                    for s in unit.symbols {
+                        if near(len(ps) + len(s), lengths.0) {
+                            words.push((format!("{ps}{s}"), false));
+                        }
+                    }
                 }
             }
         }
@@ -421,6 +446,30 @@ impl UnitRef {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The length filter keeps exactly the words a full list would offer at that distance.
+    #[test]
+    fn suggestion_words_near_is_the_full_list_filtered() {
+        let all = suggestion_words();
+        let len = |s: &str| s.chars().count();
+        for lengths in [(1, 1), (2, 2), (3, 5), (6, 6), (12, 12)] {
+            for limit in 0..=2 {
+                let expected: Vec<_> = all
+                    .iter()
+                    .filter(|(w, long)| {
+                        let of = if *long { lengths.1 } else { lengths.0 };
+                        len(w).abs_diff(of) <= limit
+                    })
+                    .cloned()
+                    .collect();
+                assert_eq!(
+                    suggestion_words_near(lengths, limit),
+                    expected,
+                    "{lengths:?} {limit}"
+                );
+            }
+        }
+    }
     use crate::builtins::{all_builtin_words, fold_case};
     use std::collections::{BTreeMap, BTreeSet};
 

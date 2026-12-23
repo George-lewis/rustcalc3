@@ -12,7 +12,7 @@ use super::ast::{
 use super::command;
 use super::lexer::lex;
 use super::render;
-use super::suggest::distance;
+use super::suggest::distance_within;
 use super::token::{NumberLit, Token, TokenKind};
 use crate::builtins::{self, Arity, Func, Keyword, Op};
 use crate::diag::{Diagnostic, Kind, Span};
@@ -1204,20 +1204,23 @@ fn suggestion(word: &str) -> Option<String> {
     };
     for f in builtins::Func::ALL {
         for name in f.names() {
-            consider(distance(&folded, name), name);
+            consider(distance_within(&folded, name, limit), name);
         }
     }
     for (name, _) in builtins::CONSTANTS {
-        consider(distance(&folded, name), name);
+        consider(distance_within(&folded, name, limit), name);
     }
     for (name, _) in builtins::WORD_OPS {
-        consider(distance(&folded, name), name);
+        consider(distance_within(&folded, name, limit), name);
     }
-    for (symbol, long) in table::suggestion_words() {
+    // Only the unit words that could be close enough: building every prefixed spelling for each
+    // unknown word was most of the time a script with errors took.
+    let lengths = (word.chars().count(), folded.chars().count());
+    for (symbol, long) in table::suggestion_words_near(lengths, limit) {
         if long {
-            consider(distance(&folded, &symbol), &symbol);
+            consider(distance_within(&folded, &symbol, limit), &symbol);
         } else {
-            consider(distance(word, &symbol), &symbol);
+            consider(distance_within(word, &symbol, limit), &symbol);
         }
     }
     best.map(|(_, s)| s)
