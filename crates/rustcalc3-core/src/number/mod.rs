@@ -141,6 +141,10 @@ impl Error {
                         "it needs more than {} bits of precision",
                         real::MAX_STEP_BITS
                     ),
+                    TooComplex::Size => format!(
+                        "it needs numbers of more than {} bits",
+                        real::MAX_NUMBER_BITS
+                    ),
                 };
                 format!("this value is too complex to compute ({why})")
             }

@@ -3,6 +3,22 @@
 All notable changes to rustcalc3. Versions follow [Semantic Versioning](https://semver.org/);
 before 1.0, a minor version can change behaviour.
 
+## Unreleased
+
+### Changed
+
+- Faster: exact and high-precision results are shown 2–7× sooner (`2000!` 11.2 → 1.5 ms,
+  `pi with precision 1000` 12.4 → 6.0 ms), and other work about 1.3× sooner. Big numbers now
+  use the `dashu` crates, release builds use thin LTO, and exact numbers are rounded without
+  reducing fractions.
+
+### Fixed
+
+- A computed real too large to write out, such as `31^(pi*1e12)`, crashed rustcalc3 when shown
+  or compared. It is now shown to P digits (`≈ 9.58281635e4685250941194`); comparing it with a
+  nonzero number, rounding it, taking its sine or showing it in full in another base is a *too
+  complex* error.
+
 ## 0.1.2 - 2026-12-22
 
 ### Changed

@@ -1,7 +1,7 @@
 //! Output in other bases (spec §3.2.3): `0xff`, `16'7f.8`, `≈ 2'0.0001100110011`.
 
-use super::{Ctx, Error, Number, Value, decide, real};
 use super::format::round_half_even;
+use super::{Ctx, Error, Number, Value, decide, real};
 use crate::number::big::{BigInt, Bits};
 use crate::number::big::{BigRational, Fraction};
 use num_integer::Integer;
@@ -46,7 +46,6 @@ fn floor_log(q: &BigRational, radix: u32) -> i64 {
         }
     }
 }
-
 
 /// The digits of n ≥ 0 in base `radix`, lowercase.
 fn digits_of(n: &BigInt, radix: u32) -> String {
@@ -179,13 +178,22 @@ fn place(m: &BigInt, k: u64, radix: u32) -> String {
     format!("{sign}{radix}'{int}.{frac}")
 }
 
-/// N·radix^(e − P + 1) as text.
-fn rounded_text(n: &BigInt, e: i64, precision: u32, radix: u32) -> String {
+/// N·radix^(e − P + 1) as text. A large value is written out in full; one of more than
+/// [`real::MAX_NUMBER_BITS`] bits, such as 31^(π·10^12), is too complex.
+fn rounded_text(n: &BigInt, e: i64, precision: u32, radix: u32) -> Result<String, Error> {
     let shift = e - i64::from(precision) + 1;
     if shift >= 0 {
-        integer_text(&(n * power(radix, shift.unsigned_abs())), radix)
+        // Each digit holds at least ⌊log2 radix⌋ bits.
+        let digit_bits = u64::from(radix.ilog2());
+        if shift.unsigned_abs().saturating_mul(digit_bits) > real::MAX_NUMBER_BITS {
+            return Err(Error::TooComplex(real::TooComplex::Size));
+        }
+        Ok(integer_text(
+            &(n * power(radix, shift.unsigned_abs())),
+            radix,
+        ))
     } else {
-        place(n, shift.unsigned_abs(), radix)
+        Ok(place(n, shift.unsigned_abs(), radix))
     }
 }
 
@@ -206,7 +214,7 @@ pub(crate) fn compact(
         return Ok(integer_text(&BigInt::zero(), radix));
     };
     if !scientific {
-        return Ok(rounded_text(&n, e, precision, radix));
+        return rounded_text(&n, e, precision, radix);
     }
     let digits = digits_of(&n.abs(), radix);
     let (first, rest) = digits.split_at(1);
@@ -275,7 +283,7 @@ pub(crate) fn show(x: &Number, radix: u32, precision: u32, ctx: &Ctx) -> Result<
     }
     Ok(match rounded(x, radix, precision, ctx)? {
         Some((n, e, marked)) => Shown {
-            text: rounded_text(&n, e, precision, radix),
+            text: rounded_text(&n, e, precision, radix)?,
             rounded: true,
             marked,
         },

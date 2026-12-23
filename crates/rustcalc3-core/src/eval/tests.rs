@@ -875,3 +875,31 @@ fn trigonometry_of_huge_arguments() {
     );
     assert_eq!(value(&["cos(10^80)"]), "≈ -0.9983975062");
 }
+
+/// A computed real far larger than any exact number: shown by its leading digits, and a
+/// *too complex* error (never a crash or a hang) where it would have to be written out.
+#[test]
+fn huge_computed_reals() {
+    assert_eq!(value(&["31^(pi*1e12)"]), "≈ 9.58281635e4685250941194");
+    assert_eq!(value(&["-(31^(pi*1e12))"]), "≈ -9.58281635e4685250941194");
+    assert_eq!(value(&["1/31^(pi*1e12)"]), "≈ 1.043534555e-4685250941195");
+    assert_eq!(
+        value(&["31^(tau^sqrt(255))"]),
+        "≈ 1.760498303e8307939983271"
+    );
+    for statement in [
+        "31^(pi*1e12) > 5",
+        "31^(pi*1e12) == 31^(pi*1e12)",
+        "floor(31^(pi*1e12))",
+        "sin(31^(pi*1e12))",
+        "31^(pi*1e12) to hex",
+    ] {
+        let out = eval(&[statement]);
+        assert!(
+            out.starts_with(
+                "error: this value is too complex to compute (it needs numbers of more than 16777216 bits)"
+            ),
+            "{statement}: {out}"
+        );
+    }
+}

@@ -221,7 +221,11 @@ fn exact_decimal(q: &BigRational, precision: u32, power: bool) -> Option<String>
     // trailing zero bits (10^t | m needs 2^t | m). Refuse before writing out a long m.
     let bits = m.bits();
     let zero_bits = m.trailing_zeros().map_or(0, |z| z as u64);
-    #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss, clippy::cast_sign_loss)]
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_precision_loss,
+        clippy::cast_sign_loss
+    )]
     let min_digits = ((bits.saturating_sub(1)) as f64 * std::f64::consts::LOG10_2) as u64 + 1;
     if min_digits.saturating_sub(zero_bits) > u64::from(precision) + 1 {
         return None;

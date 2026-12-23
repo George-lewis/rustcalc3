@@ -33,9 +33,11 @@ value is displayed (§3.2):
   | operations a computed real is built from (nodes, counting shared parts once) | 100,000 |
   | nesting depth of a computed real | 10,000 |
   | working precision of any single step | 262,144 bits |
+  | a computed real's value written out as an exact number (to compare it with a nonzero number, round it to an integer, take its sine, or show it in full in another base) | 16,777,216 bits, the largest `exact_bits` |
 
   An operation whose result would pass the first two limits, or a computation that would need a
-  step past the third, is a *too complex* error (§6.1). The statement fails and nothing changes
+  step past the last two, is a *too complex* error (§6.1). A value past the last limit can still
+  be shown to P digits: `31^(pi*1e12)` → `≈ 9.58281635e4685250941194`. The statement fails and nothing changes
   (§3.3). The limits are fixed within a version, so the same input always gives the same result;
   later versions MAY raise them.
 - The core MUST NOT panic, and MUST NOT overflow the stack, for any value. That includes computed

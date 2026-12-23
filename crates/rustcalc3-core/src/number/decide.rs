@@ -46,13 +46,17 @@ impl Source {
     fn enclose(&self, w: u64) -> Result<Option<(BigRational, BigRational)>, Error> {
         match self {
             Source::Exact(q) => Ok(Some((q.clone(), q.clone()))),
-            Source::Real(x) => Ok(real::enclose(x, w)?.map(|(lo, hi, e)| {
+            Source::Real(x) => {
+                let Some((lo, hi, e)) = real::enclose(x, w)? else {
+                    return Ok(None);
+                };
+                real::check_size(&lo.abs().max(hi.abs()), e).map_err(Error::TooComplex)?;
                 let scale = pow2(e);
-                (
+                Ok(Some((
                     BigRational::from_integer(lo) * &scale,
                     BigRational::from_integer(hi) * scale,
-                )
-            })),
+                )))
+            }
         }
     }
 }
@@ -103,6 +107,16 @@ fn compare_with(a: &Number, b: &Number, ctx: &Ctx, strict: bool) -> Result<Compa
         (Value::Rational(x), Value::Form(c, _)) if x.is_zero() => {
             return Ok(Comparison::exact(BigRational::zero().cmp(c)));
         }
+        (Value::Real(x), Value::Rational(y)) if y.is_zero() => {
+            return compare_real_with_zero(x, ctx, strict);
+        }
+        (Value::Rational(y), Value::Real(x)) if y.is_zero() => {
+            let c = compare_real_with_zero(x, ctx, strict)?;
+            return Ok(Comparison {
+                ordering: c.ordering.reverse(),
+                ..c
+            });
+        }
         _ => {}
     }
     let bounded = matches!(a.value, Value::Real(_)) || matches!(b.value, Value::Real(_));
@@ -142,6 +156,62 @@ fn compare_with(a: &Number, b: &Number, ctx: &Ctx, strict: bool) -> Result<Compa
                 crate::usage::session_digits_reached();
             }
             if width * &ten_n <= scale {
+                crate::usage::tolerance_reached();
+                if strict {
+                    return Err(Error::Undecidable(ctx.compare_digits));
+                }
+                return Ok(Comparison {
+                    ordering: Ordering::Equal,
+                    marked: true,
+                });
+            }
+        }
+        w *= 2;
+    }
+}
+
+/// Whether n·2^e ≤ 1, for n ≥ 0.
+fn scaled_at_most_one(n: &BigInt, e: i64) -> bool {
+    if n.is_zero() {
+        return true;
+    }
+    // n·2^e is in [2^(b−1+e), 2^(b+e)).
+    let b = i64::try_from(n.bits()).unwrap_or(i64::MAX);
+    if b.saturating_add(e) <= 0 {
+        return true;
+    }
+    if (b - 1).saturating_add(e) > 0 {
+        return false;
+    }
+    // In [1, 2): at most 1 only if it is 1.
+    *n == BigInt::one() << by((b - 1).unsigned_abs())
+}
+
+/// Compares a computed real with 0 as `compare_with` does, but on the interval's scaled
+/// integers: a value of any size, such as 31^(π·10^12), is compared without building 2^e.
+/// With 0 on one side the scale of the tolerance is 1, so the answers are the same.
+fn compare_real_with_zero(x: &Real, ctx: &Ctx, strict: bool) -> Result<Comparison, Error> {
+    let ten_n = num_traits::pow(BigInt::from(10), ctx.compare_digits as usize);
+    let session_ten = crate::usage::session_compare_digits()
+        .map(|n| num_traits::pow(BigInt::from(10), n as usize));
+    let mut w: u64 = 64;
+    loop {
+        if let Some((lo, hi, e)) = real::enclose(x, w)? {
+            if hi.is_negative() {
+                return Ok(Comparison::exact(Ordering::Less));
+            }
+            if lo.is_positive() {
+                return Ok(Comparison::exact(Ordering::Greater));
+            }
+            // The interval holds 0: do the bounds agree to N digits of 1?
+            let width = hi - lo;
+            if session_ten
+                .as_ref()
+                .is_some_and(|ten| scaled_at_most_one(&(&width * ten), e))
+            {
+                crate::usage::session_digits_reached();
+            }
+            if scaled_at_most_one(&(width * &ten_n), e) {
                 crate::usage::tolerance_reached();
                 if strict {
                     return Err(Error::Undecidable(ctx.compare_digits));

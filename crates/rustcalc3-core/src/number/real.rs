@@ -42,6 +42,23 @@ pub(crate) enum TooComplex {
     Depth,
     /// A step would need more than [`MAX_STEP_BITS`] bits.
     Precision,
+    /// A value written out exactly would need more than [`MAX_NUMBER_BITS`] bits, such as
+    /// 31^(π·10^12) compared with 5.
+    Size,
+}
+
+/// The most bits a computed real's value may take when written out as an exact number: the
+/// largest size an exact number may have (the top of the `exact_bits` range, §3.9).
+pub(crate) const MAX_NUMBER_BITS: u64 = crate::settings::EXACT_BITS.1;
+
+/// Fails if m·2^e, written out as an integer or a fraction, would need more than
+/// [`MAX_NUMBER_BITS`] bits.
+pub(crate) fn check_size(m: &BigInt, e: i64) -> Result<(), TooComplex> {
+    let bits = crate::number::big::Bits::bits(m).saturating_add(e.max(0).unsigned_abs());
+    if bits > MAX_NUMBER_BITS || e.unsigned_abs() > MAX_NUMBER_BITS {
+        return Err(TooComplex::Size);
+    }
+    Ok(())
 }
 
 /// Why evaluating a real stopped: a work limit, or the user cancelled the statement (spec
@@ -373,12 +390,14 @@ fn apply(
     scale: u64,
     f: impl Fn(&BigInt, u64) -> BigInt,
     lip: impl Fn(Rad, &BigInt, i64) -> Rad,
-) -> Ball {
+) -> Result<Ball, TooComplex> {
     let Some(r) = x.r else {
-        return Ball::unknown();
+        return Ok(Ball::unknown());
     };
     let s = i64::try_from(scale).unwrap_or(0);
-    // The input at the kernel's scale; exact when scale ≥ -e.
+    // The input at the kernel's scale; exact when scale ≥ -e. For sin of 31^(π·10^12) that is
+    // the whole integer part, too large to write out.
+    check_size(&x.m, x.e + s)?;
     let input = shift(&x.m, x.e + s);
     let input_error = if x.e + s >= 0 {
         Rad::ZERO
@@ -390,7 +409,7 @@ fn apply(
     let radius = r
         .mul(lip(r, &result, s))
         .add(Rad::normalize(u128::from(KERNEL_ULPS), -s));
-    Ball::rounded(result, -s, Some(radius), w)
+    Ok(Ball::rounded(result, -s, Some(radius), w))
 }
 
 /// |f'| ≤ 1 (sin, cos, atan).
@@ -577,7 +596,7 @@ fn evaluate(node: &Node, w: u64, ball_of: &dyn Fn(&Real) -> Ball) -> Result<Ball
                         .saturating_mul(2);
                     at_mid.shl(wide.min(MAX_STEP_BITS))
                 }
-            });
+            })?;
             Ball {
                 m: b.m,
                 e: b.e + k,
@@ -592,7 +611,7 @@ fn evaluate(node: &Node, w: u64, ball_of: &dyn Fn(&Real) -> Ball) -> Result<Ball
             let scale = kernel_scale(w, 0, a.e)?;
             // ln' = 1/x ≤ 1/lower
             let lip = recip(&l, a.e);
-            apply(&a, w, scale, fixed::ln, |_, _, _| lip)
+            apply(&a, w, scale, fixed::ln, |_, _, _| lip)?
         }
         Op::Sin(a) | Op::Cos(a) | Op::Atan(a) => {
             let a = ball_of(a);
@@ -600,9 +619,9 @@ fn evaluate(node: &Node, w: u64, ball_of: &dyn Fn(&Real) -> Ball) -> Result<Ball
             let magnitude = (bits(&a.m) + a.e).min(0);
             let scale = kernel_scale(w, magnitude, a.e)?;
             match &node.op {
-                Op::Sin(_) => apply(&a, w, scale, |x, s| fixed::sin_cos(x, s).0, one),
-                Op::Cos(_) => apply(&a, w, scale, |x, s| fixed::sin_cos(x, s).1, one),
-                _ => apply(&a, w, scale, fixed::atan, one),
+                Op::Sin(_) => apply(&a, w, scale, |x, s| fixed::sin_cos(x, s).0, one)?,
+                Op::Cos(_) => apply(&a, w, scale, |x, s| fixed::sin_cos(x, s).1, one)?,
+                _ => apply(&a, w, scale, fixed::atan, one)?,
             }
         }
     })
@@ -677,6 +696,7 @@ pub(crate) fn approx(x: &Real, p: i64) -> Result<BigInt, EvalError> {
             && r.exponent() <= p - 2
         {
             // |x − m·2^p| ≤ r + 2^(p-1) < 2^p
+            check_size(&b.m, b.e - p)?;
             return Ok(shift(&b.m, b.e - p));
         }
         w *= 2;
