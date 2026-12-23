@@ -255,8 +255,9 @@ pub(crate) enum Pin {
     Mode(UnitDisplay),
     /// `to U`: the list is U.
     Units,
-    /// `to 30 min`: shown as a multiple of `number` × the list.
-    Multiple { number: Number, text: String },
+    /// `to 30 min`: shown as a multiple of the number (written as the text) × the list. Boxed:
+    /// it is rare, and every quantity would otherwise carry its size (spec §7.6).
+    Multiple(Box<(Number, String)>),
     /// `to °C`, `to °F`.
     Temperature(UnitRef),
 }
@@ -536,7 +537,8 @@ impl Quantity {
             None => uc.mode,
             Some(Pin::Mode(m)) => *m,
             Some(Pin::Units) => UnitDisplay::Written,
-            Some(Pin::Multiple { number, text }) => {
+            Some(Pin::Multiple(multiple)) => {
+                let (number, text) = &**multiple;
                 return Ok(Shown::Multiple {
                     number: number.clone(),
                     text: text.clone(),
@@ -838,7 +840,7 @@ impl Quantity {
             return conversion_error(self, &target.display.list, &target.dim);
         }
         let pin = match multiple {
-            Some((number, text)) => Pin::Multiple { number, text },
+            Some(multiple) => Pin::Multiple(Box::new(multiple)),
             None => Pin::Units,
         };
         Ok(Self {
