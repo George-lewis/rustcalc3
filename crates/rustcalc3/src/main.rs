@@ -27,6 +27,13 @@ use style::Painter;
 #[global_allocator]
 static GLOBAL: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
 
+/// The allocator above, for `:about`.
+const ALLOCATOR: &str = if cfg!(target_env = "musl") {
+    "jemalloc"
+} else {
+    "the system allocator"
+};
+
 fn main() -> ExitCode {
     // Usage errors exit with 2, --help and --version with 0 (spec §5.2, §5.8).
     let args = cli::Args::parse();

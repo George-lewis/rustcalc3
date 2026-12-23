@@ -620,6 +620,15 @@ fn version_about_clear_reset() {
         out.contains("https://github.com/George-lewis/rustcalc3"),
         "{out}"
     );
+    // How it was built: the target and the allocator at least.
+    let built = out
+        .lines()
+        .find(|l| l.starts_with("Built "))
+        .unwrap_or_default();
+    assert!(
+        built.contains(" for ") && built.contains("allocator") || built.contains("jemalloc"),
+        "{out}"
+    );
     // With echo, as command output.
     let (out, _, _) = output(env.cmd().args(["--no-rc", "--echo", ":version"]));
     assert!(

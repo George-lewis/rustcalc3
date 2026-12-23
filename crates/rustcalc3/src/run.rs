@@ -359,15 +359,39 @@ pub(crate) fn version() -> String {
     format!("rustcalc3 {} ({details})", env!("CARGO_PKG_VERSION"))
 }
 
-/// `:about`: a short description, the version and the repository.
+/// `:about`: a short description, the version, how this program was built, and the
+/// repository.
 fn about() -> String {
     format!(
         "rustcalc3 {}: {}.\nFractions, roots and π stay exact; rounded results are marked ≈.\n\
-         Source, issues and releases: {}",
+         {}\nSource, issues and releases: {}",
         env!("CARGO_PKG_VERSION"),
         env!("CARGO_PKG_DESCRIPTION"),
+        built_with(),
         env!("CARGO_PKG_REPOSITORY"),
     )
+}
+
+/// `Built with rustc 1.100.1 for x86_64-unknown-linux-gnu: glibc 2.35 (static), the system
+/// allocator, profile-guided optimisation.`
+fn built_with() -> String {
+    let rustc = env!("RUSTCALC3_RUSTC");
+    let mut text = String::from("Built");
+    if !rustc.is_empty() {
+        text.push_str(" with ");
+        text.push_str(rustc);
+    }
+    text.push_str(" for ");
+    text.push_str(env!("RUSTCALC3_TARGET"));
+    let mut parts = vec![env!("RUSTCALC3_LIBC"), crate::ALLOCATOR];
+    if !env!("RUSTCALC3_PGO").is_empty() {
+        parts.push("profile-guided optimisation");
+    }
+    if cfg!(debug_assertions) {
+        parts.push("debug build");
+    }
+    parts.retain(|p| !p.is_empty());
+    format!("{text}: {}.", parts.join(", "))
 }
 
 /// The file that a `:load` path names: `~/` is the home folder, and a relative path starts from
