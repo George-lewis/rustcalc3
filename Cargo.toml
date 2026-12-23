@@ -19,6 +19,10 @@ unwrap_used = "deny"
 expect_used = "deny"
 panic = "deny"
 
+[profile.release]
+# Thin LTO: 5-15% faster on most workloads for about 2 s more per build.
+lto = "thin"
+
 # The profile that 'dist' will build with
 [profile.dist]
 inherits = "release"
