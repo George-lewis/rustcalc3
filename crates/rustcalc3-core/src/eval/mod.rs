@@ -20,7 +20,7 @@ use crate::units::quantity::{Quantity, UnitCtx};
 use crate::usage;
 use crate::{Compare, Config, Display, Exponent, Outcome, Rendered, Summary, UnitDisplay};
 use compile::Code;
-use rand::SeedableRng as _;
+use rand::{Rng as _, SeedableRng as _};
 use rand_chacha::ChaCha8Rng;
 use std::collections::{BTreeMap, VecDeque};
 use std::rc::Rc;
@@ -265,23 +265,32 @@ impl Env {
 pub(crate) struct State {
     pub config: Config,
     pub env: Env,
-    pub rng: ChaCha8Rng,
+    pub rng: Rng,
     /// The number of the next non-empty statement, from 1 (spec §3.5).
     pub next_statement: u64,
     /// The number of the last `:reset`, which forgot the results before it.
     pub cleared: u64,
 }
 
-fn new_rng(seed: Option<u64>) -> ChaCha8Rng {
-    match seed {
-        Some(s) => ChaCha8Rng::seed_from_u64(s),
-        None => rand::make_rng(),
+/// The session's random number generator (spec §3.7). Without a seed, it is seeded from the
+/// operating system when a statement first uses it: most sessions never do, and the seeding
+/// took 20–30 µs of every start.
+#[derive(Debug)]
+pub(crate) struct Rng(Option<ChaCha8Rng>);
+
+impl Rng {
+    fn new(seed: Option<u64>) -> Self {
+        Self(seed.map(ChaCha8Rng::seed_from_u64))
+    }
+
+    pub(crate) fn next_u64(&mut self) -> u64 {
+        self.0.get_or_insert_with(rand::make_rng).next_u64()
     }
 }
 
 impl State {
     pub(crate) fn new(config: Config) -> Self {
-        let rng = new_rng(config.seed);
+        let rng = Rng::new(config.seed);
         Self {
             config,
             env: Env::default(),
@@ -626,7 +635,7 @@ impl State {
             }
             Setting::Seed(s) => {
                 c.seed = Some(s);
-                self.rng = new_rng(Some(s));
+                self.rng = Rng::new(Some(s));
                 "seed"
             }
             Setting::ShowInputs(on) => {

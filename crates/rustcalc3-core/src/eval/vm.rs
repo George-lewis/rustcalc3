@@ -13,8 +13,6 @@ use crate::syntax::token::NumberLit;
 use crate::units::display;
 use crate::units::quantity::{self, Quantity, UnitCtx, temperature_to_kelvin};
 use num_traits::{One, Signed, ToPrimitive, Zero};
-use rand::Rng as _;
-use rand_chacha::ChaCha8Rng;
 use std::cmp::Ordering;
 use std::rc::Rc;
 
@@ -23,7 +21,7 @@ pub(crate) struct Machine<'a> {
     pub env: &'a Env,
     pub uc: UnitCtx,
     pub max_depth: u32,
-    pub rng: &'a mut ChaCha8Rng,
+    pub rng: &'a mut super::Rng,
     /// The input statement's code and source (the outermost frame).
     pub input: &'a Code,
     pub input_source: &'a str,
@@ -691,7 +689,7 @@ impl Machine<'_> {
     }
 
     /// A uniform integer in [0, n), n > 0.
-    fn below(rng: &mut ChaCha8Rng, n: &BigInt) -> BigInt {
+    fn below(rng: &mut super::Rng, n: &BigInt) -> BigInt {
         let bits = n.bits();
         loop {
             let mut r = BigInt::zero();

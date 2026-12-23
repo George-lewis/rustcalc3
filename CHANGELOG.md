@@ -14,6 +14,7 @@ before 1.0, a minor version can change behaviour.
 - Statements run on the main thread when its stack limit is big enough, which saves about
   0.2 ms at start and a thread round trip per statement. Suggestions for unknown names and
   square roots of exact numbers are faster. Built-in themes load without parsing their files.
+  Without `--seed`, the random number generator is seeded when a statement first uses it.
 - With colour off for both stdout and stderr, the config file's theme is not read, so problems
   with it give no warning (spec §5.10). A theme named with `--theme` is still checked.
 - The Linux glibc downloads link glibc statically and start about 0.45 ms sooner. The Linux
