@@ -123,3 +123,22 @@ fixed help text. On 89 argument lists, the exit codes and stdout are the same as
 | Binary | 5,425 KiB | 4,756 KiB |
 
 An empty statically linked Rust program starts in 0.372 ms on the same machine.
+
+## 2026-12-23: a bump allocator (rejected)
+
+The allocator takes 2–12% of the instructions (12% on `benches/tests_light.calc`, 3% on
+`benches/calls.calc`). The best a bump allocator could do was measured with one that never
+frees (a throwaway experiment outside the repository: `GlobalAlloc` needs `unsafe`, which the
+workspace forbids). Output was identical, but it was slower everywhere:
+
+| Plain release build | System allocator | Bump, never frees |
+|---|---|---|
+| Startup (`1+1`) | 0.84 ms | 1.10 ms |
+| `benches/calls.calc` | 187 ms | 218 ms |
+| `benches/tests_light.calc` | 32.0 ms | 38.8 ms |
+| 195 high-precision results | 57.0 ms | 84.9 ms (peak memory 4.0 → 69.2 MiB) |
+
+glibc gives a freed block back to the next request of its size, so rustcalc3 works in a few
+kilobytes that stay in the cache. Memory that is never reused misses the cache and costs a
+page fault per new page. A bump allocator that resets after each statement would bound the
+memory, but variables, `ans` and functions outlive a statement, so it would be unsound.
