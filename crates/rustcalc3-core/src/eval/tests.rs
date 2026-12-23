@@ -994,6 +994,30 @@ fn literals_follow_the_size_limit() {
     ok(run(&mut s, &["#big(1)"]));
 }
 
+/// A parameter's last read moves it off the frame: every path must still see its value.
+#[test]
+fn parameters_read_on_every_path() {
+    assert_eq!(
+        value(&[
+            "#f $x $y = if($x > 1, $x * $x + $y, $y - $x)",
+            "#f(3, 1) + #f(0, 5)",
+        ]),
+        "15"
+    );
+    assert_eq!(
+        value(&[
+            "#g $x = or(and($x > 0, $x < 10), $x == 20)",
+            "#g(5) + #g(20) + #g(11)"
+        ]),
+        "2"
+    );
+    assert_eq!(value(&["#h $x = { $a = $x + 1; $a * $x }", "#h(4)"]), "20");
+    assert_eq!(
+        value(&["#k $x = #k2($x, $x)", "#k2 $a $b = $a - $b + $a", "#k(7 m)"]),
+        "7 m"
+    );
+}
+
 /// The VM moves a `Quantity` for every value it handles, so its size is its cost: a rare,
 /// large part belongs in a box (as `Pin::Multiple`, the display and a number's form are).
 #[test]

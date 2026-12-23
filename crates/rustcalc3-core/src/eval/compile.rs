@@ -54,6 +54,9 @@ pub(crate) enum Instr {
     Literal(Literal, Span),
     Constant(Const),
     Param(usize),
+    /// The last read of a parameter on every path from here: moves it instead of copying it
+    /// (see `take_last_reads`).
+    TakeParam(usize),
     Local(usize),
     /// A session variable, without `$`.
     Global(String, Span),
@@ -142,9 +145,39 @@ pub(crate) fn body(body: &Body, params: &[String], offset: usize) -> Code {
         c.instrs.push(Instr::SetLocal(slot));
     }
     c.whole(&body.result);
+    take_last_reads(&mut c.instrs);
     Code {
         instrs: c.instrs,
         locals: c.locals.len(),
+    }
+}
+
+/// Turns each read of a parameter that no later instruction can read again into
+/// `TakeParam`, so the value is moved off the frame rather than cloned.
+///
+/// Every jump goes forward, so one pass from the end finds, for each instruction, the
+/// parameters still to be read after it on some path. Parameters past the 64th are left alone.
+fn take_last_reads(instrs: &mut [Instr]) {
+    // later[pc]: the parameters that some path from `pc` reads.
+    let mut later = vec![0u64; instrs.len() + 1];
+    for pc in (0..instrs.len()).rev() {
+        let next = |at: usize| later.get(at).copied().unwrap_or(0);
+        let after = match &instrs[pc] {
+            Instr::Jump(t) => next(*t),
+            Instr::JumpIfFalse(t, _) | Instr::AndFirst(t, _) | Instr::OrFirst(t, _) => {
+                next(pc + 1) | next(*t)
+            }
+            _ => next(pc + 1),
+        };
+        later[pc] = after;
+        if let Instr::Param(i) = instrs[pc]
+            && let Some(bit) = 1u64.checked_shl(u32::try_from(i).unwrap_or(u32::MAX))
+        {
+            if after & bit == 0 {
+                instrs[pc] = Instr::TakeParam(i);
+            }
+            later[pc] |= bit;
+        }
     }
 }
 
@@ -414,4 +447,37 @@ fn temperature_literal(e: &Expr) -> Option<(NumberLit, bool, UnitRef)> {
         return Some((lit.number.clone(), negative, only.unit.unit()));
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{BinOp, Instr, take_last_reads};
+    use crate::diag::Span;
+
+    /// `if($x, $x + $y, $y)`: `$x` is read again after the condition, so only its read in
+    /// the branch moves it; each branch's read of `$y` is its last.
+    #[test]
+    fn only_last_reads_move() {
+        let s = Span::new(0, 0);
+        let mut code = vec![
+            Instr::Param(0),
+            Instr::JumpIfFalse(6, s),
+            Instr::Param(0),
+            Instr::Param(1),
+            Instr::Binary(BinOp::Add, s),
+            Instr::Jump(7),
+            Instr::Param(1),
+            Instr::MarkBranch,
+        ];
+        take_last_reads(&mut code);
+        let reads: Vec<String> = code
+            .iter()
+            .filter_map(|i| match i {
+                Instr::Param(n) => Some(format!("read {n}")),
+                Instr::TakeParam(n) => Some(format!("take {n}")),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(reads, ["read 0", "take 0", "take 1", "take 1"]);
+    }
 }

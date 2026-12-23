@@ -55,6 +55,7 @@ fn record(
 struct Activation {
     function: Option<Rc<Function>>,
     pc: usize,
+    /// The arguments. `TakeParam` leaves 0 behind in the one it moves out.
     params: Vec<Quantity>,
     locals: Vec<Option<Quantity>>,
     /// Where this call is, in the caller's source.
@@ -400,6 +401,11 @@ impl Machine<'_> {
             &Instr::Param(i) => {
                 let frame = top_frame(frames);
                 stack.push(frame.params[i].clone());
+            }
+            &Instr::TakeParam(i) => {
+                let frame = top_frame(frames);
+                let v = std::mem::replace(&mut frame.params[i], Quantity::plain(Number::zero()));
+                stack.push(v);
             }
             &Instr::Local(i) => {
                 let frame = top_frame(frames);
