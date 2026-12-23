@@ -107,3 +107,19 @@ Notes:
 - The instrumented build for a static glibc keeps termios functions alive that the real build
   drops, and the `libc` crate links them by versioned name, which a static glibc lacks. The
   script aliases them to the plain names so that the instrumented build is static too.
+
+## 2026-12-23: option parsing without clap
+
+clap built a model of all 24 options on every start: about a third of the instructions of
+`rustcalc3 1+1` in the release build, and 670 KiB of the binary. `crates/rustcalc3/src/cli.rs`
+now parses the options itself, on top of `lexopt` (one small file, no dependencies), with a
+fixed help text. On 89 argument lists, the exit codes and stdout are the same as with clap.
+
+| Static glibc + PGO | clap | lexopt |
+|---|---|---|
+| Startup (`1+1`) | 0.594 ms | 0.516 ms |
+| `--help` | 0.646 ms | 0.449 ms |
+| Instructions for `1+1` | 387k | 250k |
+| Binary | 5,425 KiB | 4,756 KiB |
+
+An empty statically linked Rust program starts in 0.372 ms on the same machine.

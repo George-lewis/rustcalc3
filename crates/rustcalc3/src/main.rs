@@ -13,7 +13,6 @@ mod run;
 mod style;
 mod theme;
 
-use clap::Parser;
 use rustcalc3_core::text::format_note;
 use rustcalc3_core::{Config, Outcome, Session};
 use std::io::{IsTerminal, Read, Write};
