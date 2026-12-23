@@ -7,6 +7,7 @@ use crate::number::big::{BigInt, Bits, by};
 use crate::number::big::{BigRational, Fraction};
 use num_integer::Integer;
 use num_traits::{One, Signed, ToPrimitive, Zero};
+use std::sync::LazyLock;
 
 /// The result of an operation would pass the size limit of this many bits.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -169,28 +170,37 @@ pub(crate) fn exact_root(n: &BigInt, k: u64) -> Option<BigInt> {
     (num_traits::pow(root.clone(), usize::try_from(k).ok()?) == *n).then_some(root)
 }
 
-/// Small primes for trial division.
+/// Small primes for trial division, in order: those up to 97 from a table, then the rest below
+/// 2^16 from a sieve that is built once, and only when a number needs them. (The sieve was
+/// rebuilt on every call: two thirds of the time of `sqrt(2) + sqrt(3) == sqrt(5 + 2 sqrt(6))`.)
 fn small_primes() -> impl Iterator<Item = u32> {
-    const LIMIT: usize = 1 << 16;
-    let mut sieve = vec![true; LIMIT];
-    sieve[0] = false;
-    sieve[1] = false;
-    let mut i = 2;
-    while i * i < LIMIT {
-        if sieve[i] {
-            let mut j = i * i;
-            while j < LIMIT {
-                sieve[j] = false;
-                j += i;
+    const FIRST: [u32; 25] = [
+        2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89,
+        97,
+    ];
+    static REST: LazyLock<Vec<u32>> = LazyLock::new(|| {
+        const LIMIT: usize = 1 << 16;
+        let mut sieve = vec![true; LIMIT];
+        let mut i = 2;
+        while i * i < LIMIT {
+            if sieve[i] {
+                let mut j = i * i;
+                while j < LIMIT {
+                    sieve[j] = false;
+                    j += i;
+                }
             }
+            i += 1;
         }
-        i += 1;
-    }
-    sieve
+        (101..LIMIT)
+            .filter(|&p| sieve[p])
+            .filter_map(|p| u32::try_from(p).ok())
+            .collect()
+    });
+    // `flat_map` forces REST only when the table runs out.
+    FIRST
         .into_iter()
-        .enumerate()
-        .filter(|(_, prime)| *prime)
-        .filter_map(|(p, _)| u32::try_from(p).ok())
+        .chain(std::iter::once(()).flat_map(|()| REST.iter().copied()))
 }
 
 /// n = s²·k for n > 0, with k square-free as far as can be found.
@@ -330,6 +340,16 @@ pub(crate) fn decimal(digits: i64, exponent: i32) -> BigRational {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The table and the sieve together are exactly the primes below 2^16, in order.
+    #[test]
+    fn small_primes_are_the_primes_below_65536() {
+        let primes: Vec<u32> = small_primes().collect();
+        let expected: Vec<u32> = (2..1 << 16)
+            .filter(|&n| is_small_prime(u64::from(n)))
+            .collect();
+        assert_eq!(primes, expected);
+    }
 
     fn q(n: i64, d: i64) -> BigRational {
         BigRational::new(BigInt::from(n), BigInt::from(d))
