@@ -11,6 +11,8 @@ before 1.0, a minor version can change behaviour.
   `pi with precision 1000` 12.4 → 6.0 ms), and other work about 1.3× sooner. Big numbers now
   use the `dashu` crates, release builds use thin LTO, and exact numbers are rounded without
   reducing fractions.
+- The Linux glibc downloads link glibc statically and start about 0.45 ms sooner. The Linux
+  musl downloads use jemalloc, which makes heavy work 1.5–2× faster on them.
 
 ### Fixed
 

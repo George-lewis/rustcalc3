@@ -44,3 +44,34 @@ against a small one, it is 50–900 times slower than dashu's GCD.
 
 After the change, the GCD takes at most 7% of any workload. The time now goes to the series
 kernels for high-precision results and to process startup for short ones.
+
+## 2026-12-23: linking and allocators for the Linux builds
+
+Release builds compared on commit `33f2766` (all output identical). Medians of 20–100 runs,
+in one session; run-to-run noise was ±5–14%.
+
+| Workload | glibc, dynamic | glibc, static | musl + jemalloc (static) |
+|---|---|---|---|
+| Startup (`1+1`) | 1.35 ms | 0.89 ms | 1.14 ms |
+| `2000!` | 1.31 ms | 1.02 ms | 1.30 ms |
+| `pi with precision 1000` | 5.37 ms | 5.25 ms | 5.36 ms |
+| `exp(1) with precision 1000` | 8.08 ms | 7.90 ms | 8.04 ms |
+| `sqrt(2) with precision 1000` | 1.77 ms | 1.31 ms | 1.59 ms |
+| `atan(1/7) * cosh(3/5) with precision 500` | 4.38 ms | 4.06 ms | 4.39 ms |
+| `(1/3 + 1/7)^200 == (10/21)^200` | 1.27 ms | 0.92 ms | 1.19 ms |
+| `30!^(1/3) with precision 200` | 1.76 ms | 1.46 ms | 1.73 ms |
+| `benches/fib.calc` | 10.8 ms | 9.4 ms | 11.0 ms |
+| `benches/tests_light.calc` | 106 ms | 110 ms | 105 ms |
+| `benches/calls.calc` | 490 ms | 494 ms | 572 ms |
+
+Decisions taken from this:
+
+- **The Linux glibc releases link glibc statically** (`.github/build-setup.yml`): 0.3–0.45 ms
+  faster on every short run, the same on long ones. The archives carry glibc's LGPL notice
+  (`licenses/`). A static glibc still loads its NSS modules for user lookups; rustcalc3 only
+  makes one when `$HOME` is unset, to find the home folder.
+- **The musl releases use jemalloc.** musl's own allocator made heavy work 1.5–2× slower
+  (`benches/calls.calc` 888 ms, `atan·cosh` 9.7 ms). On musl, jemalloc was faster overall than
+  mimalloc 2 and 3; snmalloc needs a musl C++ compiler and rpmalloc crashed there. On glibc,
+  jemalloc, mimalloc 2 and 3, snmalloc and rpmalloc all started 0.2–0.7 ms slower than the
+  system allocator, so the glibc builds keep it.

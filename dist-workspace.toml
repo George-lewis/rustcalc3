@@ -17,3 +17,7 @@ install-path = "CARGO_HOME"
 hosting = "github"
 # Whether to install an updater program
 install-updater = false
+# Extra steps for the build jobs: static glibc on Linux
+github-build-setup = "../build-setup.yml"
+# The Linux glibc builds include glibc (LGPL-2.1): ship its notice and licence
+include = ["licenses/NOTICE-glibc.md", "licenses/LGPL-2.1.txt"]

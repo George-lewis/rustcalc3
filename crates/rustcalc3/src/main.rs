@@ -21,6 +21,13 @@ use std::path::Path;
 use std::process::ExitCode;
 use style::Painter;
 
+// musl's own allocator makes big-number work 1.5–2× slower; jemalloc brings the musl builds
+// level with glibc (docs/performance.md). glibc builds keep the system allocator, which starts
+// fastest.
+#[cfg(target_env = "musl")]
+#[global_allocator]
+static GLOBAL: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
+
 fn main() -> ExitCode {
     // Usage errors exit with 2, --help and --version with 0 (spec §5.2, §5.8).
     let args = cli::Args::parse();

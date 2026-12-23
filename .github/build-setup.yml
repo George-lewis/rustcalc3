@@ -1,0 +1,8 @@
+# Steps that dist adds to each release build job (dist-workspace.toml: github-build-setup).
+# Linux glibc builds link glibc statically: about 0.45 ms faster startup (docs/performance.md).
+# dist passes --target, so RUSTFLAGS reaches only the binary, not proc macros or build scripts.
+# (dist sets RUSTFLAGS itself, so CARGO_TARGET_<triple>_RUSTFLAGS would be ignored.)
+- name: Link glibc statically
+  if: ${{ contains(join(matrix.targets, ','), 'unknown-linux-gnu') }}
+  shell: bash
+  run: echo "RUSTFLAGS=-Ctarget-feature=+crt-static" >> "$GITHUB_ENV"

@@ -23,3 +23,6 @@ workspace = true
 [dev-dependencies]
 assert_cmd = "2.2.2"
 tempfile = "3.27.0"
+
+[target.'cfg(target_env = "musl")'.dependencies]
+tikv-jemallocator = "0.8.0"
