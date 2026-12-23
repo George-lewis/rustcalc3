@@ -98,8 +98,13 @@ line ─▶ lexer ─▶ tokens ─▶ parser ─▶ Stmt (AST, spans) ─▶ Se
   - parse depth ≤ 256 limits recursion inside one expression;
   - `max_depth` limits nesting of user calls.
 
-  Their product must fit in the stack. The CLI runs the session on a thread with an explicit
-  stack size (for example 64 MiB) that is sized for the limits. A test checks the worst case.
+  The worst case must fit in the stack. Measured, the deepest statement needs about 0.75 MiB
+  in optimized builds and 5.9 MiB in unoptimized ones; user calls and computed reals do not
+  add to it. `Session::new` runs statements on a thread of its own with a 64 MiB stack.
+  `Session::on_this_thread` runs them on the caller's thread, which must have
+  `Session::STACK_NEEDED` (2 MiB optimized, 16 MiB unoptimized). The CLI uses it when the
+  main thread's stack limit (`ulimit -s`, normally 8 MiB) allows: that saves about 0.2 ms at
+  start and a thread round trip per statement. Tests check the worst case on both.
 - **Function storage.** Each `FuncDef { params, body: Expr, source: String }` is stored in an
   `Rc`. A call clones the `Rc` before it evaluates. Then a function that redefines something
   during the statement cannot invalidate the body being evaluated. (No such statement exists

@@ -67,10 +67,15 @@ fn start(args: &cli::Args) -> u8 {
             eprintln!("{line}");
         }
     }
-    let mut session = Session::new(Config {
+    let config = Config {
         show_inputs: repl,
         ..Config::default()
-    });
+    };
+    let mut session = if main_stack_is_enough() {
+        Session::on_this_thread(config)
+    } else {
+        Session::new(config)
+    };
     // Settings given as options apply to the RC file too, and again after it, so that they
     // win over it. The values were checked when the options were parsed, so these commands
     // cannot fail.
@@ -207,4 +212,22 @@ fn interactive(session: &mut Session, file: &config::ConfigFile, painter: Painte
         &mut err,
     );
     0
+}
+
+/// True if the main thread may grow its stack to [`Session::STACK_NEEDED`], so the session can
+/// run there without a thread of its own. On Unix the main thread's stack grows up to the
+/// `RLIMIT_STACK` limit (`ulimit -s`, normally 8 MiB). Elsewhere (Windows gives 1 MiB) it is not
+/// checked, and the session starts a thread.
+fn main_stack_is_enough() -> bool {
+    #[cfg(unix)]
+    {
+        let limit = rustix::process::getrlimit(rustix::process::Resource::Stack);
+        limit
+            .current
+            .is_none_or(|bytes| bytes >= Session::STACK_NEEDED as u64)
+    }
+    #[cfg(not(unix))]
+    {
+        false
+    }
 }

@@ -215,8 +215,9 @@ pub struct Summary {
 /// A calculator session: variables, functions, settings and the random number generator
 /// (spec §3.7).
 ///
-/// Statements run on a thread that the session owns, with a stack big enough for the deepest
-/// input the spec allows (§2.6, §3.6.4). The caller's stack size does not matter.
+/// With [`Session::new`], statements run on a thread that the session owns, with a stack big
+/// enough for the deepest input the spec allows (§2.6, §3.6.4), so the caller's stack size does
+/// not matter. [`Session::on_this_thread`] runs them on the caller's thread instead.
 #[derive(Debug)]
 pub struct Session {
     config: Config,
@@ -226,11 +227,30 @@ pub struct Session {
 }
 
 impl Session {
+    /// The stack, in bytes, that a thread needs to run the statements of a
+    /// [`Session::on_this_thread`] session.
+    pub const STACK_NEEDED: usize = eval::STACK_NEEDED;
+
     #[must_use]
     pub fn new(config: Config) -> Self {
         let interrupter = Interrupter::default();
         Self {
             runner: eval::Runner::new(config.clone(), &interrupter),
+            config,
+            interrupter,
+            next_statement: 1,
+        }
+    }
+
+    /// A session that runs statements on the thread that calls it, which saves starting a
+    /// thread (about 0.15 ms). Only use it on a thread with at least [`Session::STACK_NEEDED`]
+    /// bytes of stack free: a deeply nested statement could overflow a smaller one. The session
+    /// then has to stay on that thread.
+    #[must_use]
+    pub fn on_this_thread(config: Config) -> Self {
+        let interrupter = Interrupter::default();
+        Self {
+            runner: eval::Runner::here(config.clone(), &interrupter),
             config,
             interrupter,
             next_statement: 1,

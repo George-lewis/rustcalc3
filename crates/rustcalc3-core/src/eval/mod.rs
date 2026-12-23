@@ -32,6 +32,15 @@ use std::thread;
 /// pages that are used take memory.
 const STACK_SIZE: usize = 64 * 1024 * 1024;
 
+/// The stack that the deepest statement needs, with a wide margin: measured at about 0.75 MiB
+/// in optimized builds and 5.9 MiB in unoptimized ones (`stack_probe` in the tests). Nothing
+/// else uses native recursion: computed reals use a work stack (architecture.md §3).
+pub(crate) const STACK_NEEDED: usize = if cfg!(debug_assertions) {
+    16 * 1024 * 1024
+} else {
+    2 * 1024 * 1024
+};
+
 /// A statement's result, the settings after it, and the number of the next statement.
 type Reply = (Result<Outcome, Diagnostic>, Config, u64);
 
@@ -58,7 +67,8 @@ pub(crate) enum Runner {
         replies: mpsc::Receiver<Answer>,
         thread: Option<thread::JoinHandle<()>>,
     },
-    /// If the thread cannot be started, statements run on the caller's stack.
+    /// Statements run on the caller's thread: chosen by a caller with [`STACK_NEEDED`] of stack,
+    /// or used if the thread cannot be started.
     Here(Box<State>),
 }
 
@@ -94,9 +104,14 @@ impl Runner {
                 thread: Some(thread),
             }
         } else {
-            crate::interrupt::install(interrupter.0.clone());
-            Runner::Here(Box::new(State::new(config)))
+            Runner::here(config, interrupter)
         }
+    }
+
+    /// Runs statements on the caller's thread.
+    pub(crate) fn here(config: Config, interrupter: &crate::Interrupter) -> Self {
+        crate::interrupt::install(interrupter.0.clone());
+        Runner::Here(Box::new(State::new(config)))
     }
 
     /// Runs a statement; returns its result and the settings after it.

@@ -903,3 +903,75 @@ fn huge_computed_reals() {
         );
     }
 }
+
+/// Measures the stack the deepest statements need, for `STACK_NEEDED`. Run it by hand with
+/// `RC_STACK_KB=<size>` and lower the size until the process aborts on overflow;
+/// `RC_PROBE_FILE=<file>` runs that file's lines instead.
+#[test]
+#[ignore = "a measurement: run by hand with RC_STACK_KB"]
+fn stack_probe() {
+    let kb: usize = std::env::var("RC_STACK_KB").unwrap().parse().unwrap();
+    std::thread::Builder::new()
+        .stack_size(kb * 1024)
+        .spawn(|| {
+            let n = 255;
+            let statements = [
+                format!("{}1", "-".repeat(n)),
+                format!("{}1", "sin ".repeat(n)),
+                format!("{}2", "2^".repeat(n)),
+                format!("{}1{}", "(".repeat(n), ")".repeat(n)),
+                format!("{}0{}", "#id(".repeat(n), ")".repeat(n)),
+                format!("{}0{}", "sin(".repeat(n), ")".repeat(n)),
+            ];
+            let mut state = super::State::new(Config {
+                seed: Some(0),
+                ..Config::default()
+            });
+            state.execute("#id $x = $x").unwrap();
+            let statements = match std::env::var("RC_PROBE_FILE") {
+                Ok(f) => std::fs::read_to_string(f)
+                    .unwrap()
+                    .lines()
+                    .map(String::from)
+                    .collect(),
+                Err(_) => statements.to_vec(),
+            };
+            for s in &statements {
+                let _ = state.execute(s);
+            }
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+/// A session on the caller's thread runs the deepest statements (spec §2.6) with only
+/// `Session::STACK_NEEDED` of stack.
+#[test]
+fn on_this_thread_fits_in_stack_needed() {
+    std::thread::Builder::new()
+        .stack_size(crate::Session::STACK_NEEDED)
+        .spawn(|| {
+            let n = 256;
+            let mut s = crate::Session::on_this_thread(Config {
+                seed: Some(0),
+                ..Config::default()
+            });
+            s.execute("#id $x = $x").unwrap();
+            for statement in [
+                format!("{}1", "-".repeat(n)),
+                format!("{}1", "sin ".repeat(n)),
+                format!("{}2", "2^".repeat(n - 1)),
+                format!("{}1{}", "(".repeat(n), ")".repeat(n)),
+                format!("{}0{}", "#id(".repeat(n), ")".repeat(n)),
+                format!("{}0{}", "sin(".repeat(n), ")".repeat(n)),
+            ] {
+                let _ = s.execute(&statement);
+            }
+            let deeper = format!("{}1{}", "(".repeat(n + 1), ")".repeat(n + 1));
+            assert!(s.execute(&deeper).is_err());
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
