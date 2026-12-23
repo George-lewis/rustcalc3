@@ -5,26 +5,43 @@ before 1.0, a minor version can change behaviour.
 
 ## Unreleased
 
+## 0.2.0 - 2026-12-23
+
 ### Changed
 
-- Faster: exact and high-precision results are shown 2–7× sooner (`2000!` 11.2 → 1.5 ms,
-  `pi with precision 1000` 12.4 → 6.0 ms), and other work about 1.3× sooner. Big numbers now
-  use the `dashu` crates, release builds use thin LTO, and exact numbers are rounded without
-  reducing fractions.
-- Statements run on the main thread when its stack limit is big enough, which saves about
-  0.2 ms at start and a thread round trip per statement. Suggestions for unknown names and
-  square roots of exact numbers are faster. Built-in themes load without parsing their files.
-  Without `--seed`, the random number generator is seeded when a statement first uses it.
+- Much faster. Measured against the 0.1.2 downloads for x86_64 Linux, with output identical on
+  the spec examples, the bench scripts, 6,090 statements with typos, 598 high-precision results
+  and 300 square roots (medians of 15 runs):
+
+  | Workload | 0.1.2 glibc | 0.2.0 glibc | 0.1.2 musl | 0.2.0 musl |
+  |---|---|---|---|---|
+  | Startup (`rustcalc3 1+1`) | 1.28 ms | 0.56 ms | 0.82 ms | 0.58 ms |
+  | `2000!` | 11.0 ms | 0.75 ms | 10.4 ms | 0.90 ms |
+  | `pi with precision 1000` | 12.1 ms | 2.1 ms | 11.2 ms | 2.4 ms |
+  | `exp(1) with precision 1000` | 16.7 ms | 1.4 ms | 18.0 ms | 1.8 ms |
+  | `ln(10) with precision 1000` | 37.2 ms | 3.3 ms | 75.2 ms | 3.6 ms |
+  | `sqrt(2) + sqrt(3) == sqrt(5 + 2 sqrt(6))` | 2.1 ms | 0.67 ms | 2.8 ms | 0.83 ms |
+  | `#fib(18)` | 14.0 ms | 3.0 ms | 18.5 ms | 3.2 ms |
+  | 524,287 user function calls | 600 ms | 125 ms | 915 ms | 124 ms |
+  | 1,377-statement script | 142 ms | 27 ms | 207 ms | 27 ms |
+  | 6,090 statements with typos | 1,223 ms | 199 ms | 2,537 ms | 208 ms |
+  | 260 high-precision logs, trig and roots (script) | 936 ms | 90 ms | 1,443 ms | 92 ms |
+
+  Where it comes from: big numbers use the `dashu` crates, and exact numbers are rounded
+  without reducing fractions; π, e^q, ln and atan of small exact fractions are summed by binary
+  splitting; the evaluator copies less (smaller values, literals worked out once, whole numbers
+  added without gcds); "did you mean" checks only words that can be close; statements run on
+  the main thread when its stack limit allows; built-in themes load from a table; options are
+  parsed without clap; release builds use thin LTO and profile-guided optimisation. The Linux
+  glibc downloads link glibc statically, and the musl downloads use jemalloc. Measurements of
+  each change are in `docs/performance.md`.
 - With colour off for both stdout and stderr, the config file's theme is not read, so problems
   with it give no warning (spec §5.10). A theme named with `--theme` is still checked.
-- The Linux glibc downloads link glibc statically and start about 0.45 ms sooner. The Linux
-  musl downloads use jemalloc, which makes heavy work 1.5–2× faster on them.
-- Command-line options are parsed by rustcalc3 itself instead of clap: it starts about 13%
-  sooner (0.59 → 0.52 ms) and the download is about 670 KiB smaller. Options behave as before;
-  `-h` and `--help` now print the same help, without colour, and errors are not coloured.
-- Release builds use profile-guided optimisation: user functions and scripts run 10–38%
-  faster, big-number work 5–17%. User function calls are also about 1.4× faster from changes to
-  the evaluator: smaller values, and whole numbers added without fractions.
+- `-h` and `--help` now print the same help, and help and option errors are not coloured.
+  Options themselves behave as before.
+- Without `--seed`, the random number generator is seeded when a statement first uses it.
+- The Linux glibc downloads include glibc's LGPL notice (`licenses/`), since glibc is linked
+  into them.
 
 ### Fixed
 
