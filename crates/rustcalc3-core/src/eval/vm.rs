@@ -316,6 +316,14 @@ impl Machine<'_> {
                 .pop()
                 .unwrap_or_else(|| Quantity::plain(Number::zero()))
         };
+        // The value on top, which an operation replaces with its result in place: a quantity
+        // is large, so this saves moving it off the stack and back.
+        let top = |stack: &mut Vec<Quantity>| {
+            if stack.is_empty() {
+                stack.push(Quantity::plain(Number::zero()));
+            }
+            stack.len() - 1
+        };
         match instr {
             &Instr::Literal(ref lit, span) => {
                 let mut q = Quantity::plain(num(literal(lit, &ctx), span)?);
@@ -436,12 +444,13 @@ impl Machine<'_> {
                 stack.push(v);
             }
             &Instr::Neg(span) => {
-                let v = pop(stack);
-                stack.push(qty(v.neg(&ctx), span)?);
+                let i = top(stack);
+                stack[i] = qty(stack[i].neg(&ctx), span)?;
             }
             &Instr::Binary(op, span) => {
                 let b = pop(stack);
-                let a = pop(stack);
+                let i = top(stack);
+                let a = &stack[i];
                 let r = match op {
                     BinOp::Add => a.add(&b, &uc),
                     BinOp::Sub => a.sub(&b, &uc),
@@ -453,7 +462,7 @@ impl Machine<'_> {
                 // The base of the first operand that has one (spec §3.2.3).
                 let mut r = qty(r, span)?;
                 r.base = a.base.or(b.base);
-                stack.push(r);
+                stack[i] = r;
             }
             &Instr::Factorial(span) => {
                 let v = pop(stack);
@@ -464,7 +473,8 @@ impl Machine<'_> {
             }
             &Instr::Compare(op, span) => {
                 let b = pop(stack);
-                let a = pop(stack);
+                let i = top(stack);
+                let a = &stack[i];
                 let accept: &[Ordering] = match op {
                     CmpOp::Less => &[Ordering::Less],
                     CmpOp::LessEq => &[Ordering::Less, Ordering::Equal],
@@ -473,7 +483,7 @@ impl Machine<'_> {
                     CmpOp::Equal => &[Ordering::Equal],
                     CmpOp::NotEqual => &[Ordering::Less, Ordering::Greater],
                 };
-                stack.push(qty(Quantity::compare(&a, &b, accept, &uc), span)?);
+                stack[i] = qty(Quantity::compare(a, &b, accept, &uc), span)?;
             }
             &Instr::Builtin(f, argc, span) => {
                 let arguments = stack.split_off(stack.len().saturating_sub(argc));
