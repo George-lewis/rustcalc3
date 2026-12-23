@@ -76,6 +76,60 @@ Decisions taken from this:
   jemalloc, mimalloc 2 and 3, snmalloc and rpmalloc all started 0.2–0.7 ms slower than the
   system allocator, so the glibc builds keep it.
 
+## 2026-12-23: startup, suggestions, constants and the evaluator
+
+Each change was measured against the commit before it, on plain release builds (glibc,
+dynamic), with output checked identical by `benches/compare.py` (spec inputs, bench scripts,
+6,090 statements with typos) and, from `b9dbaac`, 598 high-precision results and 300 square
+roots. Medians of 15–40 runs; the sessions differ, so compare within a row, not across rows.
+
+### Startup
+
+| Commit | Change | Measured |
+|---|---|---|
+| `31862c0` | Statements run on the main thread when `RLIMIT_STACK` allows (2 MiB release), instead of a 64 MiB thread and a channel | `1+1` 1.25 → 1.04 ms; `2000!` 1.45 → 1.30 ms; `benches/tests_light.calc` 84.5 → 61.5 ms |
+| `cd17e79` | Built-in themes come from a generated table; no theme is loaded when colour is off on both streams | `1+1` 1.03M → 0.67M instructions, 1.13 → 1.07 ms |
+| `34c2492` | The random number generator is seeded on first use, not at start | `1+1` 1.06 → 1.03 ms (static build 0.59 → 0.56 ms) |
+
+### "Did you mean" and exact square roots
+
+| Commit | Change | Measured |
+|---|---|---|
+| `efe4588` | Candidates whose length rules them out are skipped | typos 1,298 → 634 ms; `benches/tests_light.calc` 107 → 83 ms |
+| `236f0f5` | The edit distance reuses its rows and stops early; unit spellings are built only for the winner | typos 539 → 215 ms; `benches/tests_light.calc` 70 → 58 ms; one typo 1.04 → 0.93 ms |
+| `279bcc8` | The trial-division primes are a table plus a sieve built once, not a sieve per call | `sqrt(2) + sqrt(3) == sqrt(5 + 2 sqrt(6))` 4.5M → 1.5M instructions (1.56 → 1.35 ms); 300 square roots 37.7 → 13.7 ms |
+
+### Constants and series (binary splitting)
+
+| Commit | Change | Measured, `with precision 1000` unless noted |
+|---|---|---|
+| `b9dbaac` | π and ln 2 summed by binary splitting, one division at the end | `pi` 6.5 → 2.6 ms; `exp(1)` 8.1 → 6.8 ms |
+| `8f95aa8` | e^q for exact \|q\| ≤ 1 by binary splitting | `exp(1)` 6.9 → 2.0 ms; `atan(1/7) * cosh(3/5)` (500 digits) 4.3 → 2.7 ms |
+| `acefadd` | atan(p/q) for \|p/q\| ≤ 1/2 and ln(p/q) by binary splitting | `atan(1/3)` 5.5 → 2.6 ms; `ln(10)` 7.0 → 4.1 ms; `atan(1/7) * cosh(3/5)` 2.7 → 1.8 ms |
+
+### The evaluator
+
+`benches/calls.calc` makes 524,287 calls of a function that adds whole numbers;
+`benches/fib.calc` is `#fib(18)`. A profile of the first showed the time in copying values
+(a `Quantity` was 312 bytes and moved for every value), in gcds for whole-number sums, and in
+redoing per-instruction work.
+
+| Commit | Change | `calls.calc` | `fib.calc` |
+|---|---|---|---|
+| `1bce9a8` | Instructions run by reference, not cloned each time | 488 → 419 ms | 8.9 → 8.0 ms |
+| `185e88a` | Each literal's value is kept with its instruction, per `exact_bits` | 420 → 330 ms | 8.0 → 7.2 ms |
+| `5b20f8a` | The rare `to [number] units` pin is boxed: `Quantity` 312 → 192 bytes | 329 → 292 ms | 6.3 → 5.6 ms |
+| `cbd9288` | Whole numbers are added, subtracted and multiplied without gcds | 292 → 227 ms | unchanged |
+| `075a103` | Two rationals are subtracted without negating a copy | 228 → 220 ms | |
+| `72f4e56` | Operators write their result over the operand on the stack | 222 → 211 ms | |
+| `be70416` | Display units are stored only when there are some: `Quantity` → 160 bytes | 211 → 202 ms | |
+| `83b76a6` | A number's constant form (π·r, √n, ...) is boxed: `Quantity` → 112 bytes | 204 → 190 ms | |
+| `1a1f6a3` | A parameter's last read moves it instead of cloning it | 190 → 186 ms | unchanged |
+
+Boxing makes values with units or constant forms allocate; recursion on them was unchanged
+within noise. Sharing values through `Rc` was considered and not done: every arithmetic result
+is a new value, so it would add an allocation per operation to save a clone per parameter read.
+
 ## 2026-12-23: profile-guided optimisation
 
 Every release build is now built twice: first instrumented, to record which code
