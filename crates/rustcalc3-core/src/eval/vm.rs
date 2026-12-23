@@ -225,11 +225,12 @@ impl Machine<'_> {
         loop {
             let depth = frames.len();
             let frame = frames.last_mut().unwrap_or_else(|| unreachable!());
-            let code: &Code = match &frame.function {
-                Some(f) => &f.code,
-                None => self.input,
-            };
-            let Some(instr) = code.instrs.get(frame.pc).cloned() else {
+            // The running function is held by its own `Rc`, so that `step` can borrow the
+            // instruction while it changes the frames (instructions were cloned before).
+            let function = frame.function.clone();
+            let input: &Code = self.input;
+            let code: &Code = function.as_ref().map_or(input, |f| &f.code);
+            let Some(instr) = code.instrs.get(frame.pc) else {
                 // The body is done: its result is on top of the stack.
                 let returned = frames.pop();
                 if frames.is_empty() {
@@ -290,7 +291,7 @@ impl Machine<'_> {
     #[allow(clippy::too_many_lines, reason = "one arm per instruction")]
     fn step(
         &mut self,
-        instr: Instr,
+        instr: &Instr,
         depth: usize,
         frames: &mut Vec<Activation>,
         stack: &mut Vec<Quantity>,
@@ -304,33 +305,33 @@ impl Machine<'_> {
                 .unwrap_or_else(|| Quantity::plain(Number::zero()))
         };
         match instr {
-            Instr::Literal(lit, span) => {
-                let mut q = Quantity::plain(num(literal(&lit, &ctx), span)?);
+            &Instr::Literal(ref lit, span) => {
+                let mut q = Quantity::plain(num(literal(lit, &ctx), span)?);
                 // A based literal sets the output base (spec §3.2.3).
-                if let NumberLit::Based { radix, .. } = lit {
+                if let &NumberLit::Based { radix, .. } = lit {
                     q.base = Some(radix);
                 }
                 stack.push(q);
             }
-            Instr::Constant(c) => stack.push(Quantity::plain(match c {
+            &Instr::Constant(c) => stack.push(Quantity::plain(match c {
                 Const::Pi => Number::pi(),
                 Const::Tau => Number::tau(),
                 Const::E => Number::e(),
                 Const::Phi => num(Number::phi(), Span::new(0, 0))?,
                 Const::I => Number::i(),
             })),
-            Instr::Unit(u) => stack.push(Quantity::of_unit(u)),
-            Instr::Quantity(lit, units, span) => {
-                let n = num(literal(&lit, &ctx), span)?;
-                stack.push(qty(Quantity::literal(&n, units, &ctx), span)?);
+            &Instr::Unit(u) => stack.push(Quantity::of_unit(u)),
+            &Instr::Quantity(ref lit, ref units, span) => {
+                let n = num(literal(lit, &ctx), span)?;
+                stack.push(qty(Quantity::literal(&n, units.clone(), &ctx), span)?);
             }
-            Instr::Temperature {
-                number,
+            &Instr::Temperature {
+                ref number,
                 negative,
                 scale,
                 span,
             } => {
-                let mut t = num(literal(&number, &ctx), span)?;
+                let mut t = num(literal(number, &ctx), span)?;
                 if negative {
                     t = num(Number::zero().sub(&t, &ctx), span)?;
                 }
@@ -339,19 +340,19 @@ impl Machine<'_> {
                 let k = qty(k, span)?;
                 stack.push(qty(k.convert_temperature(scale), span)?);
             }
-            Instr::ConvertMode(mode) => {
+            &Instr::ConvertMode(mode) => {
                 let v = pop(stack);
                 stack.push(v.convert_mode(mode));
             }
-            Instr::ConvertUnits {
-                number,
-                units,
+            &Instr::ConvertUnits {
+                ref number,
+                ref units,
                 span,
             } => {
                 let v = pop(stack);
-                let mut target = qty(Quantity::literal(&Number::one(), units, &ctx), span)?;
+                let mut target = qty(Quantity::literal(&Number::one(), units.clone(), &ctx), span)?;
                 let multiple = match number {
-                    Some((lit, text)) => Some((num(literal(&lit, &ctx), span)?, text)),
+                    Some((lit, text)) => Some((num(literal(lit, &ctx), span)?, text.clone())),
                     None => None,
                 };
                 if let Some((n, _)) = &multiple {
@@ -359,7 +360,7 @@ impl Machine<'_> {
                 }
                 stack.push(qty(v.convert(target, multiple), span)?);
             }
-            Instr::ConvertBase(radix, span) => {
+            &Instr::ConvertBase(radix, span) => {
                 let mut v = pop(stack);
                 if !v.is_dimensionless() || !v.display.list.is_empty() {
                     return Err(Diagnostic::new(
@@ -372,15 +373,15 @@ impl Machine<'_> {
                 v.base = Some(radix);
                 stack.push(v);
             }
-            Instr::ConvertTemperature(scale, span) => {
+            &Instr::ConvertTemperature(scale, span) => {
                 let v = pop(stack);
                 stack.push(qty(v.convert_temperature(scale), span)?);
             }
-            Instr::Param(i) => {
+            &Instr::Param(i) => {
                 let frame = top_frame(frames);
                 stack.push(frame.params[i].clone());
             }
-            Instr::Local(i) => {
+            &Instr::Local(i) => {
                 let frame = top_frame(frames);
                 stack.push(
                     frame.locals[i]
@@ -388,12 +389,12 @@ impl Machine<'_> {
                         .unwrap_or_else(|| Quantity::plain(Number::zero())),
                 );
             }
-            Instr::SetLocal(i) => {
+            &Instr::SetLocal(i) => {
                 let v = pop(stack);
                 top_frame(frames).locals[i] = Some(v);
             }
-            Instr::Global(name, span) => {
-                if let Some(v) = self.env.vars.get(&name) {
+            &Instr::Global(ref name, span) => {
+                if let Some(v) = self.env.vars.get(name.as_str()) {
                     record(&mut self.inputs, frames, || format!("${name}"), v);
                     stack.push(v.clone());
                 } else {
@@ -404,29 +405,29 @@ impl Machine<'_> {
                     );
                     if name == "ans" {
                         d = d.with_hint("no result yet");
-                    } else if let Some(s) = closest(&name, self.env.vars.keys().map(String::as_str))
+                    } else if let Some(s) = closest(name, self.env.vars.keys().map(String::as_str))
                     {
                         d = d.with_hint(format!("did you mean `${s}`?"));
                     }
                     return Err(d.into());
                 }
             }
-            Instr::StatementResult(n, span) => {
+            &Instr::StatementResult(n, span) => {
                 let v = self.statement_result(n, span)?;
                 record(&mut self.inputs, frames, || format!("@{n}"), &v);
                 stack.push(v);
             }
-            Instr::Previous { back, bare, span } => {
+            &Instr::Previous { back, bare, span } => {
                 let v = self.previous(back, bare, span)?;
                 let name = || crate::syntax::render::previous_name(back, bare);
                 record(&mut self.inputs, frames, name, &v);
                 stack.push(v);
             }
-            Instr::Neg(span) => {
+            &Instr::Neg(span) => {
                 let v = pop(stack);
                 stack.push(qty(v.neg(&ctx), span)?);
             }
-            Instr::Binary(op, span) => {
+            &Instr::Binary(op, span) => {
                 let b = pop(stack);
                 let a = pop(stack);
                 let r = match op {
@@ -442,14 +443,14 @@ impl Machine<'_> {
                 r.base = a.base.or(b.base);
                 stack.push(r);
             }
-            Instr::Factorial(span) => {
+            &Instr::Factorial(span) => {
                 let v = pop(stack);
                 let n = qty(v.needs_dimensionless("fact"), span)?;
                 let mut r = Quantity::plain(num(n.factorial(&ctx), span)?);
                 r.base = v.base;
                 stack.push(r);
             }
-            Instr::Compare(op, span) => {
+            &Instr::Compare(op, span) => {
                 let b = pop(stack);
                 let a = pop(stack);
                 let accept: &[Ordering] = match op {
@@ -462,7 +463,7 @@ impl Machine<'_> {
                 };
                 stack.push(qty(Quantity::compare(&a, &b, accept, &uc), span)?);
             }
-            Instr::Builtin(f, argc, span) => {
+            &Instr::Builtin(f, argc, span) => {
                 let arguments = stack.split_off(stack.len().saturating_sub(argc));
                 let mut v = self.builtin(f, &arguments, span)?;
                 // These keep the base of the first argument that has one; the others give a
@@ -495,20 +496,20 @@ impl Machine<'_> {
                 }
                 stack.push(v);
             }
-            Instr::Call {
-                name,
+            &Instr::Call {
+                ref name,
                 argc,
                 span,
                 name_span,
                 suggest_parens,
             } => {
-                let Some(function) = self.env.funcs.get(&name).cloned() else {
+                let Some(function) = self.env.funcs.get(name.as_str()).cloned() else {
                     let mut d = Diagnostic::new(
                         Kind::UnknownFunction,
                         format!("unknown function `#{name}`"),
                         name_span,
                     );
-                    let folded = crate::builtins::fold_case(&name);
+                    let folded = crate::builtins::fold_case(name);
                     if crate::builtins::function(&folded).is_some() {
                         // `#name` is only for user functions (spec §6.1).
                         d = d.with_hint(format!(
@@ -518,8 +519,7 @@ impl Machine<'_> {
                         d = d.with_hint(format!(
                             "`{name}` is a builtin constant: write it without `#`, as `{name}`"
                         ));
-                    } else if let Some(s) =
-                        closest(&name, self.env.funcs.keys().map(String::as_str))
+                    } else if let Some(s) = closest(name, self.env.funcs.keys().map(String::as_str))
                     {
                         d = d.with_hint(format!("did you mean `#{s}`?"));
                     }
@@ -568,10 +568,10 @@ impl Machine<'_> {
                     call_span: span,
                 });
             }
-            Instr::Jump(target) => {
+            &Instr::Jump(target) => {
                 top_frame(frames).pc = target;
             }
-            Instr::JumpIfFalse(target, span) => {
+            &Instr::JumpIfFalse(target, span) => {
                 let c = pop(stack);
                 let (truth, mark) = num(c.value.truth(&ctx), span)?;
                 marks.push(mark);
@@ -579,13 +579,13 @@ impl Machine<'_> {
                     top_frame(frames).pc = target;
                 }
             }
-            Instr::MarkBranch => {
+            &Instr::MarkBranch => {
                 let mark = marks.pop().unwrap_or(false);
                 let mut v = pop(stack);
                 v.value = v.value.marked_if(mark);
                 stack.push(v);
             }
-            Instr::AndFirst(target, span) | Instr::OrFirst(target, span) => {
+            &Instr::AndFirst(target, span) | &Instr::OrFirst(target, span) => {
                 let is_and = matches!(instr, Instr::AndFirst(..));
                 let a = pop(stack);
                 let (truth, mark) = num(a.value.truth(&ctx), span)?;
@@ -597,14 +597,14 @@ impl Machine<'_> {
                     top_frame(frames).pc = target;
                 }
             }
-            Instr::LogicSecond(span) => {
+            &Instr::LogicSecond(span) => {
                 let b = pop(stack);
                 let (truth, mark) = num(b.value.truth(&ctx), span)?;
                 let first = marks.pop().unwrap_or(false);
                 let v = Number::integer(i32::from(truth)).marked_if(mark || first);
                 stack.push(Quantity::plain(v));
             }
-            Instr::Fail(kind, message, span) => {
+            &Instr::Fail(kind, ref message, span) => {
                 return Err(Diagnostic::new(kind, message, span).into());
             }
         }
