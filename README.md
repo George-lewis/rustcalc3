@@ -70,10 +70,37 @@ Exact fractions, roots and π · units with checked dimensions · variables and 
 
 ## Install
 
+### Installers
+
+The installers download a prebuilt binary of the latest release. Rust is not needed.
+
+**Linux and macOS:**
+
+```
+curl --proto '=https' --tlsv1.2 -LsSf https://github.com/George-lewis/rustcalc3/releases/latest/download/rustcalc3-installer.sh | sh
+```
+
+**Windows (PowerShell):**
+
+```
+powershell -ExecutionPolicy Bypass -c "irm https://github.com/George-lewis/rustcalc3/releases/latest/download/rustcalc3-installer.ps1 | iex"
+```
+
+The installers put the `rustcalc3` binary in `~/.cargo/bin` (`%USERPROFILE%\.cargo\bin` on
+Windows) and add that folder to your `PATH`. Open a new terminal, then run `rustcalc3 --version`
+to check the installation. To update, run the installer again.
+
+There are binaries for Linux (x86_64 and ARM64, glibc or static musl), macOS (Apple Silicon and
+Intel) and Windows (x86_64). To download one yourself, with its checksum, go to the
+[releases page](https://github.com/George-lewis/rustcalc3/releases). The changes in each release
+are in the [changelog](CHANGELOG.md).
+
+### From source
+
 rustcalc3 needs Rust 1.100 or later. Install [Rust](https://www.rust-lang.org/tools/install)
 first if you do not have it.
 
-To install the latest version from GitHub:
+To install the latest code from GitHub:
 
 ```
 cargo install --git https://github.com/George-lewis/rustcalc3 rustcalc3
@@ -88,7 +115,7 @@ cargo install --path crates/rustcalc3
 ```
 
 Both commands put the `rustcalc3` binary in `~/.cargo/bin`. Make sure that folder is on your
-`PATH`. Run `rustcalc3 --version` to check the installation.
+`PATH`.
 
 ## User guide
 
