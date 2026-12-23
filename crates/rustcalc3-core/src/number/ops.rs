@@ -150,6 +150,11 @@ impl Number {
     }
 
     pub(crate) fn sub(&self, other: &Number, ctx: &Ctx) -> Outcome {
+        // Two rationals directly, without negating a copy of `other` first.
+        if let (Value::Rational(a), Value::Rational(b)) = (&self.value, &other.value) {
+            let n = Number::rational(rat::sub(ctx.exact_bits, a, b)?);
+            return Ok(n.marked_if(self.marked || other.marked));
+        }
         self.add(&other.negate()?, ctx)
     }
 
