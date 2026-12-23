@@ -394,8 +394,12 @@ mod tests {
         if std::env::var_os("UPDATE_THEMES").is_some() {
             std::fs::write(&path, &expected).unwrap();
         }
+        // Git may check the file out with CRLF line endings (on Windows).
         assert!(
-            std::fs::read_to_string(&path).unwrap() == expected,
+            std::fs::read_to_string(&path)
+                .unwrap()
+                .replace("\r\n", "\n")
+                == expected,
             "{} is out of date: run UPDATE_THEMES=1 cargo test -p rustcalc3 built_in_styles",
             path.display()
         );

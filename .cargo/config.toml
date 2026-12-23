@@ -1,0 +1,6 @@
+[env]
+# C code built for aarch64 musl (jemalloc, on the musl targets) must inline its atomics. By
+# default GCC on aarch64 calls atomics helpers in libgcc that look up CPU features with glibc's
+# __getauxval, which musl does not have: linking fails, and jemalloc's configure then finds no
+# atomics at all. A value already set in the environment wins.
+CFLAGS_aarch64_unknown_linux_musl = "-mno-outline-atomics"

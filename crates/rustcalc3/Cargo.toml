@@ -24,6 +24,7 @@ workspace = true
 assert_cmd = "2.2.2"
 tempfile = "3.27.0"
 
+# On aarch64, jemalloc's C code needs -mno-outline-atomics (.cargo/config.toml).
 [target.'cfg(target_env = "musl")'.dependencies]
 tikv-jemallocator = "0.8.0"
 

@@ -70,7 +70,9 @@ Decisions taken from this:
   faster on every short run, the same on long ones. The archives carry glibc's LGPL notice
   (`licenses/`). A static glibc still loads its NSS modules for user lookups; rustcalc3 only
   makes one when `$HOME` is unset, to find the home folder.
-- **The musl releases use jemalloc.** musl's own allocator made heavy work 1.5–2× slower
+- **The musl releases use jemalloc.** On aarch64 its C code is built with
+  `-mno-outline-atomics` (`.cargo/config.toml`): GCC's default there calls atomics helpers in
+  libgcc that need glibc's `__getauxval`, which musl lacks. musl's own allocator made heavy work 1.5–2× slower
   (`benches/calls.calc` 888 ms, `atan·cosh` 9.7 ms). On musl, jemalloc was faster overall than
   mimalloc 2 and 3; snmalloc needs a musl C++ compiler and rpmalloc crashed there. On glibc,
   jemalloc, mimalloc 2 and 3, snmalloc and rpmalloc all started 0.2–0.7 ms slower than the
