@@ -55,7 +55,7 @@ fn inverse_series(n: u32, w: u64, alternate: bool) -> BigInt {
     // Term k is a_k/b_k · Π_{j≤k} p_j/q_j with a_k = 1, b_k = 2k + 1, p_0 = 1, q_0 = n and,
     // for k ≥ 1, p_k = ±1 and q_k = n². A run [i, j) of terms is (P, Q, B, T): P and Q are the
     // products of its p and q, B of its b, and T its sum times B·Q.
-    let mut runs: Vec<Run> = (0..terms)
+    let runs: Vec<Run> = (0..terms)
         .map(|k| {
             let p = BigInt::from(if k > 0 && alternate { -1 } else { 1 });
             let q = if k == 0 { n.clone() } else { n2.clone() };
@@ -67,6 +67,46 @@ fn inverse_series(n: u32, w: u64, alternate: bool) -> BigInt {
             }
         })
         .collect();
+    split_sum(runs, w)
+}
+
+/// exp(p/q)·2^w for |p/q| ≤ 1 and q > 0, by binary splitting of Σ (p/q)^k/k!. The error is at
+/// most one unit at scale w: with N terms, N! > 2^(w+2), the terms left out sum to less than
+/// 2/N! (|p/q| ≤ 1), half a unit, and the final division rounds.
+pub(crate) fn exp_rational(p: &BigInt, q: &BigInt, w: u64) -> BigInt {
+    // The smallest N with log₂ N! ≥ w + 2 (f64 is close enough: one more term is harmless).
+    #[allow(clippy::cast_precision_loss)]
+    let target = (w + 2) as f64 + 1.0;
+    let mut terms: u64 = 1;
+    let mut log_factorial = 0.0_f64;
+    while log_factorial < target {
+        terms += 1;
+        #[allow(clippy::cast_precision_loss)]
+        let k = terms as f64;
+        log_factorial += k.log2();
+    }
+    // Term k is Π_{j≤k} p_j/q_j with p_0 = q_0 = 1 and p_k = p, q_k = k·q: (p/q)^k / k!.
+    let runs: Vec<Run> = (0..=terms)
+        .map(|k| {
+            let (p, q) = if k == 0 {
+                (BigInt::one(), BigInt::one())
+            } else {
+                (p.clone(), q * BigInt::from(k))
+            };
+            Run {
+                t: p.clone(),
+                p,
+                q,
+                b: BigInt::one(),
+            }
+        })
+        .collect();
+    split_sum(runs, w)
+}
+
+/// T·2^w/(B·Q) for the runs merged into one: neighbouring runs are merged pairwise, level by
+/// level.
+fn split_sum(mut runs: Vec<Run>, w: u64) -> BigInt {
     while runs.len() > 1 {
         let mut merged = Vec::with_capacity(runs.len().div_ceil(2));
         let mut pairs = runs.into_iter();
@@ -367,6 +407,34 @@ mod tests {
     /// Binary splitting is within one unit at scale w of the series summed term by term with
     /// 64 more bits (whose own error is then far below a unit), for the series that π and ln 2
     /// use and others, at many precisions.
+    #[test]
+    fn exp_rational_is_within_a_unit() {
+        for (p, q) in [
+            (1, 1),
+            (-1, 1),
+            (3, 5),
+            (-3, 5),
+            (1, 2),
+            (0, 1),
+            (1, 1000),
+            (-999, 1000),
+        ] {
+            let (pb, qb) = (BigInt::from(p), BigInt::from(q));
+            for w in [1, 2, 10, 64, 100, 1000, 3500, 10_000] {
+                let split = exp_rational(&pb, &qb, w);
+                // The general kernel, given p/q exactly at 64 more bits, and its own error of a
+                // few units there.
+                let wg = w + 64;
+                let x = div_round(&(&pb << by(wg)), &qb);
+                let reference = shift(&exp(&x, wg), -64);
+                assert!(
+                    (&split - &reference).abs() <= BigInt::one(),
+                    "{p}/{q} w={w}"
+                );
+            }
+        }
+    }
+
     #[test]
     fn binary_splitting_is_within_a_unit() {
         for (n, alternate) in [(5, true), (239, true), (3, false), (2, false), (7, true)] {

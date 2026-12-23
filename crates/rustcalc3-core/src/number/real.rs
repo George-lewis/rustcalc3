@@ -412,6 +412,15 @@ fn apply(
     Ok(Ball::rounded(result, -s, Some(radius), w))
 }
 
+/// (p, q) if `x` is an exact rational p/q with |p/q| ≤ 1 and p and q of at most 64 bits.
+fn small_exponent(x: &Real) -> Option<(&BigInt, &BigInt)> {
+    let Op::Rational(r) = &x.op else {
+        return None;
+    };
+    let (p, q) = (r.numer(), r.denom());
+    (bits(p) <= 64 && bits(q) <= 64 && p.abs() <= *q).then_some((p, q))
+}
+
 /// |f'| ≤ 1 (sin, cos, atan).
 fn one(_: Rad, _: &BigInt, _: i64) -> Rad {
     Rad::pow2(0)
@@ -553,6 +562,23 @@ fn evaluate(node: &Node, w: u64, ball_of: &dyn Fn(&Real) -> Ball) -> Result<Ball
                     }
                 }
             }
+        }
+        // e^q for a small exact q, |q| ≤ 1, such as e itself: binary splitting of the series,
+        // without reducing the argument. The result is in [1/e, e], so scale w + 8 gives w
+        // significant bits.
+        Op::Exp(a) if small_exponent(a).is_some() => {
+            let Some((p, q)) = small_exponent(a) else {
+                unreachable!("checked by the guard")
+            };
+            let s = w + 8;
+            let m = fixed::exp_rational(p, q, s);
+            let si = i64::try_from(s).unwrap_or(0);
+            Ball::rounded(
+                m,
+                -si,
+                Some(Rad::normalize(u128::from(KERNEL_ULPS), -si)),
+                w,
+            )
         }
         Op::Exp(a) => {
             let a = ball_of(a);
