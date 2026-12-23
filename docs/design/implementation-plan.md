@@ -73,7 +73,8 @@ repo.
 **Write our own `number/` module**, as architecture.md already allows:
 
 - **Rationals:** `num-bigint` + `num-rational` (MIT / Apache-2.0; the same `num` that `realistic`
-  uses). Size checks before each operation (§3.1).
+  uses). Size checks before each operation (§3.1). Replaced by `dashu-int` + `dashu-ratio`
+  (MIT / Apache-2.0) on 2026-12-23, for their faster GCD: see [performance.md](../performance.md).
 - **Forms and exactness rules:** our own code, written directly from §3.1.1–§3.1.2.
 - **Computed reals:** port the approximation algorithms from `realistic`'s `Computable` (itself a
   port of Boehm's `CR`), and change two things: evaluate with an explicit work stack instead of
@@ -235,6 +236,8 @@ when its stage starts.
 | 1 | `unicode-ident` |
 | 2 | `num-bigint`, `num-traits` |
 | 3 | `num-rational`, `num-integer`; `realistic` (dev, oracle) |
+
+`num-bigint` and `num-rational` were replaced by `dashu-int` and `dashu-ratio` on 2026-12-23.
 | 4 | `rand`, `rand_chacha` |
 | 7 | `clap`, `rustyline`, `directories`, `ctrlc`, `unicode-width`; dev: `assert_cmd`, `tempfile` |
 

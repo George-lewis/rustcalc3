@@ -22,6 +22,7 @@ These documents are the source of truth for how rustcalc3 behaves; the code foll
 | [design/architecture.md](design/architecture.md) | Crate layout, pipeline, core API, dependencies |
 | [design/testing.md](design/testing.md) | How the spec becomes tests |
 | [design/implementation-plan.md](design/implementation-plan.md) | Stages for building rustcalc3 from the spec, and the number-engine findings |
+| [performance.md](performance.md) | Measured times for typical workloads, with the commits measured |
 | [open-questions.md](open-questions.md) | Decisions still to make, each with a recommendation |
 | [decisions/](decisions/) | Records of settled questions and the reasons for them |
 

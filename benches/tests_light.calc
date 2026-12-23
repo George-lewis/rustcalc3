@@ -1,0 +1,1377 @@
+{statement}: {}
+ => 
+no value: {out}
+$ans
+no result yet
+5
+#f = 2
+$x = 7
+7
+$
+:set precision 4
+1/0
+$x = 1
+$x = $x + 1/0
+if(1, 2, 1/0)
+2
+if(0, 1/0, 3)
+3
+and(0, 1/0)
+0
+or(1, 1/0)
+1
+and(2, 3)
+or(0, 0)
+not 0
+#fact $n = if($n <= 1, 1, $n × #fact($n - 1))
+#fact(20) == 2432902008176640000
+if(sin(1)^2 + cos(1)^2 == 1, 1, 2)
+≈ 1
+decided by comparing 100 digits
+{other:?}
+#hyp $a $b = $a + $b
+#hyp 3
+#hyp(3)
+#two = 2
+#two 5
+hint: write `#two()`
+{out}
+$radius = 2
+$radus
+hint: did you mean `$radius`?
+#area $r = $r
+#aera(1)
+hint: did you mean `#area`?
+#foo = { $x = #randint(1, 10); $x }
+#foo
+hint: `randint` is a builtin function: write it without `#`, as `randint(…)`
+#pi
+hint: `pi` is a builtin constant: write it without `#`, as `pi`
+#g = $k × 2
+$k = 3
+#g
+6
+#g = #h + 1
+#h = 10
+11
+#h = 1
+#h = 5
+$a = 100
+#p $a = $a + 1
+#p(1)
+#p $b = $a + $b
+101
+{ $s = 2; $s^2 }
+$t^2 where $t = 3
+9
+{ $a = 2; $b = $a + 1; $a × $b }
+#f $n = #f($n + 1)
+#f(0)
+{}^^^^^
+#inner $x = 1/$x
+#outer $y = 2 + #inner($y - 1)
+#outer(1)
+:set max_depth 10000
+#count $n = if($n == 0, 0, 1 + #count($n - 1))
+#count(9999)
+#count(10000)
+hint: check that the recursion stops
+{}0{}
+#id(
+)
+#id $x = $x
+randi(1, 1000000)
+:set seed 0
+randi(2.5, 3.5)
+randf(2, 2)
+randf(-1, 1)
+≈ 
+randi(5, 1)
+randi(1.2, 1.8)
+randf(1, 0)
+band(12, 10)
+8
+bor(12, 10)
+14
+bxor(12, 10)
+bnot 0
+-1
+band(-1, 255)
+255
+shl(1, 100) == 2^100
+shr(-1, 5)
+shr(-16, 2)
+-4
+shr(5, 1000)
+band(sqrt(4), 3)
+band(1.5, 1)
+shl(1, -1)
+shl(1, 10^9)
+$a = 1
+:unset $a $nope
+$a
+:unset $a #f
+Removed $a, #f
+#
+No functions
+:reset
+Reset
+No variables
+precision = 4
+pi
+:set display fraction
+0.75
+:set exact_bits 1024
+exact_bits = 1024
+2^1024
+:set exact_bits, or --exact-bits, to raise the limit
+:set compare strict
+sin(1)^2 + cos(1)^2 == 1
+{d}
+hint: :set compare tolerant, or --compare tolerant, to accept an approximate decision
+#f $n = if($n == 0, 0, #f($n - 1) + #f($n - 1))
+$x
+#f(3)
+1.5e-7
+:set exponent power
+exponent = power
+2^100
+2e20 m
+1/8
+2^100 with exponent e
+2^1000
+1.07×10³⁰¹
+:set exponent x
+2/3
+0.6666666667
+0.666667
+0.667
+-2/3
+-0.67
+1.071509e301
+1e301
+123456
+1.2e5
+0.000123456
+1e-4
+3 pi cm^2
+9.424777961 cm²
+9.425 cm²
+9 cm²
+3.6 km/h
+9.81 m/s^2
+9.8 m/s²
+100 degC
+100 °C
+0.000123456 m
+1.235e-4 m
+(2^1000) km/h
+1e301 km/h
+(2^1000) m
+1e301 m
+1.07e301
+3 * pi cm^2
+9.424778 cm²
+1.07e301 km/h
+0.67
+1e5
+9.42 cm²
+1/7 + 1/11
+18/77
+1/7 + 1/111
+0.152
+:set display decimal
+:set base hex
+0xff
+2^64
+0x1×16¹⁶
+3 * 2^64
+0x3×16¹⁶
+2^64 + 2^60
+16'1.1×16¹⁶
+0x10000000000000000
+1/3
+16'0.55
+16'0.555555
+-1/3
+-16'0.55
+1/4096
+0x1×16⁻³
+#f $y = $y
+6 * 7
+_
+42
+_1 + 1
+43
+_3 * 10 + _2
+12
+$a = 5
+#f $x = $x
+:vars
+_2
+sin 1
+:set precision 30
+hint: no result yet
+_5
+hint: there are only 2 results so far
+_0
+hint: `_1`, or `_`, is the last result
+_foo
+_{n}
+_{}
+only the last 1000 results are kept
+// a comment
+$r = 2
+@1 + @3
+@6 * 2
+hint: 
+no hint: {out}
+@2
+statement 2 has no result
+@4
+statement 4 has no result
+@0
+statements are numbered from 1
+@11
+this is statement 11
+@99
+this is statement 12
+@13
+@1
+`:reset` at statement 16 forgot it
+@x
+`@x` is not a statement number
+$r + 1
+:set show_inputs on
+pi * $r^2 + $r + _
+sqrt 8
+$p = pi
+_ + _2 + $p + @4
+inputs: _ = π, _2 ≈ 0.3333333333, $p = π, @4 = 2√2
+$r
+$y = ($r)
+#f $x = $x + $r
+{ $a = 3; #f($a) }
+$big = 2^100
+$big + 0
+inputs: $big ≈ 1.2676506e30
+:set show_inputs off
+:set show_inputs
+pi with precision 5
+1/0 with precision 3
+:set precision
+sqrt 2
+2/3 + 1/7 with DISPLAY Fraction, precision 3 // note
+255 with base 16
+$x = pi with precision 3
+{ $a = 2; $a * pi } with precision 3
+pi * $a where $a = 1 with precision 2
+pi with seed 3
+pi with precison 5
+pi with precision 0
+pi with precision 5,
+with precision 5
+#f $x = $x with precision 3
+(pi with precision 5) + 1
+hint: `with` and its settings go at the end
+(1 + 2i) * (3 - i)
+5 + 5i
+(1 + 2i) / (3 - i)
+0.1 + 0.7i
+(2 + 3i) - (2 + i)
+2i
+-i
+i^2
+(1 + i)^8
+16
+i^-1
+(1 + i) * (1 - i) + 1
+i * pi
+π i ≈ 3.141592654i
+3/4 i
+0.75i
+3/4 i with display fraction
+1e-20 i
+i == i
+1 + i != 1 - i
+2 == 2 + 0 i
+i > 0
+{order}
+floor(1 + i)
+i % 2
+max(1, i)
+if(i, 1, 2)
+cbrt i
+arg 0
+atan i
+{statement}
+abs(3 + 4i)
+arg(-1)
+π ≈ 3.141592654
+arg(-i)
+-π/2 ≈ -1.570796327
+re i
+im 5
+im(3 - 4i)
+sqrt(3 + 4i)
+2 + i
+sqrt(3 - 4i)
+2 - i
+sqrt(-3 + 4i)
+1 + 2i
+(3 + 4i)^0.5
+e^(i pi)
+exp(i pi / 2)
+i
+ln i
+π/2 i ≈ 1.570796327i
+i^i
+≈ 0.2078795764
+0^(1 + i)
+sin i
+≈ 1.175201194i
+cos i
+≈ 1.543080635
+sinh(i pi / 2)
+cosh(i pi)
+sin(asin(2 + i))
+≈ 2 + i
+ln(-1)
+hint: :set complex on, or with complex on, for a complex result
+{off}
+ln 0 with complex on
+hint
+:set complex on
+complex = on
+sqrt(-2)
+log(-100)
+≈ 2 + 1.364376354i
+(-4)^1.5
+cbrt(-8)
+acos 2
+:set
+complex
+:set polar angle
+polar = angle
+-1 - i
+√2∠-135° ≈ 1.414213562∠-135°
+2∠90°
+-2
+(3 + 4i) ohm
+≈ (5∠53.13010235°) Ω
+:set polar exp
+e^(π/2 i) ≈ e^(1.570796327i)
+:set polar off
+2i m
+(3000 + 4000i) m to best
+(3 + 4i) km
+re((3 + 4i) ohm)
+3 Ω
+conj((3 + 4i) ohm)
+(3 - 4i) Ω
+arg((1 + i) m)
+π/4 ≈ 0.7853981634
+(1 + i) K to degC
+{temperature}
+0x3 + 0x4 * i
+0x3 + 0x4 i
+(1/2 + i) to hex
+16'0.8 + i
+1/3 + 2/3 i
+0.33 + 0.67i
+(1/3 + 2/3 i) ohm
+(0.33 + 0.67i) Ω
+3 + 4i
+2^100 i
+1.268e30 i
+#d($n) = if($n == 0, 0, 1 + #d($n - 1))
+pi with precision 3
+precision 3
+pi with precision 10
+1/2 with precision 3
+1/3 with precision 3, polar angle
+255 with base hex
+base hex
+0xff with base hex
+1.5e-7 with exponent power
+exponent power
+2 with exponent power
+2/3 with display fraction
+display fraction
+1000 m with units best
+units best
+1 m with units best
+3 + 4i with polar exp
+polar exp
+pi with precision 3, precision 10
+sqrt(-4) with complex on
+complex on
+pi with complex on
+#d(300) with max_depth 1000
+max_depth 1000
+#d(10) with max_depth 1000
+2^70000 with exact_bits 100000
+exact_bits 100000
+2^100 with exact_bits 100000
+sin(1)^2 + cos(1)^2 == 1 with compare_digits 20
+compare_digits 20
+sqrt 2 > 1 with compare_digits 20
+1 + 1 == 2 with compare strict
+pi + 1e-80 > pi with compare_digits 60
+compare_digits 60
+pi + 1e-80 > pi with compare_digits 200
+pi + 1e-300 > pi with compare_digits 500
+compare_digits 500
+pi + 1e-300 > pi with compare strict, compare_digits 500
+compare strict, compare_digits 500
+sin(10^80) with precision 20
+≈ -0.05658992442818188003
+sin(10^100) with precision 20
+≈ -0.37237612366127668826
+cos(10^80)
+≈ -0.9983975062
+5 km/h × 3 h
+15 km
+5 m / 2 s
+2.5 m/s
+$d = 100 km
+$d / 2 h
+50 km/h
+9.81 m/s² × 70 kg
+686.7 m·kg/s²
+1/2 m
+0.5 m⁻¹
+5 m/s/s
+5 m/s²
+9.81 m/s²
+3²
+2 m × m²
+2 m³
+(4 m²)^(1/2)
+2 m
+(2 m)^3
+8 m³
+(2 m)^-1
+(2 m)^(1/2)
+^ needs powers divisible by 2, got m¹
+2^(1 m)
+^ needs a dimensionless exponent, got length
+(2 m)^pi
+5 m + 1
+cannot add length and a number without units
+1 m - 1 s
+cannot subtract time from length
+(5 °C to K) + 0
+cannot add temperature and a number without units
+give the number a unit, such as 0 K
+1 m + 1 s
+1 m/s + 1 m
+cannot add m/s and length
+2 A × 3 V
+6 A·V
+1500 m
+5 km / 1 m
+5000
+2 h + 30 min
+2.5 h
+30 min + 2 h
+150 min
+3 N/m × 0.5 m
+1.5 N
+2 km × 3 m
+0.006 km²
+sin(30°)
+0.5
+10 A × 230 V to best
+2.3 kW
+2 h + 30 min to best
+9 kiloseconds
+999.9996 m to best
+≈ 1 km
+50 s⁻¹ to best
+50 Hz
+70 kg to best
+70 kg
+1000 kg to best
+1 megagram
+5000 kg to best
+5 megagrams
+0.001 g to best
+1 mg
+16 bit to best
+2 B
+0.5 B to best
+0.5 B
+1500 B to best
+1.46484375 KiB
+1023 B to best
+1023 B
+1024 B to best
+1 KiB
+1 GB to best
+≈ 953.6743164 MiB
+8 Gibit to best
+1 GiB
+1023.9999 B to best
+≈ 1 KiB
+2^70 × 1 B to best
+1024 exbibytes
+3 m/s to best
+3 m/s
+1e40 m to best
+10000000000 quettameters
+1e-40 m to best
+1e-10 quectometers
+0 m to best
+0 m
+90° to best
+π/2 ≈ 1.570796327
+5 km/h to base
+≈ 1.388888889 m/s
+1 V to base
+1 kg·m²/(s³·A)
+2 km × 3 m to base
+6000 m²
+1 B to base
+8 bit
+:set units best
+units = best
+5 km + 300 m
+5 km to m
+:set units base
+5 km + 300 m to written
+90° to rad
+(π/2) rad ≈ 1.570796327 rad
+25π/4 × 1 m
+(25π/4) m ≈ 19.63495408 m
+0.75 m
+(3/4) m
+(1/3) × 1°
+(1/3)°
+2.5 h to 30 min
+5 × 30 min
+3/4
+45°
+50 s⁻¹
+2 m⁻¹ × 3 s⁻²
+6 m⁻¹·s⁻²
+1 kilosecond
+3 kilometers
+3 km
+2 mi/gal
+2 ohm
+2 Ω
+round(2.567 km)
+round(2.567 km to m)
+2567 m
+floor(2.5 h)
+2 h
+abs(-3 m)
+3 m
+sign(-3 m)
+max(1 km, 300 m)
+1 km
+min(1 km, 300 m)
+0.3 km
+hypot(3 m, 4 m)
+5 m
+sqrt(16 m²)
+4 m
+cbrt(8 m³)
+sqrt(4 ha)
+200 m
+if(1 m, 2 s, 3 kg)
+2 s
+1 km > 300 m
+1 km == 1000 m
+#double $x = 2 $x
+#double(3 km)
+6 km
+randi(1 km, 3 km)
+2 km
+{v}
+randf(1 m, 2 m)
+ m
+sin(1 m)
+sin needs a dimensionless argument, got length
+sqrt(2 m)
+sqrt needs even powers, got m¹
+cbrt(2 m²)
+cbrt needs powers divisible by 3, got m²
+max(1 m, 1 s)
+max needs equal dimensions, got length and time
+1 m > 1 s
+cannot compare length and time
+(2 m)!
+band(1 m, 1)
+randi(3 km, 1 km)
+randi needs a non-empty range, got [3 km, 1 km]
+3 h to 30 min
+6 × 30 min
+(5 km to m) + 1 m
+5001 m
+$a = 1 km
+$b = 500 m
+$a + $b to m
+60 mph to km/h
+96.56064 km/h
+1 GiB to MB
+1073.741824 MB
+1 mi -> ft
+5280 ft
+1 m to s
+cannot convert length to time
+1 to m
+cannot convert a number without units to length
+3 m to hex
+cannot show a value with units in another base
+30° + 15°
+30° + 1
+≈ 87.29577951°
+1 + 30°
+≈ 1.523598776
+sin(30)
+≈ -0.9880316241
+cos(60°)
+1 turn to °
+360°
+100 grad to °
+90°
+20 °C to °F
+68 °F
+-40 °F to °C
+-40 °C
+300 K to °C
+26.85 °C
+(20 °C to K) × 2
+586.3 K
+20 degC to degF
+0 K to °F
+-459.67 °F
+1 m to °C
+cannot convert length to temperature
+$t = 2 h
+$d / $t
+m
+km
+cm
+g
+kg
+mg
+s
+ms
+min
+h
+d
+wk
+yr
+A
+mA
+K
+mol
+cd
+N
+kN
+Pa
+kPa
+J
+kJ
+W
+kW
+Hz
+MHz
+V
+Ω
+kΩ
+C
+F
+µF
+T
+Wb
+H
+lm
+lx
+sr
+Gy
+kat
+L
+mL
+ha
+bar
+eV
+Wh
+kWh
+in
+ft
+mi
+lb
+oz
+gal
+mph
+psi
+bit
+B
+kB
+KiB
+°
+rad
+turn
+kiloseconds
+megagrams
+({num}/{den})
+ × π
+ × 1 {u}^{p}
+written
+best
+base
+$x = {expr} to {mode}
+ ≈ 
+$y = {exact}
+{statement} shows {shown:?}, which does not read back: {}
+$x == $y
+{} shows {:?}
+0.3
+≈ 0.6666666667
+0.00001
+≈ 1.152921505e18
+1234567890
+≈ 123456789000
+≈ 1.24101807e309
+2√2 ≈ 2.828427125
+≈ 0.8414709848
+0.25
+1e15
+0.000001
+-2.5e-8
+≈ -0.3333333333
+≈ 10000000000
+≈ 2
+≈ 4
+-7/2
+25π/4 ≈ 19.63495408
+ ≈
+π
+-π
+2π
+25π/4
+π/2
+-3√2/2
+-3√2
+3 e^2
+2 ln(2)
+π/3
+2π/3
+√2/2
+-√3/2
+e
+e^(1/2)
+e^(-1/3)
+e^-1
+e^(1/3)
+2 e^(1/3)/3
+120
+2π ≈ 6.283185307
+√6 ≈ 2.449489743
+3√2/2 ≈ 2.121320344
+1.5
+√2/2 ≈ 0.7071067812
+e^6 ≈ 403.4287935
+4
+√2 ≈ 1.414213562
+≈ 1.25992105
+e^2 ≈ 7.389056099
+2 ln(2) ≈ 1.386294361
+-ln(2) ≈ -0.6931471806
+√3 ≈ 1.732050808
+π/6 ≈ 0.5235987756
+π/3 ≈ 1.047197551
+-3
+≈ 0.1415926536
+≈ 0.3010299957
+3π/4 ≈ 2.35619449
+≈ 0.761594156
+-0.5
+e^10000000 ≈ 6.59
+{}
+e4342944
+≈ 0
+division by zero
+the divisor agrees with 0 to 100 digits
+≈ 5
+ln needs a positive argument, got 0
+sqrt needs a non-negative argument, got -4
+factorial needs a non-negative integer, got 2.5
+result would exceed 65536 bits
+asin needs an argument in [-1, 1], got 2
+tan is undefined at odd multiples of π/2
+atan2 needs a point other than (0, 0)
+cannot decide whether the two sides are equal (they agree to 100 digits)
+e^10000000 ≈ 6.59223253461843948956088613107e4342944
+e^-10000000 ≈ 1.51693678089873435758946378226e-4342945
+e^(3000001/3) ≈ 4.23319309573942672759859434382e434294
+e^1000000000000 ≈ 1.78577875159255934888089506038e434294481903
+(${} {})
+plain
+where
+block
+({style} {} [{}])
+empty
+{c:?}
+(= ${name} {})
+${p}
+(def #{name} [{}] {})
+{name} {value}
+(with {} [{}])
+, 
+(qty {} {})
+unit:{}
+${v}
+@{n}
+(group {})
+#{n}
+({name} {})
+neg
+pos
+({op} {})
+(! {s})
+(^ {} {})
++
+-
+*
+/
+%
+({op} {s} {})
+<
+<=
+>
+>=
+==
+!=
+({op} {} {})
+[{}{}]
+{} 
+(to {} {target})
+{source:?} did not parse: {d:?}
+{source:?} parsed as {}
+3!!
+(3!)!
+2^3^2
+2^(3^2)
+sin sin $x
+sin(sin($x))
+-2^2
+-(2^2)
+8 ÷ 2 × 2
+(8 ÷ 2) × 2
+1 - 2 - 3
+(1 - 2) - 3
+1 + 1 == 2
+(1 + 1) == 2
+1 km + 1 m to m
+(1 km + 1 m) to m
+-3!
+-(3!)
+2^-2^2
+2^(-(2^2))
+sin 2^2
+sin(2^2)
+sin 2 × 3
+sin(2) × 3
+sin $x!
+sin($x!)
+sin($x)^2
+(sin $x)^2
+-sin $x
+-(sin $x)
+2 × 5 % 3
+(2 × 5) % 3
+2^-1
+2^(-1)
+2^sin $x
+2^(sin $x)
+sin -$x
+sin(-$x)
+sin (1+2)^2
+(sin(1+2))^2
+2 pi
+2 × pi
+1 2 3
+(1 × 2) × 3
+2(3 + 4)
+2 × (3 + 4)
+2 sin(0) + 1
+(2 × sin(0)) + 1
+3! 2
+(3!) × 2
+1/2 4
+(1 / 2) × 4
+2 -3
+2 - 3
+sqrt 2^4 + 1
+sqrt(2^4) + 1
+sin 0 cos 0
+sin(0) × cos(0)
+5 #two
+5 × #two()
+#two + 1
+#two() + 1
+5!=120
+5 != 120
+2e - 3
+(2 × e) - 3
+(5 km/h) × (3 h)
+(5 m) ÷ (2 s)
+$d ÷ (2 h)
+(9.81 m/s²) × (70 kg)
+1 ÷ (2 m)
+$x m
+$x × m
+$d / h
+$d ÷ h
+$a + $b to km
+($a + $b) to km
+{input} should parse as {expected}
+$d to km where $d = 5000 m
+(where (to $d [km]) [($d (qty 5000 m))])
+(= $a (plain 1 []))
+#f $a $b = $a
+(def #f [$a $b] (plain $a []))
+#f(2) + $a where $a = 1
+(where (+ (#f 2) $a) [($a 1)])
+#f($a, $b) = $a
+#two() = 2
+(def #two [] (plain 2 []))
+#f($a $b) = 1
+unexpected `$b`
+#f(2) = 1
+#f($a, $a) = 1
+sin -1
+(plain (sin (neg 1)) [])
+#two - 1
+(plain (- (#two ) 1) [])
+#range($v, $th) = { $vx = $v × cos($th); $vy = $v × sin($th); $t = 2 × $vy ÷ (9.81 m/s²); $vx × $t }
+{ 5 }
+{ $a = 1; $a }
+{ ;$a = 1;; $a; }
+$x = { $a = 2; $a }
+1 + 2 +
+expected an expression
+(1 + 2
+this `(` is never closed
+1 + 2)
+unmatched `)`
+2 × pie
+unknown name `pie`
+did you mean `pi`?
+1.2.3 + 1
+malformed number `1.2.3`
+sin(1, 2)
+sin takes 1 argument, got 2
+1 < 2 < 3
+unexpected `<`
+comparisons cannot be chained
+#f x = x
+parameters must be variables
+write `$x`
+$a where $a = $b, $b = 1
+local `$b` is used before it is bound
+move the binding of $b earlier
+#f $x = $x where $x = 1
+`$x` is already a parameter
+1 where $s = 1, $s = 2
+`$s` is bound twice
+{ $a = $a + 1; $a }
+1 where $ans = 1
+$a + $b where $a = 1, $b = $a
+$x + 1 = 2
+= 5
+$a = $b = 1
+unexpected `=`
+{source}
+#f $a =
+#f $a $a = 1
+parameter `$a` is listed twice
+$ans = 1
+`$ans` cannot be assigned
+#f 2 = 1
+$ x
+a block must end with an expression
+{ $a = 1 }
+{ 1; 2 }
+this `{` is never closed
+2 × { 1 }
+{ 1 } where $a = 1
+unexpected `where`
+1 where $a = 1 where $b = 2
+{ $a = 1 where $b = 2; $a }
+}
+unexpected `}`
+1; 2
+unexpected `;`
+unexpected line break
+sin
+sin takes 1 argument, got 0
+write `sin(a)`
+atan2 1
+write `atan2(a, b)`
+max()
+max takes at least 1 argument, got 0
+band(1)
+band takes at least 2 arguments, got 1
+√(1, 2)
+sqrt takes 1 argument, got 2
+#f 1 2
+#f(1) × 2
+0XFF
+write `0xFF`
+3 kms
+did you mean `km`?
+3 metr
+did you mean `meter`?
+sni 1
+did you mean `sin`?
+x
+hex
+unknown name `hex`
+1 to foo
+unknown name `foo`
+2->3
+1 to
+1 m to km to m
+conversions cannot be chained; use parentheses
+255 to radix 37
+radix must be an integer from 2 to 36, got `37`
+255 to radix 2.5
+255 to radix
+radix must be an integer from 2 to 36, got nothing
+1 celsius to K
+5 celsius
+-40 °F
+$t = 20 °C
+#body = 37 °C
+$a where $a = 20 °F
+20 °C + 1 K
+°C is a temperature scale, not a unit, so it cannot be used in a calculation
+convert it to kelvin first: (20 °C to K)
+$t °C
+20 °C × 2
+20 °C/h to K
+1 K to °C/h
+(20 °C) to K
+5 °C to K + 0
+unexpected `+`
+`to` applies to everything before it; write (5 °C to K) to calculate with the result
+1 + -40 °F
+°F is a temperature scale, not a unit, so it cannot be used in a calculation
+convert it to kelvin first: (-40 °F to K)
+(1 + @
+1 @ 2
+sin(1, 2) @
+#f x@ = 1
+1 + 0b102
+panicked
+{e}
+{}1{}
+(
+expression is nested too deeply (limit 256)
+2^
+sin 
+max(
+√
+{head}
+1{}
++1
+2{}
+ 2
+3{}
+!
+5 m{}
+/s
+only one statement runs at a time; write {b} to run these as one block
+$x = 2; $x + 1
+{ $x = 2; $x + 1 }
+only one statement runs at a time; `;` and line breaks separate items only inside a block `{ … }`
+2 * pi * 3
+2π × 3
+-2 pi^2
+-2π²
+3 sqrt 2
+3√(2)
+2.5 tau
+2.5τ
+2 e
+1/2 pi
+1 ÷ 2 × π
+1/3 * 2 pi
+1 ÷ 3 × 2π
+2 3 pi
+2 × 3π
+2 * -pi
+2 × -π
+0xff pi
+0xff × π
+2 pi m
+2π m
+1 × 2 × 3
+(1 + 1)(2 + 2)
+(1 + 1) × (2 + 2)
+2 × sin(0) + 1
+3! × 2
+1 ÷ 2 × 4
+sin pi
+sin(π)
+√(2⁴) + 1
+√ -4
+√(-4)
+((1))
+10.
+10
+1_000
+1000
+1e3
+0xF_F
+0xFF
+16'f_f
+16'ff
+2**3
+2³
+5 ≠ 120
+1<=2
+1 ≤ 2
+2 times 3 plus 1
+2 × 3 + 1
+10 MOD 3
+10 % 3
+MAX(1,2)
+max(1, 2)
+2 ⋅ 3
+2 × 3
+ROOT 4
+√(4)
+$tax = 0.13 // HST
+$tax = 0.13
+e^1
+e¹
+3 m^2²
+3 m²^2
+2⁻¹
+--1
+(5 + 3) km
+5 kg m
+5 kg·m
+m^2
+m²
+m^-1
+m⁻¹
+km^1e3
+km¹⁰⁰⁰
+km^2.0
+km²
+km^1e20
+km^0.5
+30°**3 m
+30°³·m
+5 m pow 2
+5 m²
+5 m^+2
+$x m^2
+$x m²
+km m
+5 kilometers
+5 km
+5 hours
+5 h
+5 kiloseconds
+5 ks
+1 kiloseconds
+kilosecond
+30 °
+30°
+30 deg
+5 us
+2 ohms
+0x10 KiB
+3 min
+60 mph -> km/h
+1 TO HEX
+1 to hex
+255 to radix 7
+1 m to best
+1 Celsius to K
+1 °C to K
+#hyp $a $b = sqrt($s) / $s where $s = $a^2 + $b^2
+#hyp($a, $b) = √($s) ÷ $s where $s = $a² + $b²
+$area = π $r^2 where $r = 2.5
+$area = π × $r² where $r = 2.5
+echo of {input}
+$x = sin(2 km) where $y = 1
+=
+$y
+2.50
+.5
+1e20
+tau
+φ
+1e-7
+$b
+ohm
+#two
+5 km/h
+3 m^2
+2 kg·m
+2 m^-1
+ + 
+ - 
+ * 
+ / 
+ % 
+^
+**
+ plus 
+ == 
+ < 
+·
+{a}{op}{b}
+-{}
++{}
+{}!
+{}²
+{}⁻¹
+({})
+sin {}
+sin({})
+√{}
+#f {}
+{} to km
+{} to hex
+{} -> best
+{} to radix 7
+{} to 30 min
+{} m
+max({a}, {b})
+$x = {a}
+#f $a $b = {a}
+{a} where $c = {b}
+{{ $c = {b}; {a} }}
+{source:?} → {rendered:?} → {:?}
+{:?} → {:?}
+\PC{0,60}
+255.5 to hex
+16'ff.8
+255.5 to oct
+8'377.4
+255 to radix 16
+255 to radix 8
+0o377
+5 to radix 2
+0b101
+-255.5 to hex
+-16'ff.8
+0 to hex
+0x0
+0.1 to bin
+≈ 2'0.0001100110011
+π to hex
+≈ 16'3.243f6a888
+2^-40 to hex
+16'0.0000000001
+2^200 to hex
+0x1{}
+1295 to radix 36
+36'zz
+1/3 to hex
+≈ 16'0.5555
+2/3 to hex
+≈ 16'0.aaab
+16'ffff.f8 to hex
+≈ 0x10000
+:set precision 1
+16'0.18 to hex
+≈ 16'0.2
+16'0.28 to hex
+:set precision 2
+16'fff.8 to hex
+≈ 0x1000
+exp(1000) to hex
+≈ 0x679c8de6bb0
+{big}
+sqrt(2) to bin
+≈ 2'1.0110101
+0b1010 + 0xf
+0b11001
+2 × 0x10
+0x20
+-0x10
+0x3!
+0x6
+0x10^2
+0x100
+abs(-0x10)
+0x10
+max(1, 0x10, 0b1)
+round(0x10 / 3)
+0x5
+if(1, 0x10, 2)
+band(0xff, 0b1111)
+0xf
+0x10 > 1
+not 0x0
+sign(0x10)
+sqrt(0x10)
+fact(0x3)
+16 KiB
+0x10 × 1 m
+16 m
+$m = 255 to hex
+$m
+:set base bin
+$x = 5
+$y = 0x10
+$z = 3 m
+5 to dec
+:set base dec
+({n} / {radix}^{k})
+:set precision {precision}
+$x = {expr} to radix {radix}
+{statement}: {other:?}
+$y = {digits}
+abs($x - $y) <= abs($y) × {radix}^(1 - {precision}) + 0
+<!-- not tested -->
+CARGO_MANIFEST_DIR
+../../docs/spec
+../../README.md
+"{}"
+> 
+a transcript starts with `> `
+... 
+```
+{file_name} §{section} #{n}
+{file_name}: a fenced block is not closed
+md
+README.md
+tests/spec/pending.txt
+pending.txt:{}: expected `<stage> <id>`
+pending.txt:{}: bad stage `{stage}`
+pending.txt:{}: `{id}` is listed twice
+no transcripts found in docs/spec
+spec transcripts: {} total, {passed} passing, pending by stage: {pending_by_stage:?}
+PASSES BUT IS PENDING (remove it from pending.txt): {id}
+PENDING BUT NOT FOUND (remove it from pending.txt): {id}
+ ] => 
+ ]
+spec echoes: {} checked; syntax errors: {} checked
+README.md §"Basics" #1
+README.md §"Basics" #2
+duplicate transcript id {}
+> #f $a = {
+...     $a
+... }
+> 1/0
+helper, not a check
+heading `{heading}` not found
+06-diagnostics.md
+## 6.1 Kinds
+Kind::SPEC must list the kinds of spec §6.1, in order
+07-units.md
+## 7.10 Errors
+§7.10 kind `{kind}` is missing from §6.1
