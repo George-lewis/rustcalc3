@@ -6,7 +6,7 @@
 //! to `compare_digits` significant digits, the decision is made by the `compare` setting.
 
 use super::real::{self, Real};
-use super::{Ctx, Error, Number, Value};
+use super::{Ctx, Error, Number, Value, View};
 use crate::number::big::{BigInt, Bits, by};
 use crate::number::big::{BigRational, Fraction};
 use num_traits::{One, Signed, ToPrimitive, Zero};
@@ -36,8 +36,8 @@ enum Source {
 
 impl Source {
     fn of(n: &Number) -> Result<Self, Error> {
-        Ok(match &n.value {
-            Value::Rational(q) => Source::Exact(q.clone()),
+        Ok(match n.view() {
+            View::Rational(q) => Source::Exact(q.clone()),
             _ => Source::Real(n.to_real()?),
         })
     }
@@ -95,22 +95,22 @@ pub(crate) fn compare_tolerant(a: &Number, b: &Number, ctx: &Ctx) -> Result<Comp
 
 fn compare_with(a: &Number, b: &Number, ctx: &Ctx, strict: bool) -> Result<Comparison, Error> {
     // Exact shortcuts.
-    match (&a.value, &b.value) {
-        (Value::Rational(x), Value::Rational(y)) => return Ok(Comparison::exact(x.cmp(y))),
-        (Value::Form(c1, k1), Value::Form(c2, k2)) if k1 == k2 => {
+    match (a.view(), b.view()) {
+        (View::Rational(x), View::Rational(y)) => return Ok(Comparison::exact(x.cmp(y))),
+        (View::Form(c1, k1), View::Form(c2, k2)) if k1 == k2 => {
             // Every constant is positive.
             return Ok(Comparison::exact(c1.cmp(c2)));
         }
-        (Value::Form(c, _), Value::Rational(y)) if y.is_zero() => {
+        (View::Form(c, _), View::Rational(y)) if y.is_zero() => {
             return Ok(Comparison::exact(c.cmp(&BigRational::zero())));
         }
-        (Value::Rational(x), Value::Form(c, _)) if x.is_zero() => {
+        (View::Rational(x), View::Form(c, _)) if x.is_zero() => {
             return Ok(Comparison::exact(BigRational::zero().cmp(c)));
         }
-        (Value::Real(x), Value::Rational(y)) if y.is_zero() => {
+        (View::Real(x), View::Rational(y)) if y.is_zero() => {
             return compare_real_with_zero(x, ctx, strict);
         }
-        (Value::Rational(y), Value::Real(x)) if y.is_zero() => {
+        (View::Rational(y), View::Real(x)) if y.is_zero() => {
             let c = compare_real_with_zero(x, ctx, strict)?;
             return Ok(Comparison {
                 ordering: c.ordering.reverse(),
@@ -246,11 +246,11 @@ pub(crate) fn floor(x: &Number, ctx: &Ctx) -> Result<(BigInt, bool), Error> {
 
 /// The integer x is equal to, if it is one; and whether that was decided approximately.
 pub(crate) fn integer(x: &Number, ctx: &Ctx) -> Result<Option<(BigInt, bool)>, Error> {
-    match &x.value {
-        Value::Rational(q) => Ok(q.is_integer().then(|| (q.to_integer(), false))),
+    match x.view() {
+        View::Rational(q) => Ok(q.is_integer().then(|| (q.to_integer(), false))),
         // A form is irrational, and a complex number is not real.
-        Value::Form(..) | Value::Complex(_) => Ok(None),
-        Value::Real(_) => {
+        View::Form(..) | View::Complex(_) => Ok(None),
+        View::Real(_) => {
             let n = nearest(x)?;
             let c = compare(x, &Number::integer(n.clone()), ctx)?;
             Ok((c.ordering == Ordering::Equal).then_some((n, c.marked)))

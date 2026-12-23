@@ -2,7 +2,7 @@
 
 use super::decide;
 use super::real;
-use super::{Constant, Ctx, Error, Number, Value};
+use super::{Constant, Ctx, Error, Number, Value, View};
 use crate::number::big::{BigInt, Bits};
 use crate::number::big::{BigRational, Fraction};
 use num_integer::Integer;
@@ -433,8 +433,8 @@ pub(crate) fn parts(x: &Number, style: Style, ctx: &Ctx) -> Result<Parts, Error>
         approx,
         marked,
     };
-    match &x.value {
-        Value::Rational(q) => {
+    match x.view() {
+        View::Rational(q) => {
             if style.fraction && !x.marked {
                 return Ok(only(Some(q.to_string()), None, false));
             }
@@ -449,15 +449,15 @@ pub(crate) fn parts(x: &Number, style: Style, ctx: &Ctx) -> Result<Parts, Error>
             let (d, marked) = rounded_decimal(x, style, ctx)?;
             Ok(only(None, Some(d), marked))
         }
-        Value::Form(c, k) => {
+        View::Form(c, k) => {
             let (d, marked) = rounded_decimal(x, style, ctx)?;
             Ok(only(Some(form_text(c, k)), Some(d), marked))
         }
-        Value::Real(_) => {
+        View::Real(_) => {
             let (d, marked) = rounded_decimal(x, style, ctx)?;
             Ok(only(None, Some(d), marked))
         }
-        Value::Complex(_) => super::complex::parts(x, style, ctx),
+        View::Complex(_) => super::complex::parts(x, style, ctx),
     }
 }
 
@@ -472,13 +472,13 @@ pub(crate) fn result(x: &Number, style: Style, ctx: &Ctx) -> Result<(String, boo
 /// A short rendering for messages: `got -4`, `got 2.5`, `got 2√2`, `got ≈ 0.8414709848`.
 pub(crate) fn brief(x: &Number, ctx: &Ctx) -> String {
     let style = Style::default();
-    match &x.value {
-        Value::Rational(q) => {
+    match x.view() {
+        View::Rational(q) => {
             exact_decimal(q, style.precision, style.power).unwrap_or_else(|| q.to_string())
         }
-        Value::Form(c, k) => form_text(c, k),
-        Value::Real(_) => rounded_decimal(x, style, ctx)
+        View::Form(c, k) => form_text(c, k),
+        View::Real(_) => rounded_decimal(x, style, ctx)
             .map_or_else(|_| "a computed value".to_owned(), |(d, _)| format!("≈ {d}")),
-        Value::Complex(_) => super::complex::brief(x, ctx),
+        View::Complex(_) => super::complex::brief(x, ctx),
     }
 }

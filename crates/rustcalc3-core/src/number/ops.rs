@@ -9,7 +9,7 @@ use super::form::{self, Constant, TableValue};
 use super::format;
 use super::rational::{self as rat, exact_root};
 use super::real::{self, Real};
-use super::{Ctx, Error, Number, Outcome, Value};
+use super::{Ctx, Error, Number, Outcome, Value, View};
 use crate::number::big::BigInt;
 use crate::number::big::{BigRational, Fraction};
 use num_integer::Integer;
@@ -68,12 +68,12 @@ impl Number {
     }
 
     fn table_value(&self) -> Option<TableValue> {
-        match &self.value {
-            Value::Rational(c) => Some(TableValue {
+        match self.view() {
+            View::Rational(c) => Some(TableValue {
                 coefficient: c.clone(),
                 root: 1,
             }),
-            Value::Form(c, Constant::Sqrt(n)) if *n == BigInt::from(2) || *n == BigInt::from(3) => {
+            View::Form(c, Constant::Sqrt(n)) if *n == BigInt::from(2) || *n == BigInt::from(3) => {
                 Some(TableValue {
                     coefficient: c.clone(),
                     root: n.to_u8().unwrap_or(0),
@@ -93,9 +93,9 @@ impl Number {
 
     /// t if this is tπ (or 0, with t = 0).
     fn pi_multiple(&self) -> Option<BigRational> {
-        match &self.value {
-            Value::Rational(r) if r.is_zero() => Some(BigRational::zero()),
-            Value::Form(c, Constant::Pi) => Some(c.clone()),
+        match self.view() {
+            View::Rational(r) if r.is_zero() => Some(BigRational::zero()),
+            View::Form(c, Constant::Pi) => Some(c.clone()),
             _ => None,
         }
     }
@@ -104,25 +104,25 @@ impl Number {
 
     #[must_use]
     pub(crate) fn neg(&self) -> Number {
-        let value = match &self.value {
-            Value::Rational(r) => Value::Rational(-r),
-            Value::Form(c, k) => Value::Form(-c, k.clone()),
-            Value::Real(x) => match real::neg(x) {
+        let value = match self.view() {
+            View::Rational(r) => Value::Rational(-r),
+            View::Form(c, k) => Value::Form(Box::new((-c, k.clone()))),
+            View::Real(x) => match real::neg(x) {
                 Ok(n) => Value::Real(n),
                 // Negating a value at the depth limit: wrap it as 0 − x instead is no better,
                 // so multiply by −1 at the same depth as an addition would.
                 Err(_) => Value::Real(x.clone()),
             },
-            Value::Complex(_) => return self.c_neg(),
+            View::Complex(_) => return self.c_neg(),
         };
         Number::new(value, self.marked)
     }
 
     /// −x, failing at the work limits.
     fn negate(&self) -> Outcome {
-        match &self.value {
-            Value::Real(x) => Ok(Number::from_real(real::neg(x)?, self.marked)),
-            Value::Complex(_) => {
+        match self.view() {
+            View::Real(x) => Ok(Number::from_real(real::neg(x)?, self.marked)),
+            View::Complex(_) => {
                 let (a, b) = self.re_im();
                 Ok(Number::complex(a.negate()?, b.negate()?))
             }
@@ -135,13 +135,13 @@ impl Number {
             return self.c_add(other, ctx);
         }
         let mark = self.marked || other.marked;
-        let n = match (&self.value, &other.value) {
-            (Value::Rational(a), Value::Rational(b)) => {
+        let n = match (self.view(), other.view()) {
+            (View::Rational(a), View::Rational(b)) => {
                 Number::rational(rat::add(ctx.exact_bits, a, b)?)
             }
-            (Value::Rational(a), _) if a.is_zero() => other.clone(),
-            (_, Value::Rational(b)) if b.is_zero() => self.clone(),
-            (Value::Form(c1, k1), Value::Form(c2, k2)) if k1 == k2 => {
+            (View::Rational(a), _) if a.is_zero() => other.clone(),
+            (_, View::Rational(b)) if b.is_zero() => self.clone(),
+            (View::Form(c1, k1), View::Form(c2, k2)) if k1 == k2 => {
                 Number::form(rat::add(ctx.exact_bits, c1, c2)?, k1.clone())
             }
             _ => Number::real(real::add(&self.to_real()?, &other.to_real()?)?),
@@ -164,13 +164,13 @@ impl Number {
         }
         let mark = self.marked || other.marked;
         let limit = ctx.exact_bits;
-        let n = match (&self.value, &other.value) {
-            (Value::Rational(a), Value::Rational(b)) => Number::rational(rat::mul(limit, a, b)?),
-            (Value::Rational(a), _) | (_, Value::Rational(a)) if a.is_zero() => Number::zero(),
-            (Value::Rational(a), Value::Form(c, k)) | (Value::Form(c, k), Value::Rational(a)) => {
+        let n = match (self.view(), other.view()) {
+            (View::Rational(a), View::Rational(b)) => Number::rational(rat::mul(limit, a, b)?),
+            (View::Rational(a), _) | (_, View::Rational(a)) if a.is_zero() => Number::zero(),
+            (View::Rational(a), View::Form(c, k)) | (View::Form(c, k), View::Rational(a)) => {
                 Number::form(rat::mul(limit, a, c)?, k.clone())
             }
-            (Value::Form(c1, Constant::Sqrt(n)), Value::Form(c2, Constant::Sqrt(m))) => {
+            (View::Form(c1, Constant::Sqrt(n)), View::Form(c2, Constant::Sqrt(m))) => {
                 // √n·√m = g·√(n/g · m/g), g = gcd(n, m); n and m are square-free.
                 let g = n.gcd(m);
                 let rest = (n / &g) * (m / &g);
@@ -181,13 +181,11 @@ impl Number {
                     Number::form(c, Constant::Sqrt(rest))
                 }
             }
-            (Value::Form(c1, Constant::Exp(r1)), Value::Form(c2, Constant::Exp(r2))) => {
-                Number::form(
-                    rat::mul(limit, c1, c2)?,
-                    Constant::Exp(rat::add(limit, r1, r2)?),
-                )
-            }
-            (Value::Rational(a), Value::Real(x)) | (Value::Real(x), Value::Rational(a))
+            (View::Form(c1, Constant::Exp(r1)), View::Form(c2, Constant::Exp(r2))) => Number::form(
+                rat::mul(limit, c1, c2)?,
+                Constant::Exp(rat::add(limit, r1, r2)?),
+            ),
+            (View::Rational(a), View::Real(x)) | (View::Real(x), View::Rational(a))
                 if a.is_one() =>
             {
                 Number::real(x.clone())
@@ -209,16 +207,16 @@ impl Number {
     /// 1/x, for x ≠ 0.
     fn reciprocal(&self, ctx: &Ctx) -> Outcome {
         let limit = ctx.exact_bits;
-        let n = match &self.value {
-            Value::Rational(a) => Number::rational(rat::div(limit, &BigRational::one(), a)?),
-            Value::Form(c, Constant::Sqrt(n)) => {
+        let n = match self.view() {
+            View::Rational(a) => Number::rational(rat::div(limit, &BigRational::one(), a)?),
+            View::Form(c, Constant::Sqrt(n)) => {
                 // 1/(c√n) = √n/(c·n)
                 Number::form(
                     rat::div(limit, &BigRational::one(), &rat::mul(limit, c, &int(n))?)?,
                     Constant::Sqrt(n.clone()),
                 )
             }
-            Value::Form(c, Constant::Exp(r)) => {
+            View::Form(c, Constant::Exp(r)) => {
                 Number::form(rat::div(limit, &BigRational::one(), c)?, Constant::Exp(-r))
             }
             _ => Number::real(real::inv(&self.to_real()?)?),
@@ -236,15 +234,15 @@ impl Number {
             return Ok(self.c_div(other, ctx)?.marked_if(mark));
         }
         let limit = ctx.exact_bits;
-        let n = match (&self.value, &other.value) {
-            (Value::Rational(a), Value::Rational(b)) => {
+        let n = match (self.view(), other.view()) {
+            (View::Rational(a), View::Rational(b)) => {
                 Number::rational(rat::div(limit, a, b)?).marked_if(self.marked || other.marked)
             }
-            (Value::Form(c, k), Value::Rational(b)) => {
+            (View::Form(c, k), View::Rational(b)) => {
                 Number::form(rat::div(limit, c, b)?, k.clone())
                     .marked_if(self.marked || other.marked)
             }
-            (Value::Form(c1, k1), Value::Form(c2, k2)) if k1 == k2 => {
+            (View::Form(c1, k1), View::Form(c2, k2)) if k1 == k2 => {
                 Number::rational(rat::div(limit, c1, c2)?).marked_if(self.marked || other.marked)
             }
             _ => self.mul(&other.reciprocal(ctx)?, ctx)?,
@@ -273,9 +271,9 @@ impl Number {
             return self.c_pow(exponent, ctx);
         }
         let mark = self.marked || exponent.marked;
-        let n = match &exponent.value {
-            Value::Rational(e) if e.is_integer() => self.pow_int(e.numer(), ctx)?,
-            Value::Rational(e) => self.pow_fraction(e, ctx)?,
+        let n = match exponent.view() {
+            View::Rational(e) if e.is_integer() => self.pow_int(e.numer(), ctx)?,
+            View::Rational(e) => self.pow_fraction(e, ctx)?,
             _ => self.pow_general(exponent, ctx)?,
         };
         Ok(n.marked_if(mark))
@@ -289,12 +287,12 @@ impl Number {
         if k.is_one() {
             return Ok(self.clone());
         }
-        let n = match &self.value {
-            Value::Rational(a) => match rat::pow(limit, a, k)? {
+        let n = match self.view() {
+            View::Rational(a) => match rat::pow(limit, a, k)? {
                 Some(r) => Number::rational(r),
                 None => return Err(Error::domain("division by zero")),
             },
-            Value::Form(c, Constant::Sqrt(m)) => {
+            View::Form(c, Constant::Sqrt(m)) => {
                 // (c√m)^k = c^k · m^⌊k/2⌋ · √m^(k mod 2)
                 let ck = rat::pow(limit, c, k)?.unwrap_or_default();
                 let (half, odd) = k.div_mod_floor(&BigInt::from(2));
@@ -306,7 +304,7 @@ impl Number {
                     Number::form(coefficient, Constant::Sqrt(m.clone()))
                 }
             }
-            Value::Form(c, Constant::Exp(r)) => Number::form(
+            View::Form(c, Constant::Exp(r)) => Number::form(
                 rat::pow(limit, c, k)?.unwrap_or_default(),
                 Constant::Exp(rat::mul(limit, r, &int(k))?),
             ),
@@ -372,9 +370,9 @@ impl Number {
             }
             Ordering::Greater => {}
         }
-        let n = match &self.value {
-            Value::Rational(a) => pow_rational(limit, a, e)?,
-            Value::Form(c, Constant::Exp(r)) => match exact_power(limit, c, e)? {
+        let n = match self.view() {
+            View::Rational(a) => pow_rational(limit, a, e)?,
+            View::Form(c, Constant::Exp(r)) => match exact_power(limit, c, e)? {
                 Some(ce) => Number::form(ce, Constant::Exp(rat::mul(limit, r, e)?)),
                 None => self.pow_real(&Number::rational(e.clone()), ctx)?,
             },
@@ -427,9 +425,9 @@ impl Number {
             Ordering::Equal => return Ok(Number::zero().marked_if(self.marked || s.marked)),
             Ordering::Greater => {}
         }
-        let n = match &self.value {
-            Value::Rational(a) => sqrt_rational(limit, a)?,
-            Value::Form(c, Constant::Exp(r)) => match exact_power(limit, c, &q(1, 2))? {
+        let n = match self.view() {
+            View::Rational(a) => sqrt_rational(limit, a)?,
+            View::Form(c, Constant::Exp(r)) => match exact_power(limit, c, &q(1, 2))? {
                 Some(root) => {
                     Number::form(root, Constant::Exp(r / BigRational::from_integer(2.into())))
                 }
@@ -451,12 +449,12 @@ impl Number {
             Ordering::Greater => {}
         }
         let third = q(1, 3);
-        let n = match &self.value {
-            Value::Rational(a) => match exact_power(limit, a, &third)? {
+        let n = match self.view() {
+            View::Rational(a) => match exact_power(limit, a, &third)? {
                 Some(r) => Number::rational(r),
                 None => Number::real(real_power(&real::rational(a.clone()), &third)?),
             },
-            Value::Form(c, Constant::Exp(r)) => match exact_power(limit, c, &third)? {
+            View::Form(c, Constant::Exp(r)) => match exact_power(limit, c, &third)? {
                 Some(root) => Number::form(root, Constant::Exp(r * &third)),
                 None => Number::real(real_power(&self.to_real()?, &third)?),
             },
@@ -479,10 +477,10 @@ impl Number {
         if self.is_complex() {
             return self.c_exp(ctx);
         }
-        let n = match &self.value {
-            Value::Rational(r) => Number::form(BigRational::one(), Constant::Exp(r.clone())),
+        let n = match self.view() {
+            View::Rational(r) => Number::form(BigRational::one(), Constant::Exp(r.clone())),
             // exp(c·ln n) = n^c
-            Value::Form(c, Constant::Ln(n)) => pow_rational(ctx.exact_bits, &int(n), c)?,
+            View::Form(c, Constant::Ln(n)) => pow_rational(ctx.exact_bits, &int(n), c)?,
             _ => Number::real(real::exp(&self.to_real()?)?),
         };
         Ok(n.marked_if(self.marked))
@@ -504,14 +502,14 @@ impl Number {
             Ordering::Greater => {}
         }
         let mark = self.marked || s.marked;
-        let n = match &self.value {
-            Value::Rational(r) => ln_rational(r)?,
+        let n = match self.view() {
+            View::Rational(r) => ln_rational(r)?,
             // ln(c·e^r) = ln c + r
-            Value::Form(c, Constant::Exp(r)) => Number::rational(c.clone())
+            View::Form(c, Constant::Exp(r)) => Number::rational(c.clone())
                 .ln(ctx)?
                 .add(&Number::rational(r.clone()), ctx)?,
             // ln(c√n) = ln(c²n)/2
-            Value::Form(c, Constant::Sqrt(n)) => {
+            View::Form(c, Constant::Sqrt(n)) => {
                 let square = rat::mul(ctx.exact_bits, &rat::mul(ctx.exact_bits, c, c)?, &int(n))?;
                 Number::rational(square)
                     .ln(ctx)?
@@ -695,12 +693,12 @@ impl Number {
     // ---- rounding and sign (§4.2.4) ----
 
     pub(crate) fn abs(&self, ctx: &Ctx) -> Outcome {
-        let n = match &self.value {
-            Value::Rational(r) => Number::rational(r.abs()),
-            Value::Form(c, k) => Number::form(c.abs(), k.clone()),
-            Value::Real(x) => Number::real(real::abs(x)?),
+        let n = match self.view() {
+            View::Rational(r) => Number::rational(r.abs()),
+            View::Form(c, k) => Number::form(c.abs(), k.clone()),
+            View::Real(x) => Number::real(real::abs(x)?),
             // |a + bi| = √(a² + b²)
-            Value::Complex(_) => return self.magnitude(ctx),
+            View::Complex(_) => return self.magnitude(ctx),
         };
         Ok(n.marked_if(self.marked))
     }

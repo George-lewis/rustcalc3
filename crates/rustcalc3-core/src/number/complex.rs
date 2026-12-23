@@ -7,7 +7,7 @@
 
 use super::decide;
 use super::format::{self, Parts, Polar, Style};
-use super::{Ctx, Error, Number, Outcome, Value};
+use super::{Ctx, Error, Number, Outcome, Value, View};
 use crate::number::big::BigInt;
 use crate::number::big::{BigRational, Fraction};
 use num_traits::{One, Signed, ToPrimitive};
@@ -49,8 +49,8 @@ impl Number {
 
     /// The real and imaginary parts; the imaginary part of a real number is 0.
     pub(crate) fn re_im(&self) -> (Number, Number) {
-        match &self.value {
-            Value::Complex(parts) => (
+        match self.view() {
+            View::Complex(parts) => (
                 parts.0.clone().marked_if(self.marked),
                 parts.1.clone().marked_if(self.marked),
             ),

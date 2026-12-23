@@ -995,8 +995,8 @@ fn literals_follow_the_size_limit() {
 }
 
 /// The VM moves a `Quantity` for every value it handles, so its size is its cost: a rare,
-/// large part belongs in a box (as `Pin::Multiple` and the display are).
+/// large part belongs in a box (as `Pin::Multiple`, the display and a number's form are).
 #[test]
 fn quantities_stay_small() {
-    assert!(std::mem::size_of::<crate::units::quantity::Quantity>() <= 160);
+    assert!(std::mem::size_of::<crate::units::quantity::Quantity>() <= 112);
 }

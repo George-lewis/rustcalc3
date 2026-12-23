@@ -63,11 +63,22 @@ pub(crate) struct Number {
     marked: bool,
 }
 
+/// A number's value borrowed for matching: a form's coefficient and constant as references,
+/// although they are boxed.
+#[derive(Clone, Copy)]
+enum View<'a> {
+    Rational(&'a BigRational),
+    Form(&'a BigRational, &'a Constant),
+    Real(&'a Real),
+    Complex(&'a (Number, Number)),
+}
+
 #[derive(Clone, Debug)]
 enum Value {
     Rational(BigRational),
-    /// coefficient × constant; the coefficient is never 0.
-    Form(BigRational, Constant),
+    /// coefficient × constant; the coefficient is never 0. Boxed: most numbers are plain
+    /// rationals, and every number would otherwise carry a form's size (`View` reads it).
+    Form(Box<(BigRational, Constant)>),
     Real(Real),
     /// re + im·i. Neither part is complex, and im is never exactly 0: such a value is real.
     Complex(Box<(Number, Number)>),
@@ -155,6 +166,16 @@ impl Error {
 pub(crate) type Outcome = Result<Number, Error>;
 
 impl Number {
+    /// The value for matching (see `View`).
+    fn view(&self) -> View<'_> {
+        match &self.value {
+            Value::Rational(r) => View::Rational(r),
+            Value::Form(f) => View::Form(&f.0, &f.1),
+            Value::Real(x) => View::Real(x),
+            Value::Complex(c) => View::Complex(c),
+        }
+    }
+
     fn new(value: Value, marked: bool) -> Self {
         Self { value, marked }
     }
@@ -182,7 +203,7 @@ impl Number {
         }
         match k {
             Constant::Exp(r) if r.is_zero() => Self::rational(c),
-            k => Self::new(Value::Form(c, k), false),
+            k => Self::new(Value::Form(Box::new((c, k))), false),
         }
     }
 
@@ -222,8 +243,8 @@ impl Number {
 
     /// The exact rational value, if this is a rational.
     pub(crate) fn as_rational(&self) -> Option<&BigRational> {
-        match &self.value {
-            Value::Rational(q) => Some(q),
+        match self.view() {
+            View::Rational(q) => Some(q),
             _ => None,
         }
     }
@@ -342,9 +363,9 @@ impl Number {
     /// The value as a computed real. Complex values have none: the operations that take them
     /// handle them before they get here.
     fn to_real(&self) -> Result<Real, Error> {
-        match &self.value {
-            Value::Rational(q) => Ok(real::rational(q.clone())),
-            Value::Form(c, k) => {
+        match self.view() {
+            View::Rational(q) => Ok(real::rational(q.clone())),
+            View::Form(c, k) => {
                 let k = k.to_real()?;
                 if c.is_one() {
                     Ok(k)
@@ -352,8 +373,8 @@ impl Number {
                     Ok(real::mul(&real::rational(c.clone()), &k)?)
                 }
             }
-            Value::Real(x) => Ok(x.clone()),
-            Value::Complex(_) => Err(Error::domain(format!(
+            View::Real(x) => Ok(x.clone()),
+            View::Complex(_) => Err(Error::domain(format!(
                 "this needs a real number, got {}",
                 format::brief(self, &Ctx::default())
             ))),
