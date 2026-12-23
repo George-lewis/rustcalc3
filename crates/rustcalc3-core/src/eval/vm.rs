@@ -4,14 +4,14 @@ use super::compile::{BinOp, Code, Instr};
 use super::{Env, Function};
 use crate::builtins::{Const, Func};
 use crate::diag::{Diagnostic, Frame, Kind, Span};
+use crate::number::big::{BigInt, Bits, by};
+use crate::number::big::{BigRational, Fraction};
 use crate::number::{self, Ctx, Number};
 use crate::syntax::ast::CmpOp;
 use crate::syntax::suggest::closest;
 use crate::syntax::token::NumberLit;
 use crate::units::display;
 use crate::units::quantity::{self, Quantity, UnitCtx, temperature_to_kelvin};
-use num_bigint::BigInt;
-use num_rational::BigRational;
 use num_traits::{One, Signed, ToPrimitive, Zero};
 use rand::Rng as _;
 use rand_chacha::ChaCha8Rng;
@@ -697,10 +697,10 @@ impl Machine<'_> {
             let mut r = BigInt::zero();
             let mut have = 0;
             while have < bits {
-                r = (r << 64u32) + rng.next_u64();
+                r = (r << 64) + rng.next_u64();
                 have += 64;
             }
-            let r = r >> (have - bits);
+            let r = r >> by(have - bits);
             if r < *n {
                 return r;
             }
@@ -717,8 +717,8 @@ impl Machine<'_> {
         if c.as_rational().is_some_and(One::is_one) {
             return Err(Self::range_error("randf", a, b, &ctx, span));
         }
-        let k = Self::below(self.rng, &((BigInt::one() << 64u32) + 1));
-        let fraction = Number::rational(BigRational::new(k, BigInt::one() << 64u32));
+        let k = Self::below(self.rng, &((BigInt::one() << 64) + 1));
+        let fraction = Number::rational(BigRational::new(k, BigInt::one() << 64));
         let width = num(b.value.sub(&a.value, &ctx), span)?;
         let v = num(
             a.value.add(&num(width.mul(&fraction, &ctx), span)?, &ctx),
@@ -809,7 +809,7 @@ impl Machine<'_> {
                         ));
                     }
                     crate::usage::exact_size(bits);
-                    &values[0] << n
+                    &values[0] << by(n)
                 }
             }
             Func::Shr => {
@@ -821,7 +821,7 @@ impl Machine<'_> {
                         BigInt::zero()
                     }
                 } else {
-                    &values[0] >> n
+                    &values[0] >> by(n)
                 }
             }
             _ => unreachable!(),

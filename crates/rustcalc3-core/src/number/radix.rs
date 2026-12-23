@@ -1,9 +1,9 @@
 //! Output in other bases (spec §3.2.3): `0xff`, `16'7f.8`, `≈ 2'0.0001100110011`.
 
 use super::{Ctx, Error, Number, Value, decide, real};
-use num_bigint::BigInt;
+use crate::number::big::{BigInt, Bits};
+use crate::number::big::{BigRational, Fraction};
 use num_integer::Integer;
-use num_rational::BigRational;
 use num_traits::{One, Signed, Zero};
 use std::cmp::Ordering;
 
@@ -47,9 +47,8 @@ fn floor_log(q: &BigRational, radix: u32) -> i64 {
 }
 
 fn round_half_even(q: &BigRational) -> BigInt {
-    let floor = q.floor();
-    let n = floor.to_integer();
-    match (q - &floor).cmp(&BigRational::new(1.into(), 2.into())) {
+    let n = q.floor();
+    match (q - BigRational::from_integer(n.clone())).cmp(&BigRational::new(1.into(), 2.into())) {
         Ordering::Less => n,
         Ordering::Equal if n.is_even() => n,
         Ordering::Equal | Ordering::Greater => n + 1,
@@ -58,7 +57,7 @@ fn round_half_even(q: &BigRational) -> BigInt {
 
 /// The digits of n ≥ 0 in base `radix`, lowercase.
 fn digits_of(n: &BigInt, radix: u32) -> String {
-    n.to_str_radix(radix)
+    n.in_radix(u8::try_from(radix).unwrap_or(10)).to_string()
 }
 
 /// x·radix^s as a number: an exact factor for moderate s, otherwise exp(s·ln radix).
@@ -180,7 +179,7 @@ fn place(m: &BigInt, k: u64, radix: u32) -> String {
     let (int, frac) = padded.split_at(padded.len() - k);
     let frac = frac.trim_end_matches('0');
     if frac.is_empty() {
-        let int: BigInt = BigInt::parse_bytes(int.as_bytes(), radix).unwrap_or_default();
+        let int: BigInt = BigInt::from_str_radix(int, radix).unwrap_or_default();
         return integer_text(&if m.is_negative() { -int } else { int }, radix);
     }
     let sign = if m.is_negative() { "-" } else { "" };
@@ -221,7 +220,7 @@ pub(crate) fn compact(
     let rest = rest.trim_end_matches('0');
     let sign = if n.is_negative() { "-" } else { "" };
     let mantissa = if rest.is_empty() {
-        let first = BigInt::parse_bytes(first.as_bytes(), radix).unwrap_or_default();
+        let first = BigInt::from_str_radix(first, radix).unwrap_or_default();
         integer_text(&if n.is_negative() { -first } else { first }, radix)
     } else {
         format!("{sign}{radix}'{first}.{rest}")

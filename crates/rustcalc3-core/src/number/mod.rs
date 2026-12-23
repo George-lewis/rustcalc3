@@ -8,6 +8,7 @@
 // Numeric code names its values as the formulas in its comments do (x, m, e, r, w).
 #![allow(clippy::many_single_char_names)]
 
+pub(crate) mod big;
 mod complex;
 mod decide;
 mod fixed;
@@ -24,8 +25,8 @@ pub(crate) use form::Constant;
 pub(crate) use format::{Parts, Style};
 pub(crate) use real::TooComplex;
 
-use num_bigint::BigInt;
-use num_rational::BigRational;
+use crate::number::big::{BigInt, Bits};
+use crate::number::big::{BigRational, Fraction};
 use num_traits::{One, Signed, ToPrimitive, Zero};
 use real::Real;
 
@@ -302,7 +303,9 @@ impl Number {
         let exponent = exponent + (digits.len() - significant.len());
         let mantissa: BigInt = significant.parse().unwrap_or_default();
         // 10^k has more than 3.32·k bits; refuse before building it.
-        let k = exponent.magnitude().to_u64().unwrap_or(u64::MAX);
+        let k = dashu_base::UnsignedAbs::unsigned_abs(&exponent)
+            .to_u64()
+            .unwrap_or(u64::MAX);
         let mantissa_bits = mantissa.bits();
         #[allow(clippy::cast_precision_loss)]
         let power_bits = k as f64 * std::f64::consts::LOG2_10;
@@ -325,7 +328,7 @@ impl Number {
     pub(crate) fn based(radix: u32, int: &str, frac: &str, limit: u64) -> Outcome {
         let digits = format!("{int}{frac}");
         let digits = if digits.is_empty() { "0" } else { &digits };
-        let n = BigInt::parse_bytes(digits.as_bytes(), radix).unwrap_or_default();
+        let n = BigInt::from_str_radix(digits, radix).unwrap_or_default();
         let scale = num_traits::pow(BigInt::from(radix), frac.len());
         let q = BigRational::new(n, scale);
         rational::check_size(limit, &q)?;

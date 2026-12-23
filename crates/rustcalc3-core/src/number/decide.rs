@@ -7,8 +7,8 @@
 
 use super::real::{self, Real};
 use super::{Ctx, Error, Number, Value};
-use num_bigint::BigInt;
-use num_rational::BigRational;
+use crate::number::big::{BigInt, Bits, by};
+use crate::number::big::{BigRational, Fraction};
 use num_traits::{One, Signed, ToPrimitive, Zero};
 use std::cmp::Ordering;
 
@@ -61,9 +61,9 @@ impl Source {
 pub(crate) fn pow2(e: i64) -> BigRational {
     let one = BigInt::one();
     if e >= 0 {
-        BigRational::from_integer(one << e.unsigned_abs())
+        BigRational::from_integer(one << by(e.unsigned_abs()))
     } else {
-        BigRational::new(one.clone(), one << e.unsigned_abs())
+        BigRational::new(one.clone(), one << by(e.unsigned_abs()))
     }
 }
 
@@ -164,7 +164,7 @@ pub(crate) fn sign(x: &Number, ctx: &Ctx) -> Result<Comparison, Error> {
 /// ⌊x⌋, and whether it was decided approximately.
 pub(crate) fn floor(x: &Number, ctx: &Ctx) -> Result<(BigInt, bool), Error> {
     if let Value::Rational(q) = &x.value {
-        return Ok((q.floor().to_integer(), false));
+        return Ok((q.floor(), false));
     }
     let n = nearest(x)?;
     let c = compare(x, &Number::integer(n.clone()), ctx)?;
@@ -197,9 +197,7 @@ fn nearest(x: &Number) -> Result<BigInt, Error> {
             // Narrow enough that the midpoint is within 1/16 of x.
             if (&hi - &lo) * BigRational::from_integer(8.into()) <= BigRational::one() {
                 let mid = (lo + hi) / BigRational::from_integer(2.into());
-                return Ok((mid + BigRational::new(1.into(), 2.into()))
-                    .floor()
-                    .to_integer());
+                return Ok((mid + BigRational::new(1.into(), 2.into())).floor());
             }
         }
         w *= 2;
@@ -219,11 +217,11 @@ pub(crate) fn log10_estimate(x: &Number) -> Result<i64, Error> {
             let m = lo.abs().max(hi.abs());
             let shift = i64::try_from(m.bits()).unwrap_or(0) - 64;
             let top = if shift > 0 {
-                m >> shift.unsigned_abs()
+                m >> by(shift.unsigned_abs())
             } else {
                 m
             };
-            let top = top.to_f64().unwrap_or(f64::MAX);
+            let top = ToPrimitive::to_f64(&top).unwrap_or(f64::MAX);
             #[allow(clippy::cast_precision_loss)]
             let exponent = (e + shift.max(0)) as f64;
             let log10 = top.log10() + exponent * std::f64::consts::LOG10_2;

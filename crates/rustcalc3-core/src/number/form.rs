@@ -1,9 +1,9 @@
 //! The recognised constants of forms (spec §3.1.2), and the exact trigonometric table (§3.1.1).
 
 use super::real::{self, Real, TooComplex};
-use num_bigint::BigInt;
-use num_rational::BigRational;
-use num_traits::{One, Signed, Zero};
+use crate::number::big::BigInt;
+use crate::number::big::{BigRational, Fraction};
+use num_traits::{One, Signed};
 
 /// A constant K of a form c·K. Every constant is positive.
 #[derive(Clone, Debug, PartialEq, Eq)]

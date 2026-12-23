@@ -6,7 +6,7 @@ use super::ast::{
 };
 use super::token::NumberLit;
 use crate::builtins::{Const, Func};
-use num_bigint::BigInt;
+use crate::number::big::BigInt;
 use std::fmt;
 
 /// What a piece of rendered text is (spec §2.7). Front ends use it to choose a colour.

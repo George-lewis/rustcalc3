@@ -15,8 +15,8 @@
 //! The kernels in `fixed.rs` compute the functions; this module tracks the error bounds.
 
 use super::fixed::{self, bits, div_round, shift};
-use num_bigint::BigInt;
-use num_rational::BigRational;
+use crate::number::big::{BigInt, by};
+use crate::number::big::{BigRational, Fraction};
 use num_traits::{Signed, ToPrimitive, Zero};
 use std::cell::RefCell;
 use std::collections::HashSet;
@@ -228,7 +228,10 @@ impl Rad {
             return Rad::normalize(u128::from(m.abs().to_u64().unwrap_or(u64::MAX)), e);
         }
         let s = b - 40;
-        let top = (m.abs() >> s.unsigned_abs()).to_u64().unwrap_or(u64::MAX) + 1;
+        let top = (m.abs() >> by(s.unsigned_abs()))
+            .to_u64()
+            .unwrap_or(u64::MAX)
+            + 1;
         Rad::normalize(u128::from(top), e + s)
     }
 
@@ -280,11 +283,11 @@ impl Rad {
         let m = BigInt::from(self.m);
         let k = self.e - s;
         if k >= 0 {
-            m << k.unsigned_abs()
+            m << by(k.unsigned_abs())
         } else {
             let k = k.unsigned_abs();
-            let q: BigInt = &m >> k;
-            if &q << k == m { q } else { q + 1 }
+            let q: BigInt = &m >> by(k);
+            if &q << by(k) == m { q } else { q + 1 }
         }
     }
 }
@@ -357,7 +360,7 @@ fn kernel_scale(w: u64, magnitude: i64, e: i64) -> Result<u64, TooComplex> {
 /// m·2^e as an `f64`: 0 below its range, infinite above it.
 fn to_f64(m: &BigInt, e: i64) -> f64 {
     let s = (bits(m) - 64).max(0);
-    let top = (m >> s.unsigned_abs()).to_f64().unwrap_or(0.0);
+    let top = ToPrimitive::to_f64(&(m >> by(s.unsigned_abs()))).unwrap_or(0.0);
     let e = (e + s).clamp(-2000, 2000);
     top * 2f64.powi(i32::try_from(e).unwrap_or(0))
 }
@@ -399,7 +402,7 @@ fn one(_: Rad, _: &BigInt, _: i64) -> Rad {
 fn recip(l: &BigInt, e: i64) -> Rad {
     let s = (bits(l) - 32).max(0);
     // L ≥ t·2^s, so 1/L ≤ ⌈2^64/t⌉·2^(-64-s).
-    let t = (l >> s.unsigned_abs()).to_u128().unwrap_or(1).max(1);
+    let t = (l >> by(s.unsigned_abs())).to_u128().unwrap_or(1).max(1);
     let q = (1u128 << 64).div_ceil(t);
     Rad::normalize(q, -64 - s - e)
 }
@@ -421,9 +424,9 @@ fn evaluate(node: &Node, w: u64, ball_of: &dyn Fn(&Real) -> Ball) -> Result<Ball
             // q ≈ m·2^-k with about w bits
             let k = wi + bits(d) - bits(n) + 2;
             let m = if k >= 0 {
-                div_round(&(n << k.unsigned_abs()), d)
+                div_round(&(n << by(k.unsigned_abs())), d)
             } else {
-                div_round(n, &(d << k.unsigned_abs()))
+                div_round(n, &(d << by(k.unsigned_abs())))
             };
             let exact = (&m * d) == shift(n, k) && k >= 0;
             let r = if exact { Rad::ZERO } else { Rad::pow2(-k - 1) };
@@ -494,7 +497,7 @@ fn evaluate(node: &Node, w: u64, ball_of: &dyn Fn(&Real) -> Ball) -> Result<Ball
             };
             // 1/(m·2^e) = 2^(-e)/m, with about w bits: scale 2^(-e - bits(m) - w)
             let er = -a.e - bits(&a.m) - wi;
-            let num = a.m.signum() << u64::try_from(-a.e - er).unwrap_or(0);
+            let num = a.m.signum() << by(u64::try_from(-a.e - er).unwrap_or(0));
             let m = div_round(&num, &a.m.abs());
             // |1/x − 1/mid| ≤ r / (|x|·|mid|) ≤ r·2^(-2k)
             let radius = r.shl(-2 * k).add(Rad::pow2(er - 1));
@@ -510,9 +513,9 @@ fn evaluate(node: &Node, w: u64, ball_of: &dyn Fn(&Real) -> Ball) -> Result<Ball
                     // Make the exponent even and the mantissa at least 2w + 2 bits.
                     let need = (2 * wi + 2 - bits(&a.m)).max(0);
                     let t = need + (a.e - need).rem_euclid(2);
-                    let m = &a.m << t.unsigned_abs();
+                    let m = &a.m << by(t.unsigned_abs());
                     let e = (a.e - t) / 2;
-                    let root = m.sqrt();
+                    let root = num_integer::Roots::sqrt(&m);
                     // √ has slope 1/(2√x) ≤ 2^(-1 - ⌊k/2⌋)
                     let lip = -1 - k.div_euclid(2);
                     let radius = r.shl(lip).add(Rad::pow2(e));
@@ -689,7 +692,7 @@ pub(crate) fn digits(x: &Real, decimals: u32) -> Result<String, EvalError> {
     // floor-ish decimal digits: round(x·10^decimals)
     let bits_needed = -i64::from(decimals) * 4 - 16;
     let m = approx(x, bits_needed)?;
-    let scaled = m * BigInt::from(10).pow(decimals);
+    let scaled = m * BigInt::from(10).pow(decimals as usize);
     let v = shift(&scaled, bits_needed);
     Ok(v.to_string())
 }
@@ -776,6 +779,7 @@ pub(crate) fn atan(a: &Real) -> Result<Real, TooComplex> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::number::big::Bits;
 
     fn r(n: i64, d: i64) -> Real {
         rational(BigRational::new(BigInt::from(n), BigInt::from(d)))
@@ -967,9 +971,9 @@ mod tests {
             let x = case(name);
             let m = approx(&x, p).unwrap_or_else(|e| panic!("{name}: {e:?}"));
             let scaled = if k >= 0 {
-                m * BigInt::from(10).pow(u32::try_from(k).unwrap())
+                m * BigInt::from(10).pow(usize::try_from(k).unwrap())
             } else {
-                m / BigInt::from(10).pow(u32::try_from(-k).unwrap())
+                m / BigInt::from(10).pow(usize::try_from(-k).unwrap())
             };
             let got = shift(&scaled, p);
             assert_eq!(got, expected, "{name}");
@@ -980,6 +984,7 @@ mod tests {
 #[cfg(test)]
 mod timing {
     use super::*;
+    use crate::number::big::Bits;
 
     /// Applies `f` until one more step would pass `depth`.
     fn chain(depth: u32, f: impl Fn(Real) -> Real) -> Real {
@@ -1052,7 +1057,7 @@ mod timing {
                 let fine = approx(&x, -3400).unwrap();
                 eprintln!(
                     "{name:>10} {depth:>5}: {:.12}  40 bits {coarse:?}, then 1000 digits ({} bits) {:?}",
-                    m.to_f64().unwrap() / 2f64.powi(40),
+                    num_traits::ToPrimitive::to_f64(&m).unwrap() / 2f64.powi(40),
                     fine.bits(),
                     start.elapsed().saturating_sub(coarse)
                 );

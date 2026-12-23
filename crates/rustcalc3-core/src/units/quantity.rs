@@ -3,9 +3,9 @@
 use super::table::{PREFIXES, PrefixId, Scale, UNITS, UnitId, UnitRef};
 use crate::UnitDisplay;
 use crate::diag::Kind;
+use crate::number::big::BigInt;
+use crate::number::big::{BigRational, Fraction};
 use crate::number::{self, Ctx, Number, Style};
-use num_bigint::BigInt;
-use num_rational::BigRational;
 use num_traits::{Signed, ToPrimitive};
 use std::cmp::Ordering;
 
@@ -166,7 +166,7 @@ pub(crate) fn unit_factor(u: UnitRef) -> Number {
             Scale::Decimal(e) => (10, e),
             Scale::Binary(e) => (2, e),
         };
-        let power = BigInt::from(base).pow(exp.unsigned_abs());
+        let power = BigInt::from(base).pow(exp.unsigned_abs() as usize);
         q = if exp < 0 { q / power } else { q * power };
     }
     if f.pi {

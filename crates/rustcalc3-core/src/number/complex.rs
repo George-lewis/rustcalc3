@@ -8,9 +8,9 @@
 use super::decide;
 use super::format::{self, Parts, Polar, Style};
 use super::{Ctx, Error, Number, Outcome, Value};
-use num_bigint::BigInt;
-use num_rational::BigRational;
-use num_traits::{One, Signed, ToPrimitive, Zero};
+use crate::number::big::BigInt;
+use crate::number::big::{BigRational, Fraction};
+use num_traits::{One, Signed, ToPrimitive};
 use std::cmp::Ordering;
 
 /// True for an exact 0.

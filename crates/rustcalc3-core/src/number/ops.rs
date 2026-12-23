@@ -10,9 +10,9 @@ use super::format;
 use super::rational::{self as rat, exact_root};
 use super::real::{self, Real};
 use super::{Ctx, Error, Number, Outcome, Value};
-use num_bigint::BigInt;
+use crate::number::big::BigInt;
+use crate::number::big::{BigRational, Fraction};
 use num_integer::Integer;
-use num_rational::BigRational;
 use num_traits::{One, Signed, ToPrimitive, Zero};
 use std::cmp::Ordering;
 
@@ -253,7 +253,7 @@ impl Number {
         other.need_real("%", ctx)?;
         other.check_divisor(ctx)?;
         if let (Value::Rational(a), Value::Rational(b)) = (&self.value, &other.value) {
-            let t = rat::div(ctx.exact_bits, a, b)?.trunc();
+            let t = BigRational::from_integer(rat::div(ctx.exact_bits, a, b)?.trunc());
             let r = rat::sub(ctx.exact_bits, a, &rat::mul(ctx.exact_bits, b, &t)?)?;
             return Ok(Number::rational(r).marked_if(self.marked || other.marked));
         }

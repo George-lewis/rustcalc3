@@ -5,7 +5,7 @@
 //! units at most. Callers add their own guard bits on top (see `real.rs`). All loops are
 //! iterative; nothing here recurses.
 
-use num_bigint::BigInt;
+use crate::number::big::{BigInt, Bits, by};
 use num_traits::{One, Signed, Zero};
 use std::cell::RefCell;
 
@@ -20,21 +20,21 @@ pub(crate) fn bits(m: &BigInt) -> i64 {
 /// m·2^n. When n < 0 the result is rounded to nearest (ties upward).
 pub(crate) fn shift(m: &BigInt, n: i64) -> BigInt {
     if n >= 0 {
-        m << n.unsigned_abs()
+        m << by(n.unsigned_abs())
     } else {
         let k = n.unsigned_abs();
-        (m + (BigInt::one() << (k - 1))) >> k
+        (m + (BigInt::one() << by(k - 1))) >> by(k)
     }
 }
 
 /// round(a / b) for b > 0 (ties upward).
 pub(crate) fn div_round(a: &BigInt, b: &BigInt) -> BigInt {
-    let twice: BigInt = a << 1u32;
-    num_integer::Integer::div_floor(&(twice + b), &(b << 1u32))
+    let twice: BigInt = a << 1;
+    num_integer::Integer::div_floor(&(twice + b), &(b << 1))
 }
 
 fn one(w: u64) -> BigInt {
-    BigInt::one() << w
+    BigInt::one() << by(w)
 }
 
 /// Σ sign^k · (1/n)^(2k+1) / (2k+1), at scale w: atan(1/n) for `alternate`, atanh(1/n)
@@ -154,11 +154,11 @@ pub(crate) fn ln(x: &BigInt, w: u64) -> BigInt {
     let mut y = shift(x, wi(wg) - bits(x));
     // ln y = 2^roots · ln(y^(1/2^roots)), and y^(1/2^roots) is close to 1.
     for _ in 0..roots {
-        y = num_integer::Roots::sqrt(&(y << wg));
+        y = num_integer::Roots::sqrt(&(y << by(wg)));
     }
     let unit = one(wg);
     // ln y = 2 atanh(z), z = (y - 1)/(y + 1).
-    let z = div_round(&((&y - &unit) << wg), &(&y + &unit));
+    let z = div_round(&((&y - &unit) << by(wg)), &(&y + &unit));
     let z2 = shift(&(&z * &z), -wi(wg));
     let mut power = z;
     let mut sum = BigInt::zero();
@@ -170,7 +170,7 @@ pub(crate) fn ln(x: &BigInt, w: u64) -> BigInt {
     }
     let b_bits = u64::try_from(bits(&BigInt::from(b))).unwrap_or(0);
     let scaled_ln2 = shift(&ln2(wg + b_bits + 2), -wi(b_bits + 2));
-    let total = (sum << (roots + 1)) + scaled_ln2 * b;
+    let total = (sum << by(roots + 1)) + scaled_ln2 * b;
     shift(&total, -wi(wg - w))
 }
 
@@ -185,7 +185,7 @@ pub(crate) fn sin_cos(x: &BigInt, w: u64) -> (BigInt, BigInt) {
     // (an error of 2^-wg in π/2 moves x/(π/2) by |n|·2^-wg) and to subtract n·π/2 exactly
     // enough. n has at most the bits of x's integer part, plus one.
     let int_bits = u64::try_from(bits(&xg) - wi(wg)).unwrap_or(0) + 2;
-    let half_pi = pi(wg + int_bits) >> 1u32;
+    let half_pi = pi(wg + int_bits) >> 1;
     let n = div_round(&shift(&xg, wi(int_bits)), &half_pi);
     let r = xg - shift(&(&n * half_pi), -wi(int_bits));
     // |r| ≈ 2^-small. A small r already makes the series converge fast, so it needs fewer
@@ -219,14 +219,14 @@ pub(crate) fn sin_cos(x: &BigInt, w: u64) -> (BigInt, BigInt) {
         let t = shift(&r, -wi(halvings));
         let t2 = shift(&(&t * &t), -wi(wg));
         let mut d = BigInt::zero();
-        let mut term = &t2 >> 1u32; // t²/2!
+        let mut term = &t2 >> 1; // t²/2!
         let mut k: u64 = 2;
         while !term.is_zero() {
             d += &term;
             term = -(shift(&(&term * &t2), -wi(wg)) / BigInt::from((k + 1) * (k + 2)));
             k += 2;
         }
-        let two = &unit << 1u32;
+        let two = &unit << 1;
         for _ in 0..halvings {
             d = shift(&(&d * (&two - &d)), 1 - wi(wg));
         }
@@ -260,13 +260,13 @@ pub(crate) fn atan(x: &BigInt, w: u64) -> BigInt {
     // For x > 1, atan x = π/2 - atan(1/x).
     let inverted = xg > unit;
     if inverted {
-        xg = div_round(&(BigInt::one() << (2 * wg)), &xg);
+        xg = div_round(&(BigInt::one() << by(2 * wg)), &xg);
     }
     // atan x = 2 atan(x / (1 + √(1 + x²))), applied `halvings` times.
     for _ in 0..halvings {
         let x2 = shift(&(&xg * &xg), -wi(wg));
-        let root = num_integer::Roots::sqrt(&((&unit + x2) << wg));
-        xg = div_round(&(&xg << wg), &(&unit + root));
+        let root = num_integer::Roots::sqrt(&((&unit + x2) << by(wg)));
+        xg = div_round(&(&xg << by(wg)), &(&unit + root));
     }
     let x2 = shift(&(&xg * &xg), -wi(wg));
     let mut power = xg;
@@ -282,9 +282,9 @@ pub(crate) fn atan(x: &BigInt, w: u64) -> BigInt {
         power = shift(&(&power * &x2), -wi(wg));
         k += 1;
     }
-    let mut result = sum << halvings;
+    let mut result = sum << by(halvings);
     if inverted {
-        result = (pi(wg) >> 1u32) - result;
+        result = (pi(wg) >> 1) - result;
     }
     if negative {
         result = -result;
@@ -297,8 +297,8 @@ mod tests {
     use super::*;
 
     fn to_f64(v: &BigInt, w: u64) -> f64 {
-        use num_traits::ToPrimitive;
-        v.to_f64().unwrap_or(f64::NAN) / 2f64.powi(i32::try_from(w).unwrap_or(0))
+        num_traits::ToPrimitive::to_f64(v).unwrap_or(f64::NAN)
+            / 2f64.powi(i32::try_from(w).unwrap_or(0))
     }
 
     fn fixed(v: f64, w: u64) -> BigInt {
@@ -337,8 +337,8 @@ mod tests {
             (100, -0.372_376_123_661_276_7),
         ] {
             // At 72 bits the integer part of 10^62 (206 bits) is far wider than the precision.
-            let w = 72;
-            let x = num_traits::pow(BigInt::from(10), exponent) << w;
+            let w: u64 = 72;
+            let x = num_traits::pow(BigInt::from(10), exponent) << by(w);
             let (s, c) = sin_cos(&x, w);
             let (s, c) = (to_f64(&s, w), to_f64(&c, w));
             assert!(close(s, sine), "sin 10^{exponent} = {s}");

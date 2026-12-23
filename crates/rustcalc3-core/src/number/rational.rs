@@ -3,9 +3,9 @@
 //! Every operation estimates the size of its result from the sizes of its operands, and refuses
 //! past `exact_bits` **before** computing anything, so that `2^2^30` fails at once.
 
-use num_bigint::{BigInt, Sign};
+use crate::number::big::{BigInt, Bits, by};
+use crate::number::big::{BigRational, Fraction};
 use num_integer::Integer;
-use num_rational::BigRational;
 use num_traits::{One, Signed, ToPrimitive, Zero};
 
 /// The result of an operation would pass the size limit of this many bits.
@@ -66,7 +66,7 @@ pub(crate) fn div(limit: u64, a: &BigRational, b: &BigRational) -> Sized<BigRati
 fn log2_upper(n: &BigInt) -> f64 {
     let b = bits(n);
     let s = b.saturating_sub(64);
-    let top = (n.abs() >> s).to_f64().unwrap_or(f64::MAX);
+    let top = ToPrimitive::to_f64(&(n.abs() >> by(s))).unwrap_or(f64::MAX);
     // Exact when nothing was shifted out; otherwise one more unit of the top bits.
     let top = if s == 0 { top } else { top + 1.0 };
     #[allow(clippy::cast_precision_loss)]
@@ -79,7 +79,7 @@ fn power_bits(n: &BigInt, k: &BigInt) -> u64 {
     if n.abs().is_one() || n.is_zero() {
         return 1;
     }
-    let k = k.abs().to_f64().unwrap_or(f64::MAX);
+    let k = ToPrimitive::to_f64(&k.abs()).unwrap_or(f64::MAX);
     let estimate = (log2_upper(n) * k * (1.0 + 1e-12)).floor() + 1.0;
     if estimate >= 1.8e19 {
         u64::MAX
@@ -93,10 +93,12 @@ fn power_bits(n: &BigInt, k: &BigInt) -> u64 {
 /// a^k for an integer k; `None` for 0 to a negative power.
 pub(crate) fn pow(limit: u64, a: &BigRational, k: &BigInt) -> Sized<Option<BigRational>> {
     if a.is_zero() {
-        return Ok(match k.sign() {
-            Sign::Minus => None,
-            Sign::NoSign => Some(BigRational::one()),
-            Sign::Plus => Some(BigRational::zero()),
+        return Ok(if k.is_negative() {
+            None
+        } else if k.is_zero() {
+            Some(BigRational::one())
+        } else {
+            Some(BigRational::zero())
         });
     }
     check(
@@ -163,8 +165,7 @@ pub(crate) fn exact_root(n: &BigInt, k: u64) -> Option<BigInt> {
     if k >= bits(n) {
         return None;
     }
-    let k32 = u32::try_from(k).ok()?;
-    let root = n.nth_root(k32);
+    let root = n.nth_root(usize::try_from(k).ok()?);
     (num_traits::pow(root.clone(), usize::try_from(k).ok()?) == *n).then_some(root)
 }
 
@@ -223,7 +224,7 @@ pub(crate) fn square_split(n: &BigInt) -> (BigInt, BigInt) {
             k *= &p;
         }
     }
-    let root = rest.sqrt();
+    let root = num_integer::Roots::sqrt(&rest);
     if &root * &root == rest {
         s *= root;
     } else {
@@ -317,8 +318,13 @@ pub(crate) fn perfect_power(n: &BigInt) -> (BigInt, u64) {
 /// The value of an exact decimal literal: digits × 10^exponent.
 #[cfg(test)]
 pub(crate) fn decimal(digits: i64, exponent: i32) -> BigRational {
-    let ten = BigRational::from_integer(BigInt::from(10));
-    BigRational::from_integer(BigInt::from(digits)) * num_traits::pow::Pow::pow(ten, exponent)
+    let power = BigRational::from_integer(BigInt::from(10).pow(exponent.unsigned_abs() as usize));
+    let digits = BigRational::from_integer(BigInt::from(digits));
+    if exponent < 0 {
+        digits / power
+    } else {
+        digits * power
+    }
 }
 
 #[cfg(test)]
@@ -334,7 +340,7 @@ mod tests {
     #[test]
     fn size_limit_is_checked_first() {
         let two = q(2, 1);
-        let big: BigInt = BigInt::from(1) << 30_u32;
+        let big: BigInt = BigInt::from(1) << 30;
         assert_eq!(pow(LIMIT, &two, &big), Err(SizeLimit(LIMIT)));
         // 2^65535 has 65536 bits: allowed. 2^65536 is not.
         assert!(pow(LIMIT, &two, &BigInt::from(65_535)).is_ok());
@@ -360,7 +366,7 @@ mod tests {
             Err(SizeLimit(LIMIT))
         );
         assert_eq!(factorial(LIMIT, &BigInt::from(0)).unwrap(), BigInt::from(1));
-        let half: BigInt = BigInt::from(1) << 40_000_u32;
+        let half: BigInt = BigInt::from(1) << 40_000;
         let x = BigRational::from_integer(half.clone());
         assert_eq!(mul(LIMIT, &x, &x), Err(SizeLimit(LIMIT)));
         assert!(mul(LIMIT, &x, &BigRational::new(BigInt::from(1), half)).is_ok());

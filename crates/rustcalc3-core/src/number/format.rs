@@ -3,9 +3,9 @@
 use super::decide;
 use super::real;
 use super::{Constant, Ctx, Error, Number, Value};
-use num_bigint::BigInt;
+use crate::number::big::{BigInt, Bits};
+use crate::number::big::{BigRational, Fraction};
 use num_integer::Integer;
-use num_rational::BigRational;
 use num_traits::{One, Signed, Zero};
 use std::cmp::Ordering;
 
@@ -147,10 +147,9 @@ fn floor_log10(q: &BigRational) -> i64 {
 
 /// Rounds to nearest integer, ties to even.
 fn round_half_even(q: &BigRational) -> BigInt {
-    let floor = q.floor();
-    let diff = q - &floor;
+    let n = q.floor();
+    let diff = q - BigRational::from_integer(n.clone());
     let half = BigRational::new(1.into(), 2.into());
-    let n = floor.to_integer();
     match diff.cmp(&half) {
         Ordering::Less => n,
         Ordering::Greater => n + 1,

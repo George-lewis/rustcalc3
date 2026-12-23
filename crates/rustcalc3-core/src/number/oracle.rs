@@ -5,8 +5,8 @@
 //! no atan, which is checked by an identity instead.
 
 use super::real::{self, Real};
-use num_bigint::BigInt;
-use num_rational::BigRational;
+use crate::number::big::{BigInt, BigRational, Fraction};
+use num_traits::Signed;
 use proptest::prelude::*;
 use realistic::{Computable, Rational};
 
@@ -87,10 +87,10 @@ proptest! {
     fn agrees_with_realistic(e in expr()) {
         let m = real::approx(&ours(&e), i64::from(P)).unwrap();
         let expected = theirs(&e).approx(P);
-        // `realistic` uses its own copy of num-bigint; compare through text.
+        // `realistic` uses num-bigint; compare through text.
         let expected: BigInt = expected.to_string().parse().unwrap();
-        let difference = (m - expected).magnitude().clone();
-        prop_assert!(difference <= 2u32.into(), "{e:?}: differ by {difference}");
+        let difference = (m - expected).abs();
+        prop_assert!(difference <= BigInt::from(2), "{e:?}: differ by {difference}");
     }
 
     /// `realistic` has no atan: check tan(atan x) = x instead.
@@ -101,6 +101,6 @@ proptest! {
         let tan = real::mul(&real::sin(&a).unwrap(), &real::inv(&real::cos(&a).unwrap()).unwrap()).unwrap();
         let back = real::approx(&tan, i64::from(P)).unwrap();
         let direct = real::approx(&x, i64::from(P)).unwrap();
-        prop_assert!((back - direct).magnitude() <= &2u32.into());
+        prop_assert!((back - direct).abs() <= BigInt::from(2));
     }
 }

@@ -10,9 +10,10 @@ repository.workspace = true
 # The core MUST NOT depend on terminal, file-system or line-editor crates
 # (docs/design/architecture.md §1).
 [dependencies]
-num-bigint = "0.4"
+dashu-base = "0.6.2"
+dashu-int = { version = "0.6.4", default-features = false, features = ["std", "num-traits", "num-integer"] }
+dashu-ratio = { version = "0.6.2", default-features = false, features = ["std", "num-traits"] }
 num-integer = "0.1.47"
-num-rational = "0.4.2"
 num-traits = "0.2.19"
 rand = "0.10.5"
 rand_chacha = "0.10.0"
