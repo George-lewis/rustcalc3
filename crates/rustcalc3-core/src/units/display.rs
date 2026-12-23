@@ -314,11 +314,11 @@ pub(crate) fn show(q: &Quantity, uc: &UnitCtx) -> Result<ShownValue, Error> {
 
 /// A short rendering for messages, in the written units: `5 km`, `≈ 0.84`.
 pub(crate) fn brief(q: &Quantity, ctx: &Ctx) -> String {
-    let list = &q.display.list;
+    let list = q.units();
     if list.is_empty() {
         return q.value.brief(ctx);
     }
-    let Ok(n) = q.in_shown(&Shown::List(list.clone()), ctx) else {
+    let Ok(n) = q.in_shown(&Shown::List(list.to_vec()), ctx) else {
         return q.value.brief(ctx);
     };
     format!("{}{}", n.brief(ctx), suffix(list, !n.is_exactly_one()))

@@ -269,12 +269,21 @@ pub(crate) struct Display {
     pub pin: Option<Pin>,
 }
 
+impl Display {
+    /// A quantity's display: `None` when it has no units and no pin, as most values do, so
+    /// that they carry 8 bytes for it instead of 40.
+    fn boxed(list: UnitList, pin: Option<Pin>) -> Option<Box<Display>> {
+        (!list.is_empty() || pin.is_some()).then(|| Box::new(Display { list, pin }))
+    }
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct Quantity {
     /// The value in SI base units.
     pub value: Number,
     pub dim: Dim,
-    pub display: Display,
+    /// No units and no pin when `None` (see `Display::boxed`).
+    pub display: Option<Box<Display>>,
     /// The output base of a dimensionless value (spec §3.2.3), if it has one.
     pub base: Option<u32>,
 }
@@ -316,9 +325,9 @@ fn conversion_error<T>(from: &Quantity, to: &[(UnitRef, i32)], to_dim: &Dim) -> 
         dimension_text(&from.dim),
         dimension_text(to_dim)
     );
-    let from_units = match &from.display.pin {
+    let from_units = match from.pin() {
         Some(Pin::Temperature(scale)) => vec![(*scale, 1)],
-        _ => from.display.list.clone(),
+        _ => from.units().to_vec(),
     };
     let meanings: Vec<String> = [from_units.as_slice(), to]
         .iter()
@@ -478,7 +487,7 @@ impl Quantity {
         Self {
             value,
             dim: DIMENSIONLESS,
-            display: Display::default(),
+            display: None,
             base: None,
         }
     }
@@ -488,10 +497,7 @@ impl Quantity {
         Self {
             value: unit_factor(u),
             dim: unit_dim(u),
-            display: Display {
-                list: vec![(u, 1)],
-                pin: None,
-            },
+            display: Display::boxed(vec![(u, 1)], None),
             base: None,
         }
     }
@@ -508,9 +514,19 @@ impl Quantity {
         Ok(Self {
             value,
             dim,
-            display: Display { list, pin: None },
+            display: Display::boxed(list, None),
             base: None,
         })
+    }
+
+    /// The display units: the written ones, or those a `to` chose.
+    pub(crate) fn units(&self) -> &[(UnitRef, i32)] {
+        self.display.as_ref().map_or(&[], |d| &d.list)
+    }
+
+    /// The `to` that chose the display, if any.
+    pub(crate) fn pin(&self) -> Option<&Pin> {
+        self.display.as_ref().and_then(|d| d.pin.as_ref())
     }
 
     pub(crate) fn is_dimensionless(&self) -> bool {
@@ -533,7 +549,7 @@ impl Quantity {
 
     /// The unit list this value is shown in, and the number shown, in the effective display.
     pub(crate) fn shown(&self, uc: &UnitCtx) -> Result<Shown, Error> {
-        let mode = match &self.display.pin {
+        let mode = match self.pin() {
             None => uc.mode,
             Some(Pin::Mode(m)) => *m,
             Some(Pin::Units) => UnitDisplay::Written,
@@ -542,7 +558,7 @@ impl Quantity {
                 return Ok(Shown::Multiple {
                     number: number.clone(),
                     text: text.clone(),
-                    list: self.display.list.clone(),
+                    list: self.units().to_vec(),
                 });
             }
             Some(Pin::Temperature(u)) => return Ok(Shown::Temperature(*u)),
@@ -556,8 +572,8 @@ impl Quantity {
 
     /// The written list, if it matches the dimension (it always should); otherwise base units.
     fn written_list(&self) -> UnitList {
-        if list_dim(&self.display.list) == Some(self.dim) {
-            self.display.list.clone()
+        if list_dim(self.units()) == Some(self.dim) {
+            self.units().to_vec()
         } else {
             base_list(&self.dim)
         }
@@ -565,7 +581,7 @@ impl Quantity {
 
     /// The units to combine in `×`, `÷`, `^` and roots: `best` and `base` become their lists.
     fn concrete(&self, uc: &UnitCtx) -> Result<UnitList, Error> {
-        Ok(match &self.display.pin {
+        Ok(match self.pin() {
             Some(Pin::Mode(UnitDisplay::Best)) => best_list(&self.value, &self.dim, uc)?,
             Some(Pin::Mode(UnitDisplay::Base)) => base_list(&self.dim),
             Some(Pin::Temperature(_)) => vec![(unit("K"), 1)],
@@ -603,7 +619,7 @@ impl Quantity {
         f: fn(&Number, &Ctx) -> number::Outcome,
         uc: &UnitCtx,
     ) -> QResult {
-        if self.display.list.is_empty() && self.display.pin.is_none() && self.is_dimensionless() {
+        if self.units().is_empty() && self.pin().is_none() && self.is_dimensionless() {
             return Ok(Self::plain(f(&self.value, &uc.ctx)?));
         }
         let shown = self.shown(uc)?;
@@ -687,7 +703,7 @@ impl Quantity {
         Ok(Self {
             value,
             dim,
-            display: Display { list, pin: None },
+            display: Display::boxed(list, None),
             base: None,
         })
     }
@@ -707,7 +723,7 @@ impl Quantity {
         }
         let e = &exponent.value;
         let value = self.value.pow(e, ctx)?;
-        if self.is_dimensionless() && self.display.list.is_empty() {
+        if self.is_dimensionless() && self.units().is_empty() {
             return Ok(Self::plain(value));
         }
         let ratio = e.as_rational().filter(|_| !e.is_marked());
@@ -719,7 +735,7 @@ impl Quantity {
                 Kind::InvalidPower,
                 format!(
                     "^ needs a rational exponent for a value in {}",
-                    powers_text(&self.display.list)
+                    powers_text(self.units())
                 ),
             );
         };
@@ -761,7 +777,7 @@ impl Quantity {
         Self {
             value,
             dim,
-            display: Display { list, pin: None },
+            display: Display::boxed(list, None),
             base: None,
         }
     }
@@ -778,7 +794,7 @@ impl Quantity {
         } else {
             self.value.cbrt(&uc.ctx)?
         };
-        if self.is_dimensionless() && self.display.list.is_empty() {
+        if self.is_dimensionless() && self.units().is_empty() {
             return Ok(Self::plain(value));
         }
         if self.dim.iter().any(|p| p % k != 0) {
@@ -837,7 +853,7 @@ impl Quantity {
     /// `to U`, `to 30 min` (spec §7.7).
     pub(crate) fn convert(&self, target: Self, multiple: Option<(Number, String)>) -> QResult {
         if self.dim != target.dim {
-            return conversion_error(self, &target.display.list, &target.dim);
+            return conversion_error(self, target.units(), &target.dim);
         }
         let pin = match multiple {
             Some(multiple) => Pin::Multiple(Box::new(multiple)),
@@ -846,10 +862,7 @@ impl Quantity {
         Ok(Self {
             value: self.value.clone(),
             dim: self.dim,
-            display: Display {
-                list: target.display.list,
-                pin: Some(pin),
-            },
+            display: Display::boxed(target.display.map_or_else(Vec::new, |d| d.list), Some(pin)),
             base: None,
         })
     }
@@ -866,10 +879,7 @@ impl Quantity {
         Ok(Self {
             value: self.value.clone(),
             dim: self.dim,
-            display: Display {
-                list: vec![(unit("K"), 1)],
-                pin: Some(Pin::Temperature(scale)),
-            },
+            display: Display::boxed(vec![(unit("K"), 1)], Some(Pin::Temperature(scale))),
             base: None,
         })
     }
@@ -877,8 +887,7 @@ impl Quantity {
     /// `to written`, `to best`, `to base`.
     pub(crate) fn convert_mode(&self, mode: UnitDisplay) -> Self {
         let mut q = self.clone();
-        q.display.list = self.written_list();
-        q.display.pin = Some(Pin::Mode(mode));
+        q.display = Display::boxed(self.written_list(), Some(Pin::Mode(mode)));
         q
     }
 }
@@ -908,7 +917,7 @@ fn same_dimension(a: &Quantity, b: &Quantity, op: &str, uc: &UnitCtx) -> Result<
         (false, true) => (b, a),
         _ => return unit_error(Kind::DimensionMismatch, message),
     };
-    let units = super::display::symbols_text(&other.display.list);
+    let units = super::display::symbols_text(other.units());
     let hints = if units.is_empty() {
         Vec::new()
     } else {

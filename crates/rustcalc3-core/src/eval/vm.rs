@@ -382,7 +382,7 @@ impl Machine<'_> {
             }
             &Instr::ConvertBase(radix, span) => {
                 let mut v = pop(stack);
-                if !v.is_dimensionless() || !v.display.list.is_empty() {
+                if !v.is_dimensionless() || !v.units().is_empty() {
                     return Err(Diagnostic::new(
                         Kind::InvalidConversion,
                         "cannot show a value with units in another base",
