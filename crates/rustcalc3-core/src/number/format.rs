@@ -127,17 +127,20 @@ pub(crate) fn compact(
 
 /// ⌊log10 |q|⌋ for q ≠ 0.
 fn floor_log10(q: &BigRational) -> i64 {
-    let q = q.abs();
+    // Integers only: |n|/d < 10^k is |n| < d·10^k, or |n|·10^-k < d; no fraction is reduced.
+    let (n, d) = (q.numer().abs(), q.denom());
+    let below = |k: i64| {
+        let p = ten_pow(k.unsigned_abs());
+        if k >= 0 { n < d * p } else { &n * p < *d }
+    };
     // Estimate from the bit sizes, then correct.
-    let bits =
-        i64::try_from(q.numer().bits()).unwrap_or(0) - i64::try_from(q.denom().bits()).unwrap_or(0);
+    let bits = i64::try_from(n.bits()).unwrap_or(0) - i64::try_from(d.bits()).unwrap_or(0);
     #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
     let mut e = (bits as f64 * std::f64::consts::LOG10_2).floor() as i64;
     loop {
-        let low = scale10(&BigRational::one(), e);
-        if q < low {
+        if below(e) {
             e -= 1;
-        } else if q >= &low * BigRational::from_integer(10.into()) {
+        } else if !below(e + 1) {
             e += 1;
         } else {
             return e;
@@ -145,12 +148,11 @@ fn floor_log10(q: &BigRational) -> i64 {
     }
 }
 
-/// Rounds to nearest integer, ties to even.
-fn round_half_even(q: &BigRational) -> BigInt {
-    let n = q.floor();
-    let diff = q - BigRational::from_integer(n.clone());
-    let half = BigRational::new(1.into(), 2.into());
-    match diff.cmp(&half) {
+/// num/den (den > 0) rounded to the nearest integer, ties to even.
+fn nearest_even(num: &BigInt, den: &BigInt) -> BigInt {
+    let (n, r) = num.div_mod_floor(den);
+    // 0 ≤ r < den: compare r with den/2 as 2r with den.
+    match (r << 1).cmp(den) {
         Ordering::Less => n,
         Ordering::Greater => n + 1,
         Ordering::Equal => {
@@ -163,13 +165,25 @@ fn round_half_even(q: &BigRational) -> BigInt {
     }
 }
 
+/// Rounds to nearest integer, ties to even.
+pub(super) fn round_half_even(q: &BigRational) -> BigInt {
+    nearest_even(q.numer(), q.denom())
+}
+
 /// The digits N and exponent e10 of an exact rational q ≠ 0 rounded to P significant digits:
 /// q ≈ N·10^(e10 − P + 1), 10^(P−1) ≤ |N| < 10^P.
 fn round_rational(q: &BigRational, precision: u32) -> (BigInt, i64) {
     let p = i64::from(precision);
     let mut e10 = floor_log10(q);
     loop {
-        let n = round_half_even(&scale10(q, p - 1 - e10));
+        // q·10^k as a numerator and denominator, so that the huge product is never reduced.
+        let k = p - 1 - e10;
+        let scale = ten_pow(k.unsigned_abs());
+        let n = if k >= 0 {
+            nearest_even(&(q.numer() * scale), q.denom())
+        } else {
+            nearest_even(q.numer(), &(q.denom() * scale))
+        };
         if n.abs() >= ten_pow(u64::from(precision)) {
             // Rounded up to the next power of 10.
             e10 += 1;
@@ -201,7 +215,17 @@ fn exact_decimal(q: &BigRational, precision: u32, power: bool) -> Option<String>
         return None;
     }
     k += a.max(b);
-    let m = (q * BigRational::from_integer(ten_pow(k))).to_integer();
+    // d = 2^a·5^b divides 10^k, so the product is an integer: no fraction to reduce.
+    let m = q.numer() * ten_pow(k) / q.denom();
+    // m has at least ⌊(bits − 1)·log10 2⌋ + 1 digits, and at most as many trailing zeros as
+    // trailing zero bits (10^t | m needs 2^t | m). Refuse before writing out a long m.
+    let bits = m.bits();
+    let zero_bits = m.trailing_zeros().map_or(0, |z| z as u64);
+    #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss, clippy::cast_sign_loss)]
+    let min_digits = ((bits.saturating_sub(1)) as f64 * std::f64::consts::LOG10_2) as u64 + 1;
+    if min_digits.saturating_sub(zero_bits) > u64::from(precision) + 1 {
+        return None;
+    }
     let digits = m.abs().to_string();
     let significant = digits.trim_end_matches('0').len();
     if significant > usize::try_from(precision).unwrap_or(usize::MAX) {

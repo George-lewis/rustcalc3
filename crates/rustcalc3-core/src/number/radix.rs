@@ -1,6 +1,7 @@
 //! Output in other bases (spec §3.2.3): `0xff`, `16'7f.8`, `≈ 2'0.0001100110011`.
 
 use super::{Ctx, Error, Number, Value, decide, real};
+use super::format::round_half_even;
 use crate::number::big::{BigInt, Bits};
 use crate::number::big::{BigRational, Fraction};
 use num_integer::Integer;
@@ -46,14 +47,6 @@ fn floor_log(q: &BigRational, radix: u32) -> i64 {
     }
 }
 
-fn round_half_even(q: &BigRational) -> BigInt {
-    let n = q.floor();
-    match (q - BigRational::from_integer(n.clone())).cmp(&BigRational::new(1.into(), 2.into())) {
-        Ordering::Less => n,
-        Ordering::Equal if n.is_even() => n,
-        Ordering::Equal | Ordering::Greater => n + 1,
-    }
-}
 
 /// The digits of n ≥ 0 in base `radix`, lowercase.
 fn digits_of(n: &BigInt, radix: u32) -> String {
