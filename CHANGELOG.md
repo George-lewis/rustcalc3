@@ -5,6 +5,16 @@ before 1.0, a minor version can change behaviour.
 
 ## Unreleased
 
+## 0.2.1 - 2026-12-23
+
+### Added
+
+- `:about` says how the program was built: the compiler, the target, the C library and whether
+  it is linked statically (with the glibc version for the static Linux downloads), the
+  allocator, and whether profile-guided optimisation was used.
+- The downloads embed their dependency list, so `cargo audit bin rustcalc3` (and other
+  scanners) can check a binary for crates with known vulnerabilities.
+
 ## 0.2.0 - 2026-12-23
 
 ### Changed
