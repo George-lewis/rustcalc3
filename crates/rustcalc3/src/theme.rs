@@ -85,6 +85,9 @@ const BUILT_IN: [(&str, &str); 6] = [
     ),
 ];
 
+// The built-in themes as styles, so they need no parsing at start (`STYLES`).
+include!("themes/built_in.rs");
+
 /// The names of the built-in themes, for messages and help.
 pub(crate) fn built_in_names() -> Vec<&'static str> {
     BUILT_IN.iter().map(|(name, _)| *name).collect()
@@ -98,15 +101,23 @@ pub(crate) struct Theme {
     styles: [String; PARTS.len()],
 }
 
-static DEFAULT: LazyLock<Theme> = LazyLock::new(|| {
-    let plain = Theme {
-        styles: Default::default(),
-    };
-    // The built-in theme is checked by a test, so it always parses.
-    Theme::parse(BUILT_IN[0].1, &plain).map_or(plain, |(theme, _)| theme)
-});
+static DEFAULT: LazyLock<Theme> = LazyLock::new(|| Theme::built_in(0));
 
 impl Theme {
+    /// No styles: what every part looks like with colour off.
+    pub(crate) fn plain() -> Self {
+        Self {
+            styles: Default::default(),
+        }
+    }
+
+    /// The built-in theme at `index` in `BUILT_IN`, from its styles in `STYLES`.
+    fn built_in(index: usize) -> Self {
+        Self {
+            styles: STYLES[index].map(str::to_owned),
+        }
+    }
+
     /// The built-in `default` theme.
     pub(crate) fn default_theme() -> &'static Self {
         &DEFAULT
@@ -217,10 +228,11 @@ fn themes_dir() -> Option<PathBuf> {
     Some(crate::rc::config_dir()?.join("themes"))
 }
 
-/// Where a theme comes from: a file, or a built-in theme's text.
+/// Where a theme comes from: a file, or a built-in theme.
 enum Source {
     File(PathBuf),
-    BuiltIn(&'static str),
+    /// The index in `BUILT_IN`.
+    BuiltIn(usize),
 }
 
 /// Finds a theme by name: a path if it contains `/` or ends with `.toml`, otherwise
@@ -236,27 +248,53 @@ fn find(name: &str) -> Option<Source> {
     }
     BUILT_IN
         .iter()
-        .find(|(n, _)| *n == name)
-        .map(|(_, text)| Source::BuiltIn(text))
+        .position(|(n, _)| *n == name)
+        .map(Source::BuiltIn)
 }
 
 /// The text of a theme, and the name to use in messages.
 fn read(name: &str) -> Result<(String, String), String> {
-    let names = built_in_names();
     match find(name) {
-        Some(Source::File(path)) => std::fs::read_to_string(&path)
-            .map(|text| (text, path.display().to_string()))
-            .map_err(|e| format!("cannot read theme {}: {e}", path.display())),
-        Some(Source::BuiltIn(text)) => Ok((text.to_owned(), format!("theme {name}"))),
-        None => Err(format!(
-            "unknown theme `{name}`; the built-in themes are {}, and your own go in {}",
-            names.join(", "),
-            themes_dir().map_or_else(
-                || "the themes folder".to_owned(),
-                |d| d.display().to_string()
-            )
-        )),
+        Some(Source::File(path)) => read_file(&path),
+        Some(Source::BuiltIn(index)) => Ok((BUILT_IN[index].1.to_owned(), format!("theme {name}"))),
+        None => Err(unknown(name)),
     }
+}
+
+fn read_file(path: &Path) -> Result<(String, String), String> {
+    std::fs::read_to_string(path)
+        .map(|text| (text, path.display().to_string()))
+        .map_err(|e| format!("cannot read theme {}: {e}", path.display()))
+}
+
+fn unknown(name: &str) -> String {
+    format!(
+        "unknown theme `{name}`; the built-in themes are {}, and your own go in {}",
+        built_in_names().join(", "),
+        themes_dir().map_or_else(
+            || "the themes folder".to_owned(),
+            |d| d.display().to_string()
+        )
+    )
+}
+
+/// The theme called `name`, and its warnings with the name to show them with. A built-in
+/// theme comes from `STYLES`, without parsing; it has no warnings (a test checks that).
+fn named(name: &str) -> Result<(Theme, Vec<String>), String> {
+    let (text, label) = match find(name) {
+        Some(Source::BuiltIn(index)) => return Ok((Theme::built_in(index), Vec::new())),
+        Some(Source::File(path)) => read_file(&path)?,
+        None => return Err(unknown(name)),
+    };
+    let (theme, warnings) =
+        Theme::parse(&text, Theme::default_theme()).map_err(|e| format!("{label}: {e}"))?;
+    Ok((
+        theme,
+        warnings
+            .into_iter()
+            .map(|w| format!("{label}: {w}"))
+            .collect(),
+    ))
 }
 
 /// The theme to use (spec §5.10): `--theme`, else `configured` (the config file's `theme`), else
@@ -267,31 +305,24 @@ pub(crate) fn load(
     configured: Option<&str>,
     warn: &mut dyn FnMut(String),
 ) -> Result<Theme, String> {
-    let default = Theme::default_theme();
     if let Some(name) = option {
-        let (text, label) = read(name)?;
-        let (theme, warnings) =
-            Theme::parse(&text, default).map_err(|e| format!("{label}: {e}"))?;
-        for w in warnings {
-            warn(format!("{label}: {w}"));
-        }
+        let (theme, warnings) = named(name)?;
+        warnings.into_iter().for_each(&mut *warn);
         return Ok(theme);
     }
     let Some(name) = configured else {
-        return Ok(default.clone());
+        return Ok(Theme::default_theme().clone());
     };
-    let theme = read(name).and_then(|(text, label)| {
-        let (theme, warnings) =
-            Theme::parse(&text, default).map_err(|e| format!("{label}: {e}"))?;
-        for w in warnings {
-            warn(format!("{label}: {w}"));
+    Ok(match named(name) {
+        Ok((theme, warnings)) => {
+            warnings.into_iter().for_each(&mut *warn);
+            theme
         }
-        Ok(theme)
-    });
-    Ok(theme.unwrap_or_else(|e| {
-        warn(format!("{e}; using the default theme"));
-        default.clone()
-    }))
+        Err(e) => {
+            warn(format!("{e}; using the default theme"));
+            Theme::default_theme().clone()
+        }
+    })
 }
 
 /// `--dump-theme`: prints a theme file. Returns the exit code.
@@ -322,6 +353,52 @@ mod tests {
             let (_, warnings) = Theme::parse(text, Theme::default_theme()).unwrap();
             assert_eq!(warnings, Vec::<String>::new(), "{name}");
         }
+    }
+
+    /// `themes/built_in.rs` as the theme files give it.
+    fn built_in_source() -> String {
+        use std::fmt::Write as _;
+        let mut s = String::from(
+            "// Generated from the built-in theme files by the test `built_in_styles_are_up_to_date`.\n\
+             // After changing a theme file, run:\n\
+             //     UPDATE_THEMES=1 cargo test -p rustcalc3 built_in_styles\n\
+             \n\
+             /// The styles of each built-in theme, in the order of `BUILT_IN` and of `PARTS`.\n\
+             const STYLES: [[&str; PARTS.len()]; BUILT_IN.len()] = [\n",
+        );
+        for (name, text) in BUILT_IN {
+            let (theme, _) = Theme::parse(text, &Theme::plain()).unwrap();
+            writeln!(s, "    // {name}\n    [").unwrap();
+            for style in &theme.styles {
+                writeln!(s, "        {style:?},").unwrap();
+            }
+            s += "    ],\n";
+        }
+        s + "];\n"
+    }
+
+    /// Loading a built-in theme by name gives what parsing its file did.
+    #[test]
+    fn built_in_themes_load_as_parsed() {
+        for (name, text) in BUILT_IN {
+            let (parsed, _) = Theme::parse(text, &Theme::plain()).unwrap();
+            assert_eq!(named(name).unwrap(), (parsed, Vec::new()), "{name}");
+        }
+        assert_eq!(Theme::default_theme(), &named("default").unwrap().0);
+    }
+
+    #[test]
+    fn built_in_styles_are_up_to_date() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/themes/built_in.rs");
+        let expected = built_in_source();
+        if std::env::var_os("UPDATE_THEMES").is_some() {
+            std::fs::write(&path, &expected).unwrap();
+        }
+        assert!(
+            std::fs::read_to_string(&path).unwrap() == expected,
+            "{} is out of date: run UPDATE_THEMES=1 cargo test -p rustcalc3 built_in_styles",
+            path.display()
+        );
     }
 
     #[test]

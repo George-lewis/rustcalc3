@@ -26,15 +26,15 @@ pub(crate) struct Painter {
     pub theme: &'static Theme,
 }
 
-impl Painter {
-    pub(crate) fn new(when: crate::cli::ColorWhen, theme: &'static Theme) -> Self {
-        Self {
-            out: enabled(when, std::io::stdout().is_terminal()),
-            err: enabled(when, std::io::stderr().is_terminal()),
-            theme,
-        }
-    }
+/// Whether colour is on for stdout and for stderr (spec §5.7).
+pub(crate) fn enabled_for(when: crate::cli::ColorWhen) -> (bool, bool) {
+    (
+        enabled(when, std::io::stdout().is_terminal()),
+        enabled(when, std::io::stderr().is_terminal()),
+    )
+}
 
+impl Painter {
     #[cfg(test)]
     pub(crate) fn plain() -> Self {
         Self {

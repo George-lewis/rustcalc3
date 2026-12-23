@@ -328,7 +328,9 @@ A missing config file is not a problem. A file that cannot be read or is not val
 unknown key, a value that is not a string, or a theme that cannot be found gives one
 **warning** on stderr for each problem, and the program continues with the `default` theme and
 the default prompts. Problems with the config file MUST NOT stop
-the program, and do not change the exit code.
+the program, and do not change the exit code. When colour is off for both stdout and stderr
+(§5.7), no style can be shown, so the theme of the config file is not read and its problems
+give no warning; a theme named with `--theme` is still read.
 
 A **theme** is a TOML file that sets a style for each part of the output:
 

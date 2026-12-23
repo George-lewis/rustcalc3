@@ -48,15 +48,26 @@ fn start(args: &cli::Args) -> u8 {
     }
     let mut warn = |w: String| eprintln!("warning: {w}");
     let file = config::read(&mut warn);
-    let theme = match theme::load(args.theme.as_deref(), file.theme.as_deref(), &mut warn) {
-        Ok(theme) => theme,
-        Err(e) => {
-            eprintln!("error: {e}");
-            return 2;
+    let (out, err) = style::enabled_for(args.color);
+    // With colour off on both streams, no style is ever shown, so the theme is not loaded
+    // (spec §5.10). A theme named with --theme is, because its problems are errors.
+    let theme = if !out && !err && args.theme.is_none() {
+        theme::Theme::plain()
+    } else {
+        match theme::load(args.theme.as_deref(), file.theme.as_deref(), &mut warn) {
+            Ok(theme) => theme,
+            Err(e) => {
+                eprintln!("error: {e}");
+                return 2;
+            }
         }
     };
     // One theme for the whole run.
-    let painter = Painter::new(args.color, Box::leak(Box::new(theme)));
+    let painter = Painter {
+        out,
+        err,
+        theme: Box::leak(Box::new(theme)),
+    };
     // Inputs are shown by default only in the REPL (spec §5.6). The RC file and options can
     // change that.
     let repl = args.expression.is_empty() && args.file.is_none() && std::io::stdin().is_terminal();
