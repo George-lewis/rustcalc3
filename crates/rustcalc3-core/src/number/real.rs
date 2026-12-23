@@ -412,13 +412,43 @@ fn apply(
     Ok(Ball::rounded(result, -s, Some(radius), w))
 }
 
-/// (p, q) if `x` is an exact rational p/q with |p/q| ≤ 1 and p and q of at most 64 bits.
-fn small_exponent(x: &Real) -> Option<(&BigInt, &BigInt)> {
+/// The ball of a kernel `f` that takes an exact argument and returns its value at a scale s
+/// with an error of at most `KERNEL_ULPS` units. The result is at least 2^-`tiny` in size, so
+/// scale w + 8 + `tiny` gives w significant bits.
+fn exact_kernel(w: u64, tiny: i64, f: impl Fn(u64) -> BigInt) -> Ball {
+    let s = w + 8 + tiny.unsigned_abs();
+    let m = f(s);
+    let si = i64::try_from(s).unwrap_or(i64::MAX);
+    Ball::rounded(
+        m,
+        -si,
+        Some(Rad::normalize(u128::from(KERNEL_ULPS), -si)),
+        w,
+    )
+}
+
+/// (p, q) if `x` is an exact rational p/q with p and q of at most 64 bits (q > 0).
+fn small_rational(x: &Real) -> Option<(&BigInt, &BigInt)> {
     let Op::Rational(r) = &x.op else {
         return None;
     };
     let (p, q) = (r.numer(), r.denom());
-    (bits(p) <= 64 && bits(q) <= 64 && p.abs() <= *q).then_some((p, q))
+    (bits(p) <= 64 && bits(q) <= 64).then_some((p, q))
+}
+
+/// A small exact p/q with |p/q| ≤ 1 (see `fixed::exp_rational`).
+fn small_exponent(x: &Real) -> Option<(&BigInt, &BigInt)> {
+    small_rational(x).filter(|(p, q)| p.abs() <= **q)
+}
+
+/// A small exact p/q with 0 < |p/q| ≤ 1/2.
+fn small_atan_argument(x: &Real) -> Option<(&BigInt, &BigInt)> {
+    small_rational(x).filter(|(p, q)| !p.is_zero() && p.abs() * 2 <= **q)
+}
+
+/// A small exact p/q > 0 other than 1.
+fn small_log_argument(x: &Real) -> Option<(&BigInt, &BigInt)> {
+    small_rational(x).filter(|(p, q)| p.is_positive() && p != q)
 }
 
 /// |f'| ≤ 1 (sin, cos, atan).
@@ -570,15 +600,7 @@ fn evaluate(node: &Node, w: u64, ball_of: &dyn Fn(&Real) -> Ball) -> Result<Ball
             let Some((p, q)) = small_exponent(a) else {
                 unreachable!("checked by the guard")
             };
-            let s = w + 8;
-            let m = fixed::exp_rational(p, q, s);
-            let si = i64::try_from(s).unwrap_or(0);
-            Ball::rounded(
-                m,
-                -si,
-                Some(Rad::normalize(u128::from(KERNEL_ULPS), -si)),
-                w,
-            )
+            exact_kernel(w, 0, |s| fixed::exp_rational(p, q, s))
         }
         Op::Exp(a) => {
             let a = ball_of(a);
@@ -629,6 +651,16 @@ fn evaluate(node: &Node, w: u64, ball_of: &dyn Fn(&Real) -> Ball) -> Result<Ball
                 r: b.r.map(|r| r.shl(k)),
             }
         }
+        // ln q for a small exact q > 0 other than 1: binary splitting (see fixed::ln_rational).
+        // |ln(p/q)| ≥ |p − q|/max(p, q), so the scale grows by that many bits to keep w
+        // significant ones.
+        Op::Ln(a) if small_log_argument(a).is_some() => {
+            let Some((p, q)) = small_log_argument(a) else {
+                unreachable!("checked by the guard")
+            };
+            let tiny = (bits(p).max(bits(q)) - bits(&(p - q)) + 1).max(0);
+            exact_kernel(w, tiny, |s| fixed::ln_rational(p, q, s))
+        }
         Op::Ln(a) => {
             let a = ball_of(a);
             let Some((l, _)) = a.lower() else {
@@ -638,6 +670,15 @@ fn evaluate(node: &Node, w: u64, ball_of: &dyn Fn(&Real) -> Ball) -> Result<Ball
             // ln' = 1/x ≤ 1/lower
             let lip = recip(&l, a.e);
             apply(&a, w, scale, fixed::ln, |_, _, _| lip)?
+        }
+        // atan q for a small exact q, 0 < |q| ≤ 1/2: binary splitting of its series.
+        // |atan q| ≥ 0.9|q| ≥ 2^(bits(p) − bits(q) − 2).
+        Op::Atan(a) if small_atan_argument(a).is_some() => {
+            let Some((p, q)) = small_atan_argument(a) else {
+                unreachable!("checked by the guard")
+            };
+            let tiny = (bits(q) - bits(p) + 2).max(0);
+            exact_kernel(w, tiny, |s| fixed::odd_series(p, q, s, true))
         }
         Op::Sin(a) | Op::Cos(a) | Op::Atan(a) => {
             let a = ball_of(a);

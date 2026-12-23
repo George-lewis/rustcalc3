@@ -6,7 +6,7 @@
 //! iterative; nothing here recurses.
 
 use crate::number::big::{BigInt, Bits, by};
-use num_traits::{One, Signed, Zero};
+use num_traits::{One, Signed, ToPrimitive, Zero};
 use std::cell::RefCell;
 
 /// Guard bits used inside the kernels.
@@ -39,26 +39,52 @@ fn one(w: u64) -> BigInt {
 
 /// Σ sign^k · (1/n)^(2k+1) / (2k+1), at scale w: atan(1/n) for `alternate`, atanh(1/n)
 /// otherwise. n ≥ 2.
+fn inverse_series(n: u32, w: u64, alternate: bool) -> BigInt {
+    odd_series(&BigInt::one(), &BigInt::from(n), w, alternate)
+}
+
+/// Σ sign^k · (p/q)^(2k+1) / (2k+1), at scale w: atan(p/q) for `alternate`, atanh(p/q)
+/// otherwise. 0 < |p| < q; fast when |p/q| is well below 1.
 ///
 /// By binary splitting: the terms are summed exactly as one fraction T/(B·Q) by merging
 /// neighbouring runs of terms, pairwise, level by level, and divided once at the end. That
 /// costs a few large multiplications instead of a division per term. The error is below one
 /// unit at scale w: the terms left out sum to less than half a unit, and the final division
 /// rounds.
-fn inverse_series(n: u32, w: u64, alternate: bool) -> BigInt {
-    // Enough terms that the first one left out, below (1/n)^(2N+1) ≤ 2^-(w+2), is negligible:
-    // n ≥ 2^⌊log₂ n⌋, so (2N+1)·⌊log₂ n⌋ ≥ w + 2 is enough.
-    let log = u64::from(n.ilog2()).max(1);
-    let terms = (w + 2).div_ceil(2 * log) + 1;
-    let n = BigInt::from(n);
-    let n2 = &n * &n;
-    // Term k is a_k/b_k · Π_{j≤k} p_j/q_j with a_k = 1, b_k = 2k + 1, p_0 = 1, q_0 = n and,
-    // for k ≥ 1, p_k = ±1 and q_k = n². A run [i, j) of terms is (P, Q, B, T): P and Q are the
-    // products of its p and q, B of its b, and T its sum times B·Q.
+pub(crate) fn odd_series(p: &BigInt, q: &BigInt, w: u64, alternate: bool) -> BigInt {
+    // Enough terms that the first one left out, below |p/q|^(2N+1) ≤ 2^-(w+2), is negligible.
+    // log₂(q/|p|) from the leading 64 bits of each, rounded down a little.
+    let shift_to_f64 = |m: &BigInt| {
+        let s = (bits(m) - 64).max(0);
+        let top = ToPrimitive::to_f64(&(m.abs() >> by(s.unsigned_abs()))).unwrap_or(1.0);
+        #[allow(clippy::cast_precision_loss)]
+        let s = s as f64;
+        top.log2() + s
+    };
+    let log = (shift_to_f64(q) - shift_to_f64(p)) * 0.999 - 1e-9;
+    #[allow(clippy::cast_precision_loss)]
+    let need = (w + 2) as f64;
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let terms = if log > 0.0 {
+        (need / (2.0 * log)).ceil().min(1e12) as u64 + 1
+    } else {
+        // |p/q| too close to 1 to bound; the callers never pass it.
+        need as u64 + 1
+    };
+    let p2 = p * p;
+    let q2 = q * q;
+    // Term k is a_k/b_k · Π_{j≤k} p_j/q_j with a_k = 1, b_k = 2k + 1, p_0 = p, q_0 = q and,
+    // for k ≥ 1, p_k = ±p² and q_k = q². A run [i, j) of terms is (P, Q, B, T): P and Q are
+    // the products of its p and q, B of its b, and T its sum times B·Q.
     let runs: Vec<Run> = (0..terms)
         .map(|k| {
-            let p = BigInt::from(if k > 0 && alternate { -1 } else { 1 });
-            let q = if k == 0 { n.clone() } else { n2.clone() };
+            let (p, q) = if k == 0 {
+                (p.clone(), q.clone())
+            } else if alternate {
+                (-&p2, q2.clone())
+            } else {
+                (p2.clone(), q2.clone())
+            };
             Run {
                 t: p.clone(),
                 p,
@@ -68,6 +94,34 @@ fn inverse_series(n: u32, w: u64, alternate: bool) -> BigInt {
         })
         .collect();
     split_sum(runs, w)
+}
+
+/// ln(p/q)·2^w for p, q > 0: p/q = 2^k·y with y in (1/2, 2), and ln y = 2 atanh(z) with
+/// z = (y − 1)/(y + 1) = (p − q·2^k)/(p + q·2^k), |z| < 1/3. Both parts are computed at scale
+/// w + 2: 2 atanh(z) with an error of at most 2 units there, k·ln 2 with less than 1; the sum
+/// shifted to scale w has an error below 2 units.
+pub(crate) fn ln_rational(p: &BigInt, q: &BigInt, w: u64) -> BigInt {
+    let k = bits(p) - bits(q);
+    let (num, den) = if k >= 0 {
+        (p.clone(), q << by(k.unsigned_abs()))
+    } else {
+        (p << by(k.unsigned_abs()), q.clone())
+    };
+    let z_num = &num - &den;
+    let mut sum = if z_num.is_zero() {
+        BigInt::zero()
+    } else {
+        odd_series(&z_num, &(&num + &den), w + 2, false) << 1
+    };
+    if k != 0 {
+        // ln 2 with k's bits and 2 more, so that k·ln 2 has an error below a unit at w + 2.
+        let k_bits = u64::try_from(bits(&BigInt::from(k))).unwrap_or(0);
+        sum += shift(
+            &(BigInt::from(k) * ln2(w + 2 + k_bits + 2)),
+            -wi(k_bits + 2),
+        );
+    }
+    shift(&sum, -2)
 }
 
 /// exp(p/q)·2^w for |p/q| ≤ 1 and q > 0, by binary splitting of Σ (p/q)^k/k!. The error is at
@@ -407,6 +461,61 @@ mod tests {
     /// Binary splitting is within one unit at scale w of the series summed term by term with
     /// 64 more bits (whose own error is then far below a unit), for the series that π and ln 2
     /// use and others, at many precisions.
+    /// The general kernel's value of p/q at scale w + 64, shifted to scale w.
+    fn general(kernel: fn(&BigInt, u64) -> BigInt, p: i64, q: i64, w: u64) -> BigInt {
+        let wg = w + 64;
+        let x = div_round(&(BigInt::from(p) << by(wg)), &BigInt::from(q));
+        shift(&kernel(&x, wg), -64)
+    }
+
+    #[test]
+    fn atan_by_splitting_is_within_a_unit() {
+        let cases = [
+            (1, 7),
+            (-1, 7),
+            (1, 2),
+            (-1, 2),
+            (3, 7),
+            (1, 1_000_000),
+            (12_345, 98_765),
+        ];
+        for (p, q) in cases {
+            for w in [1, 2, 10, 64, 100, 1000, 3500] {
+                let split = odd_series(&BigInt::from(p), &BigInt::from(q), w, true);
+                let reference = general(atan, p, q, w);
+                assert!(
+                    (&split - &reference).abs() <= BigInt::one(),
+                    "{p}/{q} w={w}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn ln_by_splitting_is_within_two_units() {
+        let cases = [
+            (2, 1),
+            (3, 1),
+            (10, 1),
+            (1, 3),
+            (7, 8),
+            (8, 7),
+            (1_000_001, 1_000_000),
+            (1, 1_000_000_007),
+            (u32::MAX.into(), 3),
+        ];
+        for (p, q) in cases {
+            for w in [1, 2, 10, 64, 100, 1000, 3500] {
+                let split = ln_rational(&BigInt::from(p), &BigInt::from(q), w);
+                let reference = general(ln, p, q, w);
+                assert!(
+                    (&split - &reference).abs() <= BigInt::from(2),
+                    "{p}/{q} w={w}"
+                );
+            }
+        }
+    }
+
     #[test]
     fn exp_rational_is_within_a_unit() {
         for (p, q) in [
