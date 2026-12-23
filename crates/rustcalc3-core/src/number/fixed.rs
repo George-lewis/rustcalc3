@@ -39,23 +39,71 @@ fn one(w: u64) -> BigInt {
 
 /// Σ sign^k · (1/n)^(2k+1) / (2k+1), at scale w: atan(1/n) for `alternate`, atanh(1/n)
 /// otherwise. n ≥ 2.
+///
+/// By binary splitting: the terms are summed exactly as one fraction T/(B·Q) by merging
+/// neighbouring runs of terms, pairwise, level by level, and divided once at the end. That
+/// costs a few large multiplications instead of a division per term. The error is below one
+/// unit at scale w: the terms left out sum to less than half a unit, and the final division
+/// rounds.
 fn inverse_series(n: u32, w: u64, alternate: bool) -> BigInt {
+    // Enough terms that the first one left out, below (1/n)^(2N+1) ≤ 2^-(w+2), is negligible:
+    // n ≥ 2^⌊log₂ n⌋, so (2N+1)·⌊log₂ n⌋ ≥ w + 2 is enough.
+    let log = u64::from(n.ilog2()).max(1);
+    let terms = (w + 2).div_ceil(2 * log) + 1;
     let n = BigInt::from(n);
     let n2 = &n * &n;
-    let mut power = one(w) / &n; // (1/n)^(2k+1)·2^w
-    let mut sum = BigInt::zero();
-    let mut k: u64 = 0;
-    while !power.is_zero() {
-        let term = &power / BigInt::from(2 * k + 1);
-        if alternate && k % 2 == 1 {
-            sum -= term;
-        } else {
-            sum += term;
+    // Term k is a_k/b_k · Π_{j≤k} p_j/q_j with a_k = 1, b_k = 2k + 1, p_0 = 1, q_0 = n and,
+    // for k ≥ 1, p_k = ±1 and q_k = n². A run [i, j) of terms is (P, Q, B, T): P and Q are the
+    // products of its p and q, B of its b, and T its sum times B·Q.
+    let mut runs: Vec<Run> = (0..terms)
+        .map(|k| {
+            let p = BigInt::from(if k > 0 && alternate { -1 } else { 1 });
+            let q = if k == 0 { n.clone() } else { n2.clone() };
+            Run {
+                t: p.clone(),
+                p,
+                q,
+                b: BigInt::from(2 * k + 1),
+            }
+        })
+        .collect();
+    while runs.len() > 1 {
+        let mut merged = Vec::with_capacity(runs.len().div_ceil(2));
+        let mut pairs = runs.into_iter();
+        while let Some(left) = pairs.next() {
+            merged.push(match pairs.next() {
+                Some(right) => left.then(right),
+                None => left,
+            });
         }
-        power /= &n2;
-        k += 1;
+        runs = merged;
     }
-    sum
+    let Some(sum) = runs.pop() else {
+        return BigInt::zero();
+    };
+    div_round(&(sum.t << by(w)), &(sum.b * sum.q))
+}
+
+/// A run of series terms in binary splitting (see [`inverse_series`]).
+struct Run {
+    p: BigInt,
+    q: BigInt,
+    b: BigInt,
+    t: BigInt,
+}
+
+impl Run {
+    /// The run of `self`'s terms followed by `next`'s: S = S₁ + (P₁/Q₁)·S₂, so
+    /// T = B₂Q₂T₁ + B₁P₁T₂.
+    fn then(self, next: Run) -> Run {
+        let t = &next.b * &next.q * self.t + &self.b * &self.p * next.t;
+        Run {
+            p: self.p * next.p,
+            q: self.q * next.q,
+            b: self.b * next.b,
+            t,
+        }
+    }
 }
 
 thread_local! {
@@ -295,6 +343,40 @@ pub(crate) fn atan(x: &BigInt, w: u64) -> BigInt {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The series term by term, as it was summed before binary splitting.
+    fn inverse_series_by_terms(n: u32, w: u64, alternate: bool) -> BigInt {
+        let n = BigInt::from(n);
+        let n2 = &n * &n;
+        let mut power = one(w) / &n;
+        let mut sum = BigInt::zero();
+        let mut k: u64 = 0;
+        while !power.is_zero() {
+            let term = &power / BigInt::from(2 * k + 1);
+            if alternate && k % 2 == 1 {
+                sum -= term;
+            } else {
+                sum += term;
+            }
+            power /= &n2;
+            k += 1;
+        }
+        sum
+    }
+
+    /// Binary splitting is within one unit at scale w of the series summed term by term with
+    /// 64 more bits (whose own error is then far below a unit), for the series that π and ln 2
+    /// use and others, at many precisions.
+    #[test]
+    fn binary_splitting_is_within_a_unit() {
+        for (n, alternate) in [(5, true), (239, true), (3, false), (2, false), (7, true)] {
+            for w in [1, 2, 3, 10, 63, 64, 65, 100, 1000, 3500, 10_000] {
+                let split = inverse_series(n, w, alternate);
+                let reference = shift(&inverse_series_by_terms(n, w + 64, alternate), -64);
+                assert!((&split - &reference).abs() <= BigInt::one(), "n={n} w={w}");
+            }
+        }
+    }
 
     fn to_f64(v: &BigInt, w: u64) -> f64 {
         num_traits::ToPrimitive::to_f64(v).unwrap_or(f64::NAN)
