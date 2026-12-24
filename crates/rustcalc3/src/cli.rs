@@ -558,7 +558,7 @@ where
     T: std::str::FromStr + PartialOrd + std::fmt::Display + Copy,
     T::Err: std::fmt::Display,
 {
-    // `_` separates digits, as in a number (spec §2.2): `--exact-bits 1_000_000`.
+    // `_` separates digits, as in a number (spec §2.2): `--seed 1_000_000`.
     let digits = rustcalc3_core::text::without_separators(value);
     let n: T = digits
         .as_deref()

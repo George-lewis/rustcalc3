@@ -1,7 +1,7 @@
 //! Exact rationals with the size limit (spec §3.1), and the integer helpers that forms need.
 //!
 //! Every operation estimates the size of its result from the sizes of its operands, and refuses
-//! past `exact_bits` **before** computing anything, so that `2^2^30` fails at once.
+//! past `limits.exact_digits` **before** computing anything, so that `2^2^30` fails at once.
 
 use crate::number::big::{BigInt, Bits, by};
 use crate::number::big::{BigRational, Fraction};
@@ -9,9 +9,10 @@ use num_integer::Integer;
 use num_traits::{One, Signed, ToPrimitive, Zero};
 use std::sync::LazyLock;
 
-/// The result of an operation would pass the size limit of this many bits.
+/// The result of an operation would pass the size limit of this many bits; it would need
+/// about the second many bits, if that is known.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct SizeLimit(pub u64);
+pub(crate) struct SizeLimit(pub u64, pub Option<u64>);
 
 pub(crate) type Sized<T> = Result<T, SizeLimit>;
 
@@ -22,7 +23,7 @@ pub(crate) fn bits(n: &BigInt) -> u64 {
 
 fn check(limit: u64, estimate: u64) -> Sized<()> {
     if estimate > limit {
-        Err(SizeLimit(limit))
+        Err(SizeLimit(limit, Some(estimate)))
     } else {
         crate::usage::exact_size(estimate);
         Ok(())
@@ -131,13 +132,13 @@ pub(crate) fn pow(limit: u64, a: &BigRational, k: &BigInt) -> Sized<Option<BigRa
     if base.numer().abs().is_one() && base.denom().is_one() {
         return Ok(Some(if k.is_even() { base.abs() } else { base }));
     }
-    let k = k.to_u32().ok_or(SizeLimit(limit))?;
+    let k = k.to_u32().ok_or(SizeLimit(limit, None))?;
     Ok(Some(num_traits::pow(base, k as usize)))
 }
 
 /// n! for n ≥ 0.
 pub(crate) fn factorial(limit: u64, n: &BigInt) -> Sized<BigInt> {
-    let small = n.to_u64().ok_or(SizeLimit(limit))?;
+    let small = n.to_u64().ok_or(SizeLimit(limit, None))?;
     if small >= 2 {
         // Stirling: log2 n! ≤ n log2 n − n log2 e + log2(2πn)/2 + 1
         #[allow(clippy::cast_precision_loss)]
@@ -146,7 +147,8 @@ pub(crate) fn factorial(limit: u64, n: &BigInt) -> Sized<BigInt> {
             x * x.log2() - x * std::f64::consts::LOG2_E + (std::f64::consts::TAU * x).log2() / 2.0;
         #[allow(clippy::cast_precision_loss)]
         if estimate > limit as f64 + 1.0 {
-            return Err(SizeLimit(limit));
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            return Err(SizeLimit(limit, Some(estimate as u64)));
         }
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         crate::usage::exact_size((estimate - 1.0).max(0.0) as u64);
@@ -376,13 +378,16 @@ mod tests {
     fn size_limit_is_checked_first() {
         let two = q(2, 1);
         let big: BigInt = BigInt::from(1) << 30;
-        assert_eq!(pow(LIMIT, &two, &big), Err(SizeLimit(LIMIT)));
+        assert!(matches!(
+            pow(LIMIT, &two, &big),
+            Err(SizeLimit(LIMIT, Some(_)))
+        ));
         // 2^65535 has 65536 bits: allowed. 2^65536 is not.
         assert!(pow(LIMIT, &two, &BigInt::from(65_535)).is_ok());
-        assert_eq!(
+        assert!(matches!(
             pow(LIMIT, &two, &BigInt::from(65_536)),
-            Err(SizeLimit(LIMIT))
-        );
+            Err(SizeLimit(LIMIT, Some(_)))
+        ));
         // ±1 to any power is small.
         assert_eq!(pow(LIMIT, &q(-1, 1), &big).unwrap(), Some(q(1, 1)));
         assert_eq!(pow(LIMIT, &q(0, 1), &BigInt::from(-1)).unwrap(), None);
@@ -396,14 +401,14 @@ mod tests {
         );
         // 171! has 1027 bits; 10000! has 118459 bits.
         assert_eq!(factorial(LIMIT, &BigInt::from(171)).unwrap().bits(), 1027);
-        assert_eq!(
+        assert!(matches!(
             factorial(LIMIT, &BigInt::from(10_000)),
-            Err(SizeLimit(LIMIT))
-        );
+            Err(SizeLimit(LIMIT, Some(_)))
+        ));
         assert_eq!(factorial(LIMIT, &BigInt::from(0)).unwrap(), BigInt::from(1));
         let half: BigInt = BigInt::from(1) << 40_000;
         let x = BigRational::from_integer(half.clone());
-        assert_eq!(mul(LIMIT, &x, &x), Err(SizeLimit(LIMIT)));
+        assert!(matches!(mul(LIMIT, &x, &x), Err(SizeLimit(LIMIT, Some(_)))));
         assert!(mul(LIMIT, &x, &BigRational::new(BigInt::from(1), half)).is_ok());
         assert_eq!(add(LIMIT, &q(1, 10), &q(2, 10)).unwrap(), q(3, 10));
     }

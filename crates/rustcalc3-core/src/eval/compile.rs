@@ -32,7 +32,7 @@ pub(crate) enum BinOp {
 }
 
 /// A number literal, and its value once it has run. The value depends only on the literal and
-/// the size limit (`exact_bits`), so it is kept with the limit it was worked out for: a function
+/// the size limit (`limits.exact_digits`), so it is kept with the limit it was worked out for: a function
 /// body's literals are then worked out once, not on every call.
 #[derive(Clone, Debug)]
 pub(crate) struct Literal {

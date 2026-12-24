@@ -27,6 +27,7 @@ pub(crate) use real::TooComplex;
 
 use crate::number::big::{BigInt, Bits};
 use crate::number::big::{BigRational, Fraction};
+use crate::settings;
 use num_traits::{One, Signed, ToPrimitive, Zero};
 use real::Real;
 
@@ -87,8 +88,12 @@ enum Value {
 /// Why an operation failed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Error {
-    /// The result could pass `exact_bits` (the limit is given).
-    SizeLimit(u64),
+    /// An exact result would pass `limits.exact_digits`, which is `limit` bits; it would need
+    /// about `needed` bits, if that is known.
+    SizeLimit {
+        limit: u64,
+        needed: Option<u64>,
+    },
     /// No real result (spec §4). `note` is set when the decision was approximate.
     Domain {
         message: String,
@@ -108,7 +113,10 @@ pub(crate) enum Error {
 
 impl From<rational::SizeLimit> for Error {
     fn from(e: rational::SizeLimit) -> Self {
-        Error::SizeLimit(e.0)
+        Error::SizeLimit {
+            limit: e.0,
+            needed: e.1,
+        }
     }
 }
 
@@ -138,26 +146,46 @@ impl Error {
     /// The message of spec §6.1.
     pub(crate) fn message(&self) -> String {
         match self {
-            Error::SizeLimit(bits) => format!("result would exceed {bits} bits"),
+            Error::SizeLimit { limit, needed } => {
+                let most = settings::bits_to_digits_floor(*limit);
+                match needed {
+                    Some(bits) => format!(
+                        "the result would have about {} digits, more than limits.exact_digits \
+                         allows ({most})",
+                        settings::bits_to_digits(*bits)
+                    ),
+                    None => format!(
+                        "the result would have more digits than limits.exact_digits allows \
+                         ({most})"
+                    ),
+                }
+            }
             Error::Domain { message, .. } | Error::NotReal { message, .. } => message.clone(),
             Error::Undecidable(digits) => format!(
                 "cannot decide whether the two sides are equal (they agree to {digits} digits)"
             ),
             Error::Interrupted => "interrupted".to_owned(),
             Error::TooComplex(reason) => {
+                let most = real::limits();
                 let why = match reason {
-                    TooComplex::Depth => format!("more than {} levels deep", real::MAX_DEPTH),
-                    TooComplex::Nodes => format!("more than {} operations", real::MAX_NODES),
+                    TooComplex::Depth => format!(
+                        "it nests more than {} operations deep (limits.real_depth)",
+                        most.depth
+                    ),
+                    TooComplex::Nodes => format!(
+                        "it is built from more than {} operations (limits.real_size)",
+                        most.nodes
+                    ),
                     TooComplex::Precision => format!(
-                        "it needs more than {} bits of precision",
-                        real::MAX_STEP_BITS
+                        "a step needs more than {} digits (limits.work_digits)",
+                        settings::bits_to_digits_floor(most.step_bits.unsigned_abs())
                     ),
                     TooComplex::Size => format!(
-                        "it needs numbers of more than {} bits",
-                        real::MAX_NUMBER_BITS
+                        "written out it needs more than {} digits (limits.written_digits)",
+                        settings::bits_to_digits_floor(most.number_bits)
                     ),
                 };
-                format!("this value is too complex to compute ({why})")
+                format!("this value is too complex to compute: {why}")
             }
         }
     }
@@ -337,7 +365,11 @@ impl Number {
         #[allow(clippy::cast_precision_loss)]
         let room = (limit + mantissa_bits) as f64;
         if power_bits > room + 1.0 {
-            return Err(Error::SizeLimit(limit));
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            return Err(Error::SizeLimit {
+                limit,
+                needed: Some(power_bits as u64),
+            });
         }
         let power = num_traits::pow(BigInt::from(10), usize::try_from(k).unwrap_or(0));
         let q = if exponent.is_negative() {

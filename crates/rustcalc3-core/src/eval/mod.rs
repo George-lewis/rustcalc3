@@ -333,9 +333,12 @@ impl State {
         }
     }
 
+    /// The context of a computation, with the settings in effect. Building it also hands the
+    /// limits of computed reals to the engine, so every computation runs with them.
     fn ctx(&self) -> Ctx {
+        crate::number::real::set_limits(self.config.limits.real());
         Ctx {
-            exact_bits: u64::from(self.config.exact_bits),
+            exact_bits: self.config.limits.exact_bits(),
             compare_digits: self.config.compare_digits,
             strict: self.config.compare == Compare::Strict,
             complex: self.config.complex,
@@ -391,7 +394,9 @@ impl State {
     /// Runs a statement. Every statement but an empty one gets the next number, whether it
     /// succeeds or not (spec §3.5).
     pub(crate) fn execute(&mut self, statement: &str) -> Result<Outcome, Diagnostic> {
-        let result = self.execute_numbered(statement);
+        let result = self
+            .execute_numbered(statement)
+            .map_err(|d| raise_hint(d, statement));
         if !matches!(result, Ok(Outcome::Empty)) {
             self.next_statement += 1;
         }
@@ -522,7 +527,7 @@ impl State {
         let mut machine = vm::Machine {
             env: &self.env,
             uc: self.unit_ctx(),
-            max_depth: self.config.max_depth,
+            max_depth: self.config.limits.get(settings::Limit::CallDepth),
             rng: &mut self.rng,
             input: code,
             input_source: source,
@@ -687,13 +692,9 @@ impl State {
                 c.compare_digits = n;
                 "compute.compare_digits"
             }
-            Setting::ExactBits(n) => {
-                c.exact_bits = n;
-                "limits.exact_bits"
-            }
-            Setting::CallDepth(n) => {
-                c.max_depth = n;
-                "limits.call_depth"
+            Setting::Limit(limit, n) => {
+                c.limits.set(limit, n);
+                limit.name()
             }
             Setting::Seed(s) => {
                 c.seed = Some(s);
@@ -730,8 +731,7 @@ impl State {
                 Setting::Complex(_) => used.complex,
                 Setting::Compare(_) => used.compare,
                 Setting::CompareDigits(_) => used.compare_digits,
-                Setting::ExactBits(_) => used.exact_bits,
-                Setting::CallDepth(_) => used.max_depth,
+                Setting::Limit(limit, _) => used.limits[limit as usize],
                 // A display setting: show the result with the session's value instead.
                 _ => ans.as_ref().is_none_or(|value| {
                     settings::copy(&mut self.config, saved, setting.parts().0);
@@ -764,6 +764,27 @@ impl State {
     }
 }
 
+/// For an error from a work limit, the hint that says how to raise it (spec §3.1): for a short
+/// statement, the statement with `with`, then `:set`. Short names, as people type them.
+fn raise_hint(mut d: Diagnostic, statement: &str) -> Diagnostic {
+    let Some((limit, value)) = d.raise.take() else {
+        return d;
+    };
+    let short = limit.name().trim_start_matches("limits.");
+    let set = format!(":set {short} {value}");
+    let code = statement.split("//").next().unwrap_or("").trim();
+    let hint = if code.chars().count() <= 40
+        && !code.starts_with(':')
+        && !code.contains(" with ")
+        && !code.contains('\n')
+    {
+        format!("{code} with {short} {value}, or {set}")
+    } else {
+        format!("{set}, or `with {short} {value}` for one statement")
+    };
+    d.with_hint(hint)
+}
+
 /// The computation settings of a `with` clause to watch (spec §2.5.3): those in `changed`, with
 /// the session's values from `saved`.
 fn watch(changed: &[Setting], saved: &Config) -> usage::Watch {
@@ -773,8 +794,18 @@ fn watch(changed: &[Setting], saved: &Config) -> usage::Watch {
             Setting::Complex(_) => w.complex = true,
             Setting::Compare(_) => w.compare = true,
             Setting::CompareDigits(_) => w.compare_digits = Some(saved.compare_digits),
-            Setting::ExactBits(_) => w.exact_bits = Some(u64::from(saved.exact_bits)),
-            Setting::CallDepth(_) => w.max_depth = Some(saved.max_depth),
+            Setting::Limit(limit, _) => {
+                let l = &saved.limits;
+                let real = l.real();
+                w.limits[*limit as usize] = Some(match limit {
+                    settings::Limit::ExactDigits => l.exact_bits(),
+                    settings::Limit::CallDepth => u64::from(l.get(*limit)),
+                    settings::Limit::RealSize => u64::from(real.nodes),
+                    settings::Limit::RealDepth => u64::from(real.depth),
+                    settings::Limit::WorkDigits => real.step_bits.unsigned_abs(),
+                    settings::Limit::WrittenDigits => real.number_bits,
+                });
+            }
             _ => {}
         }
     }

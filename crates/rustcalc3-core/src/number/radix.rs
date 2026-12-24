@@ -179,13 +179,13 @@ fn place(m: &BigInt, k: u64, radix: u32) -> String {
 }
 
 /// N·radix^(e − P + 1) as text. A large value is written out in full; one of more than
-/// [`real::MAX_NUMBER_BITS`] bits, such as 31^(π·10^12), is too complex.
+/// `limits.written_digits` allows, such as 31^(π·10^12), is too complex.
 fn rounded_text(n: &BigInt, e: i64, precision: u32, radix: u32) -> Result<String, Error> {
     let shift = e - i64::from(precision) + 1;
     if shift >= 0 {
         // Each digit holds at least ⌊log2 radix⌋ bits.
         let digit_bits = u64::from(radix.ilog2());
-        if shift.unsigned_abs().saturating_mul(digit_bits) > real::MAX_NUMBER_BITS {
+        if shift.unsigned_abs().saturating_mul(digit_bits) > real::limits().number_bits {
             return Err(Error::TooComplex(real::TooComplex::Size));
         }
         Ok(integer_text(

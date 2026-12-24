@@ -101,10 +101,8 @@ pub struct Config {
     pub compare: Compare,
     /// 10–10000.
     pub compare_digits: u32,
-    /// 1024–16777216.
-    pub exact_bits: u32,
-    /// Recursion limit, 1–10000.
-    pub max_depth: u32,
+    /// The work limits (spec §3.1): `limits.exact_digits`, `limits.call_depth` and the rest.
+    pub limits: Limits,
     /// `None` seeds from OS entropy (spec §3.8).
     pub seed: Option<u64>,
     /// Show the values that a result read from the session, such as `$r = 2` (spec §5.6).
@@ -126,8 +124,7 @@ impl Default for Config {
             complex: false,
             compare: Compare::Tolerant,
             compare_digits: 100,
-            exact_bits: 65_536,
-            max_depth: 256,
+            limits: Limits::default(),
             seed: None,
             show_inputs: false,
             timing: false,
@@ -213,7 +210,9 @@ pub fn unknown_command(name: &str, span: Span, others: &[&str]) -> Diagnostic {
     syntax::command::unknown(name, span, others)
 }
 
-pub use settings::{FrontEndAction, FrontEndRequest, SETTINGS, SettingEntry, SettingInfo, Source};
+pub use settings::{
+    FrontEndAction, FrontEndRequest, Limit, Limits, SETTINGS, SettingEntry, SettingInfo, Source,
+};
 
 /// Facts about a session, for a prompt (spec §5.10).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -365,8 +364,9 @@ mod tests {
         assert_eq!(c.units, UnitDisplay::Written);
         assert_eq!(c.compare, Compare::Tolerant);
         assert_eq!(c.compare_digits, 100);
-        assert_eq!(c.exact_bits, 65_536);
-        assert_eq!(c.max_depth, 256);
+        assert_eq!(c.limits.get(Limit::ExactDigits), 19_728);
+        assert_eq!(c.limits.exact_bits(), 65_535);
+        assert_eq!(c.limits.get(Limit::CallDepth), 256);
         assert_eq!(c.seed, None);
     }
 }

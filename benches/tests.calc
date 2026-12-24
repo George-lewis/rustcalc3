@@ -121,14 +121,14 @@ display.precision = 4
 pi
 :set format fraction
 0.75
-:set exact_bits 1024
-limits.exact_bits = 1024
+:set exact_digits 300
+limits.exact_digits = 300
 2^1024
-:set exact_bits, or --exact-bits, to raise the limit
+2^1024 with exact_digits 310, or :set exact_digits 310
 :set compare strict
 sin(1)^2 + cos(1)^2 == 1
 {d}
-hint: :set compare tolerant, or --compare tolerant, to accept an approximate decision
+hint: :set compare tolerant, or with compare tolerant, to accept an approximate decision
 #f $n = if($n == 0, 0, #f($n - 1) + #f($n - 1))
 $x = #f(22)
 $x
@@ -409,11 +409,11 @@ sqrt(-4) with complex on
 complex on
 pi with complex on
 #d(300) with call_depth 1000
-max_depth 1000
+call_depth 1000
 #d(10) with call_depth 1000
-2^70000 with exact_bits 100000
-exact_bits 100000
-2^100 with exact_bits 100000
+2^70000 with exact_digits 30000
+exact_digits 30000
+2^100 with exact_digits 30000
 sin(1)^2 + cos(1)^2 == 1 with compare_digits 20
 compare_digits 20
 sqrt 2 > 1 with compare_digits 20

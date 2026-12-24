@@ -527,9 +527,12 @@ fn set(
             _ => return Err(choice(&["dec", "hex", "oct", "bin", "2–36"])),
         },
         "compare_digits" => Setting::CompareDigits(narrow(number(settings::COMPARE_DIGITS)?)),
-        "exact_bits" => Setting::ExactBits(narrow(number(settings::EXACT_BITS)?)),
-        "call_depth" => Setting::CallDepth(narrow(number(settings::CALL_DEPTH)?)),
-        _ => Setting::Seed(number(settings::SEED)?),
+        "seed" => Setting::Seed(number(settings::SEED)?),
+        _ => {
+            let limit = settings::Limit::named(info.name)
+                .unwrap_or_else(|| unreachable!("every other setting is a limit"));
+            Setting::Limit(limit, narrow(number(limit.range())?))
+        }
     };
     no_more(args, 2)?;
     Ok(Command::Set(setting))
@@ -629,8 +632,11 @@ mod tests {
             Ok(Command::Set(Setting::Compare(Compare::Strict)))
         );
         assert_eq!(
-            parse(":set exact_bits 16777216"),
-            Ok(Command::Set(Setting::ExactBits(16_777_216)))
+            parse(":set exact_digits 100_000_000"),
+            Ok(Command::Set(Setting::Limit(
+                settings::Limit::ExactDigits,
+                100_000_000
+            )))
         );
         assert_eq!(parse(":set seed 0"), Ok(Command::Set(Setting::Seed(0))));
         // Full names, and `:config set`.
@@ -640,7 +646,7 @@ mod tests {
         );
         assert_eq!(
             parse(":config set Limits.Call_Depth 9"),
-            Ok(Command::Set(Setting::CallDepth(9)))
+            Ok(Command::Set(Setting::Limit(settings::Limit::CallDepth, 9)))
         );
     }
 
@@ -657,7 +663,7 @@ mod tests {
         assert_eq!(
             parse(":get limits"),
             Ok(Command::ShowSettings {
-                names: vec!["limits.exact_bits", "limits.call_depth"],
+                names: settings::Limit::ALL.map(settings::Limit::name).to_vec(),
                 brief: true,
                 all: false,
             })

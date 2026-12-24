@@ -235,9 +235,14 @@ error: division by zero
 > sqrt 2 + sqrt 3 == sqrt(5 + 2 sqrt 6)
 [ √(2) + √(3) == √(5 + 2√(6)) ] => ≈ 1
   note: decided by comparing 100 digits
+> 9000!
+error: the result would have about 31682 digits, more than limits.exact_digits allows (19728)
+  9000!
+  ^^^^^
+  hint: 9000! with exact_digits 32000, or :set exact_digits 32000
 > 2^2^30
-error: result would exceed 65536 bits
+error: the result would have about 323228497 digits, more than limits.exact_digits allows (19728)
   2^2^30
   ^^^^^^
-  hint: :set exact_bits to raise the limit
+  hint: that is more than limits.exact_digits can be set to (100000000)
 ```

@@ -1,7 +1,7 @@
 // Training input for profile-guided optimisation (benches/pgo/build.sh). It is kept apart
 // from the bench scripts so that measuring on those is fair: work the interpreter does in
 // everyday use, in rough proportion.
-:set max_depth 10000
+:set call_depth 10000
 #sum $n = if($n <= 0, 0, $n + #sum($n - 1))
 #sum(4000)
 #ack $m $n = if($m == 0, $n + 1, if($n == 0, #ack($m - 1, 1), #ack($m - 1, #ack($m, $n - 1))))

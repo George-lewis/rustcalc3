@@ -8,9 +8,10 @@
 //! result is always correct; a poor bound only costs another pass.
 //!
 //! - **No recursion.** Evaluation is a loop over the graph in post-order, with an explicit
-//!   stack, so the native stack does not grow with the depth of a value.
-//! - **Work limits** (spec §3.1, decision 0008): nodes and depth are counted when a node is made,
-//!   and no step may work at more than [`MAX_STEP_BITS`] bits.
+//!   stack, and so is dropping a value, so the native stack does not grow with its depth.
+//! - **Work limits** (spec §3.1, decision 0011): nodes and depth are counted when a node is made,
+//!   and no step may work at more bits than `limits.work_digits` allows. The limits are the
+//!   settings of the statement running, in [`RealLimits`].
 //!
 //! The kernels in `fixed.rs` compute the functions; this module tracks the error bounds.
 
@@ -18,16 +19,53 @@ use super::fixed::{self, bits, div_round, shift};
 use crate::number::big::{BigInt, by};
 use crate::number::big::{BigRational, Fraction};
 use num_traits::{Signed, ToPrimitive, Zero};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 use std::rc::Rc;
 
-/// The most nodes a computed real may be built from, counting shared parts once.
-pub(crate) const MAX_NODES: u32 = 100_000;
-/// The deepest a computed real may be nested.
-pub(crate) const MAX_DEPTH: u32 = 10_000;
-/// The working precision any single step may use.
-pub(crate) const MAX_STEP_BITS: i64 = 262_144;
+/// The work limits of computed reals (spec §3.1), from the `limits.*` settings.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct RealLimits {
+    /// The most nodes a computed real may be built from, counting shared parts once.
+    pub nodes: u32,
+    /// The deepest a computed real may be nested.
+    pub depth: u32,
+    /// The working precision any single step may use.
+    pub step_bits: i64,
+    /// The most bits a computed real's value may take when written out as an exact number.
+    pub number_bits: u64,
+}
+
+impl RealLimits {
+    /// The limits with the settings' defaults.
+    pub(crate) const DEFAULT: RealLimits = RealLimits {
+        nodes: 100_000,
+        depth: 10_000,
+        step_bits: 262_144,
+        number_bits: 16_777_216,
+    };
+
+    /// The working precision past which [`enclose`] gives up.
+    pub(crate) fn working_bits(self) -> u64 {
+        2 * self.step_bits.unsigned_abs()
+    }
+}
+
+thread_local! {
+    /// The limits of the statement running on this thread. A session sets them before it
+    /// computes anything, so sessions on one thread do not see each other's.
+    static LIMITS: Cell<RealLimits> = const { Cell::new(RealLimits::DEFAULT) };
+}
+
+/// Sets the limits for what this thread computes next.
+pub(crate) fn set_limits(limits: RealLimits) {
+    LIMITS.with(|l| l.set(limits));
+}
+
+/// The limits in effect.
+pub(crate) fn limits() -> RealLimits {
+    LIMITS.with(Cell::get)
+}
 
 /// The bound on a kernel's own error, in units of its last place. The kernels work with 64
 /// guard bits, so their real error is far smaller; the fixture tests check the digits.
@@ -36,28 +74,29 @@ const KERNEL_ULPS: u64 = 4;
 /// A computation went past a work limit (spec §3.1): the *too complex* error, with the limit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TooComplex {
-    /// More than [`MAX_NODES`] operations.
+    /// More than [`RealLimits::nodes`] operations.
     Nodes,
-    /// More than [`MAX_DEPTH`] levels.
+    /// More than [`RealLimits::depth`] levels.
     Depth,
-    /// A step would need more than [`MAX_STEP_BITS`] bits.
+    /// A step would need more than [`RealLimits::step_bits`] bits.
     Precision,
-    /// A value written out exactly would need more than [`MAX_NUMBER_BITS`] bits, such as
-    /// 31^(π·10^12) compared with 5.
+    /// A value written out exactly would need more than [`RealLimits::number_bits`] bits,
+    /// such as 31^(π·10^12) compared with 5.
     Size,
 }
 
-/// The most bits a computed real's value may take when written out as an exact number: the
-/// largest size an exact number may have (the top of the `exact_bits` range, §3.9).
-pub(crate) const MAX_NUMBER_BITS: u64 = crate::settings::EXACT_BITS.1;
-
 /// Fails if m·2^e, written out as an integer or a fraction, would need more than
-/// [`MAX_NUMBER_BITS`] bits.
+/// [`RealLimits::number_bits`] bits.
 pub(crate) fn check_size(m: &BigInt, e: i64) -> Result<(), TooComplex> {
     let bits = crate::number::big::Bits::bits(m).saturating_add(e.max(0).unsigned_abs());
-    if bits > MAX_NUMBER_BITS || e.unsigned_abs() > MAX_NUMBER_BITS {
+    let most = limits().number_bits;
+    if bits > most || e.unsigned_abs() > most {
         return Err(TooComplex::Size);
     }
+    crate::usage::real_limit(
+        crate::settings::Limit::WrittenDigits,
+        bits.max(e.unsigned_abs()),
+    );
     Ok(())
 }
 
@@ -129,12 +168,12 @@ impl Op {
 }
 
 /// The number of distinct nodes reachable from `children` plus one, or `None` past the limit.
-fn count_distinct(children: &[&Real]) -> Option<u32> {
+fn count_distinct(children: &[&Real], most: u32) -> Option<u32> {
     let mut seen: HashSet<*const Node> = HashSet::new();
     let mut stack: Vec<&Real> = children.to_vec();
     while let Some(node) = stack.pop() {
         if seen.insert(Rc::as_ptr(node)) {
-            if seen.len() >= MAX_NODES as usize {
+            if seen.len() >= most as usize {
                 return None;
             }
             stack.extend(node.op.children());
@@ -147,18 +186,21 @@ fn count_distinct(children: &[&Real]) -> Option<u32> {
 pub(crate) fn make(op: Op) -> Result<Real, TooComplex> {
     let children = op.children();
     let depth = 1 + children.iter().map(|c| c.depth).max().unwrap_or(0);
-    if depth > MAX_DEPTH {
+    let most = limits();
+    if depth > most.depth {
         return Err(TooComplex::Depth);
     }
+    crate::usage::real_limit(crate::settings::Limit::RealDepth, u64::from(depth));
     let bound = children
         .iter()
         .fold(1_u32, |acc, c| acc.saturating_add(c.size));
-    let size = if bound <= MAX_NODES {
+    let size = if bound <= most.nodes {
         bound
     } else {
         // The bound counts shared parts more than once; count them exactly.
-        count_distinct(&children).ok_or(TooComplex::Nodes)?
+        count_distinct(&children, most.nodes).ok_or(TooComplex::Nodes)?
     };
+    crate::usage::real_limit(crate::settings::Limit::RealSize, u64::from(size));
     drop(children);
     Ok(Rc::new(Node {
         op,
@@ -368,9 +410,13 @@ impl Ball {
 fn kernel_scale(w: u64, magnitude: i64, e: i64) -> Result<u64, TooComplex> {
     let wi = i64::try_from(w).unwrap_or(i64::MAX);
     let scale = (wi - magnitude).max(-e).max(0) + 8;
-    if scale > MAX_STEP_BITS + 64 {
+    if scale > limits().step_bits + 64 {
         return Err(TooComplex::Precision);
     }
+    crate::usage::real_limit(
+        crate::settings::Limit::WorkDigits,
+        scale.saturating_sub(64).unsigned_abs(),
+    );
     Ok(u64::try_from(scale).unwrap_or(0))
 }
 
@@ -640,9 +686,9 @@ fn evaluate(node: &Node, w: u64, ball_of: &dyn Fn(&Real) -> Ball) -> Result<Ball
                     let wide = r
                         .ceil_at(0)
                         .to_i64()
-                        .unwrap_or(MAX_STEP_BITS)
+                        .unwrap_or(limits().step_bits)
                         .saturating_mul(2);
-                    at_mid.shl(wide.min(MAX_STEP_BITS))
+                    at_mid.shl(wide.min(limits().step_bits))
                 }
             })?;
             Ball {
@@ -729,15 +775,13 @@ fn ball(root: &Real, w: u64) -> Result<Ball, EvalError> {
     result.ok_or(EvalError::TooComplex(TooComplex::Precision))
 }
 
-/// The working precision past which [`enclose`] gives up.
-pub(crate) const MAX_WORKING_BITS: u64 = 2 * MAX_STEP_BITS.unsigned_abs();
-
 /// An interval (m − R)·2^e ≤ x ≤ (m + R)·2^e from x's ball at working precision `w`, as
 /// (m − R, m + R, e); `None` while the bound is unknown (a wider precision is needed).
 pub(crate) fn enclose(x: &Real, w: u64) -> Result<Option<(BigInt, BigInt, i64)>, EvalError> {
-    if w > MAX_WORKING_BITS {
+    if w > limits().working_bits() {
         return Err(TooComplex::Precision.into());
     }
+    crate::usage::real_limit(crate::settings::Limit::WorkDigits, w.div_ceil(2));
     let b = ball(x, w)?;
     let Some(r) = b.r else {
         return Ok(None);
@@ -749,7 +793,7 @@ pub(crate) fn enclose(x: &Real, w: u64) -> Result<Option<(BigInt, BigInt, i64)>,
 /// m with |x − m·2^p| < 2^p.
 #[cfg(test)]
 pub(crate) fn approx(x: &Real, p: i64) -> Result<BigInt, EvalError> {
-    if p < -MAX_STEP_BITS {
+    if p < -limits().step_bits {
         return Err(TooComplex::Precision.into());
     }
     // Start with the precision of the last evaluation, or enough bits for 2^p near 1.
@@ -767,7 +811,7 @@ pub(crate) fn approx(x: &Real, p: i64) -> Result<BigInt, EvalError> {
             return Ok(shift(&b.m, b.e - p));
         }
         w *= 2;
-        if w > u64::try_from(MAX_STEP_BITS).unwrap_or(0) * 2 {
+        if w > limits().working_bits() {
             return Err(TooComplex::Precision.into());
         }
     }
@@ -905,10 +949,10 @@ mod tests {
         // A chain at the depth limit is built and evaluated without overflowing the stack.
         let mut x = integer(0);
         let root2 = op(Op::Sqrt(integer(2)));
-        for _ in 1..MAX_DEPTH / 2 {
+        for _ in 1..RealLimits::DEFAULT.depth / 2 {
             x = op(Op::Add(x, Rc::clone(&root2)));
         }
-        let expected = (MAX_DEPTH / 2 - 1) as usize;
+        let expected = (RealLimits::DEFAULT.depth / 2 - 1) as usize;
         assert!(
             digits(&x, 5)
                 .unwrap()
@@ -917,7 +961,7 @@ mod tests {
         // One step past the depth limit is too complex.
         let mut y = integer(0);
         let mut result = Ok(());
-        for _ in 0..=MAX_DEPTH {
+        for _ in 0..=RealLimits::DEFAULT.depth {
             match make(Op::Neg(y.clone())) {
                 Ok(n) => y = n,
                 Err(e) => {
@@ -940,7 +984,7 @@ mod tests {
                 .collect();
         }
         let wide = op(Op::Neg(Rc::clone(&level[0])));
-        assert_eq!(wide.size, MAX_NODES);
+        assert_eq!(wide.size, RealLimits::DEFAULT.nodes);
         assert!(wide.depth < 20);
         assert_eq!(make(Op::Neg(wide)).unwrap_err(), TooComplex::Nodes);
         // Shared parts count once: doubling 30 times is 31 nodes, not 2^30.
@@ -951,7 +995,7 @@ mod tests {
         assert_eq!(digits(&z, 0).unwrap(), (1_u64 << 30).to_string());
         // Very high precision is too complex.
         assert_eq!(
-            approx(&root2, -MAX_STEP_BITS - 1),
+            approx(&root2, -RealLimits::DEFAULT.step_bits - 1),
             Err(EvalError::TooComplex(TooComplex::Precision))
         );
         // A huge exponential is cheap: its size goes into the exponent.
@@ -1136,7 +1180,7 @@ mod timing {
             ),
         ];
         for (name, f) in &shapes {
-            for depth in [400_u32, MAX_DEPTH] {
+            for depth in [400_u32, RealLimits::DEFAULT.depth] {
                 let x = chain(depth, f);
                 let start = std::time::Instant::now();
                 let m = approx(&x, -40).unwrap();

@@ -359,7 +359,8 @@ fn errors_spec_chapter_4() {
     );
     assert_eq!(
         message(n(2).pow(&n(2).pow(&n(30), &c).unwrap(), &c).unwrap_err()),
-        "result would exceed 65536 bits"
+        "the result would have about 323228497 digits, more than limits.exact_digits allows \
+         (19728)"
     );
     assert_eq!(
         message(n(0).pow(&n(-1), &c).unwrap_err()),

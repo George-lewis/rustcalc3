@@ -303,8 +303,8 @@ fn options() {
             .1
             .contains("comparing 10 digits")
     );
-    assert_eq!(one(&["--set", "exact_bits=1024", "2^2000"]).2, 1);
-    assert_eq!(one(&["--set", "exact_bits=4_096", "2^2000"]).2, 0);
+    assert_eq!(one(&["--set", "exact_digits=300", "2^2000"]).2, 1);
+    assert_eq!(one(&["--set", "exact_digits=1_000", "2^2000"]).2, 0);
     // `--set` takes the program's settings too.
     let prompt = one(&["--set", "prompt={n}> ", ":get prompt"]).0;
     assert!(
@@ -334,7 +334,7 @@ fn options() {
     );
     assert_eq!(code, 1);
     assert!(
-        err.contains("recursion limit reached (50 calls deep)"),
+        err.contains("recursion limit reached (50 calls deep, limits.call_depth)"),
         "{err}"
     );
     // Options win over settings in the RC file.
@@ -367,10 +367,13 @@ fn usage_errors_exit_2() {
         &["--base", "37", "1"],
         &["--base", "dex", "1"],
         &["--units", "nope", "1"],
-        &["--compare", "maybe", "1"],
-        &["--compare-digits", "9", "1"],
-        &["--exact-bits", "1023", "1"],
-        &["--max-depth", "0", "1"],
+        &["--set", "compare=maybe", "1"],
+        &["--set", "compare_digits=9", "1"],
+        &["--set", "exact_digits=299", "1"],
+        &["--set", "call_depth=0", "1"],
+        &["--set", "nope=1", "1"],
+        &["--set", "precision", "1"],
+        &["--compare", "strict", "1"],
         &["--seed", "-1", "1"],
         &["--bogus"],
     ] {

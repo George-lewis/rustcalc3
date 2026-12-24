@@ -171,6 +171,9 @@ pub struct Diagnostic {
     /// For an error inside a user function: the error's place, then each call that led to it,
     /// innermost first, ending with the input statement (spec §6.2). Empty otherwise.
     pub trace: Vec<Frame>,
+    /// For an error from a work limit: the limit and a value that lets the statement go
+    /// further. The session turns it into a hint before it returns the error.
+    pub(crate) raise: Option<(crate::settings::Limit, u64)>,
 }
 
 impl Diagnostic {
@@ -182,6 +185,7 @@ impl Diagnostic {
             span,
             hints: Vec::new(),
             trace: Vec::new(),
+            raise: None,
         }
     }
 

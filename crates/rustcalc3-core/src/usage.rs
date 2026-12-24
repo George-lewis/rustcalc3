@@ -2,13 +2,15 @@
 //!
 //! A statement with `with` is followed by a line that lists its settings, but only those that
 //! made a difference. For the settings that change how a value is computed (`complex`,
-//! `compare`, `compare_digits`, `exact_bits`, `max_depth`), the places that consult them report
-//! here whether the session's own value would have decided differently. Display settings are
+//! `compare`, `compare_digits` and the limits), the places that consult them report
+//! here whether the session's own value would have decided differently. The work limits
+//! (`limits.*`) report how much a statement used, in the units the engine counts in. Display settings are
 //! checked by showing the result again, in the evaluator.
 //!
 //! Nothing is recorded unless a statement with such a setting is running, and then only for the
 //! settings whose value differs from the session's.
 
+use crate::settings::Limit;
 use std::cell::RefCell;
 
 /// The session's values of the computation settings that a `with` clause changed. `None` (or
@@ -20,8 +22,9 @@ pub(crate) struct Watch {
     /// `compare` was changed.
     pub compare: bool,
     pub compare_digits: Option<u32>,
-    pub exact_bits: Option<u64>,
-    pub max_depth: Option<u32>,
+    /// The session's value of each limit that was changed, in the engine's units: bits for
+    /// the digit limits, calls or nodes for the others. Indexed like [`Limit::ALL`].
+    pub limits: [Option<u64>; 6],
 }
 
 impl Watch {
@@ -29,8 +32,7 @@ impl Watch {
         self.complex
             || self.compare
             || self.compare_digits.is_some()
-            || self.exact_bits.is_some()
-            || self.max_depth.is_some()
+            || self.limits.iter().any(Option::is_some)
     }
 }
 
@@ -44,8 +46,8 @@ pub(crate) struct Used {
     pub complex: bool,
     pub compare: bool,
     pub compare_digits: bool,
-    pub exact_bits: bool,
-    pub max_depth: bool,
+    /// The statement went past the session's value of the limit. Indexed like [`Limit::ALL`].
+    pub limits: [bool; 6],
 }
 
 thread_local! {
@@ -116,12 +118,16 @@ pub(crate) fn session_digits_reached() {
 
 /// An exact result of at most `bits` bits was allowed.
 pub(crate) fn exact_size(bits: u64) {
-    record(|w, u| u.exact_bits |= w.exact_bits.is_some_and(|limit| bits > limit));
+    real_limit(Limit::ExactDigits, bits);
 }
 
 /// A call went `depth` calls deep.
 pub(crate) fn call_depth(depth: usize) {
-    record(|w, u| {
-        u.max_depth |= w.max_depth.is_some_and(|limit| depth > limit as usize);
-    });
+    real_limit(Limit::CallDepth, u64::try_from(depth).unwrap_or(u64::MAX));
+}
+
+/// A statement used `amount` of `limit`, in the units of [`Watch::limits`].
+pub(crate) fn real_limit(limit: Limit, amount: u64) {
+    let i = limit as usize;
+    record(|w, u| u.limits[i] |= w.limits[i].is_some_and(|most| amount > most));
 }

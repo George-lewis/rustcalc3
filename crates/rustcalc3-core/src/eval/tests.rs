@@ -167,18 +167,22 @@ fn locals_are_not_kept() {
 fn recursion_limit_and_shortened_trace() {
     let out = eval(&["#f $n = #f($n + 1)", "#f(0)"]);
     let lines: Vec<&str> = out.lines().collect();
-    assert_eq!(lines[0], "error: recursion limit reached (256 calls deep)");
+    assert_eq!(
+        lines[0],
+        "error: recursion limit reached (256 calls deep, limits.call_depth)"
+    );
     assert_eq!(lines[1], "  in #f: #f($n + 1)");
     assert_eq!(lines[3], "  called from #f: #f($n + 1)");
     // 256 calls and the input: the first 3 frames, a count, the last 3.
     assert_eq!(lines[7], "  … 251 more calls …");
     assert_eq!(lines[12], "  called from input: #f(0)");
     assert_eq!(lines[13], format!("{}^^^^^", " ".repeat(21)));
+    assert_eq!(lines[14], "  hint: check that the recursion stops");
     assert_eq!(
-        lines[14],
-        "  hint: check that the recursion stops; to allow deeper calls, :set call_depth"
+        lines[15],
+        "  hint: #f(0) with call_depth 520, or :set call_depth 520"
     );
-    assert_eq!(lines.len(), 15);
+    assert_eq!(lines.len(), 16);
 }
 
 #[test]
@@ -206,17 +210,19 @@ fn deep_recursion_does_not_use_the_native_stack() {
     let out = run(
         &mut s,
         &[
-            ":set call_depth 10000",
+            ":set call_depth 1_000_000",
             "#count $n = if($n == 0, 0, 1 + #count($n - 1))",
-            "#count(9999)",
+            "#count(999_999)",
         ],
     );
-    assert_eq!(out, "[ #count(9999) ] => 9999");
-    let out = run(&mut s, &["#count(10000)"]);
-    assert!(out.starts_with("error: recursion limit reached (10000 calls deep)"));
+    assert_eq!(out, "[ #count(999999) ] => 999999");
+    let out = run(&mut s, &["#count(1_000_000)"]);
+    assert!(out.starts_with("error: recursion limit reached (1000000 calls deep"));
     // At the highest limit, raising it is not suggested.
     assert!(
-        out.ends_with("hint: check that the recursion stops"),
+        out.ends_with(
+            "hint: check that the recursion stops\n  hint: limits.call_depth is at its highest (1000000)"
+        ),
         "{out}"
     );
 }
@@ -266,7 +272,10 @@ fn bitwise_functions() {
     assert_eq!(value(&["band(sqrt(4), 3)"]), "2");
     assert!(eval(&["band(1.5, 1)"]).starts_with("error: band needs integers, got 1.5"));
     assert!(eval(&["shl(1, -1)"]).starts_with("error: shl needs a non-negative shift"));
-    assert!(eval(&["shl(1, 10^9)"]).starts_with("error: result would exceed 65536 bits"));
+    assert!(eval(&["shl(1, 10^9)"]).starts_with(
+        "error: the result would have about 301029996 digits, more than limits.exact_digits \
+         allows (19728)"
+    ));
 }
 
 #[test]
@@ -292,23 +301,42 @@ fn settings_change_results() {
     );
     // `_` separates digits, as in a number (spec §2.5.1).
     assert_eq!(
-        run(&mut s, &[":set exact_bits 1_000_000"]),
-        "limits.exact_bits = 1000000"
+        run(&mut s, &[":set exact_digits 1_000_000"]),
+        "limits.exact_digits = 1000000"
     );
     assert_eq!(
-        run(&mut s, &[":set exact_bits 1_000_"])
+        run(&mut s, &[":set exact_digits 1_000_"])
             .lines()
             .next()
             .unwrap(),
-        "error: limits.exact_bits must be a whole number, got `1_000_`"
+        "error: limits.exact_digits must be a whole number, got `1_000_`"
     );
     assert_eq!(
-        run(&mut s, &[":set exact_bits 1024"]),
-        "limits.exact_bits = 1024"
+        run(&mut s, &[":set exact_digits 300"]),
+        "limits.exact_digits = 300"
     );
-    assert!(run(&mut s, &["2^1024"]).starts_with("error: result would exceed 1024 bits"));
-    let d = s.execute("2^1024").unwrap_err();
-    assert_eq!(d.hints, [":set exact_bits to raise the limit"]);
+    // The error names the limit, and how far to raise it for this statement.
+    assert!(run(&mut s, &["2^1024"]).starts_with(
+        "error: the result would have about 309 digits, more than limits.exact_digits allows \
+         (300)"
+    ));
+    let d = s.execute("2^1024 // big").unwrap_err();
+    assert_eq!(
+        d.hints,
+        ["2^1024 with exact_digits 310, or :set exact_digits 310"]
+    );
+    // A statement with `with` already, or a long one, gets the setting alone.
+    let d = s.execute("2^1024 with precision 5").unwrap_err();
+    assert_eq!(
+        d.hints,
+        [":set exact_digits 310, or `with exact_digits 310` for one statement"]
+    );
+    // Past the top of the range, raising it is no help.
+    let d = s.execute("10^10^9").unwrap_err();
+    assert_eq!(
+        d.hints,
+        ["that is more than limits.exact_digits can be set to (100000000)"]
+    );
 }
 
 #[test]
@@ -317,7 +345,7 @@ fn strict_mode_refuses_close_decisions() {
     let d = run(&mut s, &[":set compare strict", "sin(1)^2 + cos(1)^2 == 1"]);
     assert!(d.starts_with("error: cannot decide"), "{d}");
     assert!(d.ends_with(
-        "hint: :set compare tolerant, or --compare tolerant, to accept an approximate decision"
+        "hint: :set compare tolerant, or with compare tolerant, to accept an approximate decision"
     ));
 }
 
@@ -593,7 +621,12 @@ fn config_command() {
     // A namespace lists its settings.
     assert_eq!(
         run(&mut s, &[":get limits"]),
-        "limits.exact_bits = 65536\nlimits.call_depth = 256"
+        "limits.exact_digits   = 19728\n\
+         limits.call_depth     = 256\n\
+         limits.real_size      = 100000\n\
+         limits.real_depth     = 10000\n\
+         limits.work_digits    = 78913\n\
+         limits.written_digits = 5050446"
     );
     // Reset one, then all; the source goes with the value.
     assert_eq!(
@@ -942,8 +975,11 @@ fn statement_settings_that_made_a_difference() {
         ("pi with complex on", ""),
         ("#d(300) with call_depth 1000", "limits.call_depth 1000"),
         ("#d(10) with call_depth 1000", ""),
-        ("2^70000 with exact_bits 100000", "limits.exact_bits 100000"),
-        ("2^100 with exact_bits 100000", ""),
+        (
+            "2^70000 with exact_digits 30000",
+            "limits.exact_digits 30000",
+        ),
+        ("2^100 with exact_digits 30000", ""),
         (
             "sin(1)^2 + cos(1)^2 == 1 with compare_digits 20",
             "compute.compare_digits 20",
@@ -971,6 +1007,26 @@ fn statement_settings_that_made_a_difference() {
     }
     // The session's settings are as before.
     assert_eq!(run(&mut s, &["pi"]), "[ π ] => π ≈ 3.141592654");
+    // The limits of computed reals: the session's value would have stopped the statement.
+    run(
+        &mut s,
+        &[
+            ":set work_digits 500",
+            ":set real_depth 100",
+            "#r($n) = if($n == 0, 1, sin(#r($n - 1)))",
+        ],
+    );
+    for (statement, shown) in [
+        (
+            "pi with precision 1000, work_digits 2000",
+            "display.precision 1000, limits.work_digits 2000",
+        ),
+        ("pi with work_digits 2000", ""),
+        ("#r(150) with real_depth 1000", "limits.real_depth 1000"),
+        ("#r(50) with real_depth 1000", ""),
+    ] {
+        assert_eq!(with(&mut s, statement), shown, "{statement}");
+    }
 }
 
 /// sin and cos of numbers far larger than the working precision: the argument reduction needs
@@ -1009,7 +1065,8 @@ fn huge_computed_reals() {
         let out = eval(&[statement]);
         assert!(
             out.starts_with(
-                "error: this value is too complex to compute (it needs numbers of more than 16777216 bits)"
+                "error: this value is too complex to compute: written out it needs more than \
+                 5050446 digits (limits.written_digits)"
             ),
             "{statement}: {out}"
         );
@@ -1094,15 +1151,15 @@ fn on_this_thread_fits_in_stack_needed() {
 fn literals_follow_the_size_limit() {
     let mut s = session();
     let ok = |out: String| assert!(out.starts_with("[ #big(1) ]"), "{out}");
-    run(&mut s, &[":set exact_bits 8192", "#big $x = 1e600 * $x"]);
+    run(&mut s, &[":set exact_digits 2500", "#big $x = 1e600 * $x"]);
     ok(run(&mut s, &["#big(1)"]));
-    run(&mut s, &[":set exact_bits 1024"]);
+    run(&mut s, &[":set exact_digits 300"]);
     let out = run(&mut s, &["#big(1)"]);
     assert!(
-        out.starts_with("error: result would exceed 1024 bits"),
+        out.starts_with("error: the result would have about"),
         "{out}"
     );
-    run(&mut s, &[":set exact_bits 8192"]);
+    run(&mut s, &[":set exact_digits 2500"]);
     ok(run(&mut s, &["#big(1)"]));
 }
 

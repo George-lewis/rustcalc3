@@ -6,7 +6,9 @@ use crate::builtins::{Const, Func};
 use crate::diag::{Diagnostic, Frame, Kind, Span};
 use crate::number::big::{BigInt, Bits, by};
 use crate::number::big::{BigRational, Fraction};
+use crate::number::real::TooComplex;
 use crate::number::{self, Ctx, Number};
+use crate::settings::Limit;
 use crate::syntax::ast::CmpOp;
 use crate::syntax::suggest::closest;
 use crate::syntax::token::NumberLit;
@@ -95,8 +97,12 @@ fn qty<T>(result: Result<T, quantity::Error>, span: Span) -> Step<T> {
 pub(crate) fn number_diagnostic(error: number::Error, span: Span) -> Diagnostic {
     let message = error.message();
     match error {
-        number::Error::SizeLimit(_) => Diagnostic::new(Kind::SizeLimit, message, span)
-            .with_hint(":set exact_bits to raise the limit"),
+        number::Error::SizeLimit { limit, needed } => {
+            let d = Diagnostic::new(Kind::SizeLimit, message, span);
+            let current = crate::settings::bits_to_digits_floor(limit);
+            let needed = needed.map(crate::settings::bits_to_digits);
+            raise(d, Limit::ExactDigits, current, needed)
+        }
         number::Error::Domain { note, .. } => {
             let d = Diagnostic::new(Kind::Domain, message, span);
             match note {
@@ -113,12 +119,49 @@ pub(crate) fn number_diagnostic(error: number::Error, span: Span) -> Diagnostic 
         }
         number::Error::Undecidable(_) => Diagnostic::new(Kind::Undecidable, message, span)
             .with_hint(
-                ":set compare tolerant, or --compare tolerant, to accept an approximate decision",
+                ":set compare tolerant, or with compare tolerant, to accept an approximate decision",
             ),
         number::Error::Interrupted => Diagnostic::new(Kind::Interrupted, message, span),
-        number::Error::TooComplex(_) => Diagnostic::new(Kind::TooComplex, message, span)
-            .with_hint("simplify the expression, or use fewer nested steps"),
+        number::Error::TooComplex(reason) => {
+            let d = Diagnostic::new(Kind::TooComplex, message, span);
+            let most = crate::number::real::limits();
+            let (limit, current) = match reason {
+                TooComplex::Depth => (Limit::RealDepth, u64::from(most.depth)),
+                TooComplex::Nodes => (Limit::RealSize, u64::from(most.nodes)),
+                TooComplex::Precision => (
+                    Limit::WorkDigits,
+                    crate::settings::bits_to_digits_floor(most.step_bits.unsigned_abs()),
+                ),
+                TooComplex::Size => (
+                    Limit::WrittenDigits,
+                    crate::settings::bits_to_digits_floor(most.number_bits),
+                ),
+            };
+            raise(d, limit, current, None)
+        }
     }
+}
+
+/// Adds to `d`, an error for going past `limit`, whose value is `current`, the value to raise
+/// it to, as [`Diagnostic::raise`]; the evaluator writes the hint, which can name the
+/// statement. `needed` is what the statement needs, if that is known. A limit at the top of
+/// its range, or a need past it, gets a hint that says so instead.
+pub(crate) fn raise(
+    mut d: Diagnostic,
+    limit: Limit,
+    current: u64,
+    needed: Option<u64>,
+) -> Diagnostic {
+    let current = u32::try_from(current).unwrap_or(u32::MAX);
+    if let Some(value) = crate::settings::suggestion(limit, current, needed) {
+        d.raise = Some((limit, value));
+        return d;
+    }
+    let top = limit.range().1;
+    d.with_hint(match needed {
+        Some(n) if n > top => format!("that is more than {} can be set to ({top})", limit.name()),
+        _ => format!("{} is at its highest ({top})", limit.name()),
+    })
 }
 
 fn plural(n: usize, word: &str) -> String {
@@ -571,18 +614,16 @@ impl Machine<'_> {
                 // The input statement is not a call: `depth - 1` calls are active.
                 if depth > self.max_depth as usize {
                     // Most often the recursion never stops; raising the limit is the other fix.
-                    let hint = if u64::from(self.max_depth) < crate::settings::CALL_DEPTH.1 {
-                        "check that the recursion stops; to allow deeper calls, :set call_depth"
-                    } else {
-                        "check that the recursion stops"
-                    };
-                    return Err(Diagnostic::new(
+                    let d = Diagnostic::new(
                         Kind::RecursionLimit,
-                        format!("recursion limit reached ({} calls deep)", self.max_depth),
+                        format!(
+                            "recursion limit reached ({} calls deep, limits.call_depth)",
+                            self.max_depth
+                        ),
                         span,
                     )
-                    .with_hint(hint)
-                    .into());
+                    .with_hint("check that the recursion stops");
+                    return Err(raise(d, Limit::CallDepth, u64::from(self.max_depth), None).into());
                 }
                 crate::usage::call_depth(depth);
                 let params = stack.split_off(stack.len().saturating_sub(argc));
@@ -829,7 +870,10 @@ impl Machine<'_> {
                     let bits = values[0].bits().saturating_add(n);
                     if bits > ctx.exact_bits {
                         return Err(Failure::Number(
-                            number::Error::SizeLimit(ctx.exact_bits),
+                            number::Error::SizeLimit {
+                                limit: ctx.exact_bits,
+                                needed: Some(bits),
+                            },
                             span,
                         ));
                     }
