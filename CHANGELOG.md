@@ -3,18 +3,26 @@
 All notable changes to rustcalc3. Versions follow [Semantic Versioning](https://semver.org/);
 before 1.0, a minor version can change behaviour.
 
-## Unreleased
+## 0.3.1 - 2026-12-24
+
+### Added
+
+- `random` is a value of `session.seed`: `:set seed random` seeds the random number generator
+  from OS entropy again, as at the start.
+
+### Changed
+
+- Settings lists and `:set` replies show words in quotes and numbers without:
+  `compute.complex = "on"`, `repl.theme = "default"`. `:set` and `with` take a word with or
+  without the quotes.
+- The values a setting takes show a range as a closed interval: `[1, 1000]`, not `1–1000`.
+- `:help`, the README and the spec say that `:set` lasts until rustcalc3 exits, and that the RC
+  file keeps settings.
 
 ### Fixed
 
-- Settings lists and `:set` replies show words in quotes and numbers without:
-  `compute.complex = "on"`, `repl.theme = "default"`. The note for the built-in theme read
-  `(default default, ...)`. `:set` and `with` take a word with or without the quotes.
-- The values a setting takes show a range as a closed interval: `[1, 1000]`, not `1–1000`.
-- `random` is a value of `session.seed`: `:set seed random` seeds the random number generator
-  from OS entropy again, as at the start.
-- `:help`, the README and the spec say that `:set` lasts until rustcalc3 exits, and that the RC
-  file keeps settings.
+- The note for the built-in theme read `(default default, from ...)`; it now reads
+  `(default "default", from ...)`.
 
 ## 0.3.0 - 2026-12-24
 
