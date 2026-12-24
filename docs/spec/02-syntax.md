@@ -451,10 +451,11 @@ are as before, also when the statement fails.
 [ π ] => π ≈ 3.141592654
 ```
 
-- A setting is a name and a value, as for `:set` (§3.9), with the same names, values and errors:
-  `precision`, `display`, `exponent`, `base`, `units`, `compare`, `compare_digits`,
-  `exact_bits` and `max_depth`. `seed`, `show_inputs` and `timing` belong to the session: after `with`, they are an
-  *invalid argument* error. If a name is given twice, the last value holds.
+- A setting is a name and a value, as for `:set` (§3.9.1), with the same names, values and
+  errors: any setting of the `display`, `compute` and `limits` namespaces, by its full or short
+  name. The settings of `session`, and those of the program (§3.9.3), belong to the session:
+  after `with`, they are an *invalid argument* error. If a name is given twice, the last value
+  holds.
 - The settings are read like command arguments (§2.5.1): words separated by whitespace, up to a
   `//` comment or the end of the line, and commas between settings.
 - `with` changes how the result is computed and shown, not the value: after
@@ -468,15 +469,14 @@ are as before, also when the statement fails.
 - **Only the settings that made a difference are shown**, in the order written, each name once
   with its last value. A setting is left out if the session already has that value, or if the
   result would be the same with the session's value:
-  - A display setting (`precision`, `display`, `exponent`, `polar`, `base`, `units`) made a
-    difference if the result text or the note (§6.4) would differ with the session's value:
-    `1/2 with precision 3` is `0.5` either way.
+  - A display setting (`display.*`) made a difference if the result text or the note (§6.4)
+    would differ with the session's value: `1/2 with precision 3` is `0.5` either way.
   - A computation setting made a difference if a decision in the evaluation would have gone
     the other way with the session's value: `complex` if a real function was given a real
     argument outside its real domain (§3.10.3); `compare` and `compare_digits` if a comparison
-    would have stopped at a different digit or been decided differently (§3.1.3); `exact_bits`
-    if an exact number passed the session's limit; `max_depth` if calls went deeper than the
-    session's limit.
+    would have stopped at a different digit or been decided differently (§3.1.3); a limit
+    (`limits.*`) if the statement went past the session's value of it: an exact number with more
+    digits, deeper calls, a larger or deeper computed real, or more working digits (§3.1).
   - If no setting made a difference, there is no `with:` line.
 
 - Nesting depth (parentheses, calls, applications, signs, powers) MUST be limited. The default is

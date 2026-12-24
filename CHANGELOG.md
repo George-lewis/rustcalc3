@@ -3,20 +3,58 @@
 All notable changes to rustcalc3. Versions follow [Semantic Versioning](https://semver.org/);
 before 1.0, a minor version can change behaviour.
 
-## Unreleased
+## 0.3.0 - 2026-12-24
 
-### Fixed
-
-- Whole numbers in commands and options take `_` separators, as numbers in statements do:
-  `:set exact_bits 1_000_000` and `--exact-bits 1_000_000` work.
+This release renames settings and removes options. RC files and scripts that use the old
+names need to be changed; see "Changed" below.
 
 ### Added
 
+- `:config` lists every setting with its value. A setting that is not at its default also
+  shows the default and where the value came from: an option, the config file, a line of the
+  RC file or a script, or the session. `:config get NAME` (or `:get NAME`) shows one setting
+  with what it does and the values it takes, or every setting of a namespace, such as
+  `:get limits`. `:config reset [NAME]` puts settings back.
+- Every work limit is a setting: `limits.exact_digits` (the size of exact numbers),
+  `limits.call_depth`, and for computed reals `limits.real_size`, `limits.real_depth`,
+  `limits.work_digits` and `limits.written_digits`. The defaults are the old fixed limits; the
+  tops are much higher. Neither deep recursion nor deep computed reals use the native stack.
+- An error from a limit names the setting and says how far to raise it, for the statement or
+  for the session: `hint: 9000! with exact_digits 32000, or :set exact_digits 32000`.
+- The theme and prompts are settings too: `repl.theme`, `repl.prompt` and
+  `repl.continuation_prompt`, listed by `:config`. `:set prompt "{n}> "` changes the prompt at
+  once.
+- `--set NAME=VALUE` changes any setting from the command line, and can be given more than once.
 - Timing. `:time STATEMENT` runs a statement and shows how long it took. `:set timing on`, or
   the `--time` option, shows the time of every expression and assignment, and the total time
   of `:load`. The `{elapsed}` prompt group shows the time of the last statement, or with
   `{elapsed:500ms}`, only a slow one. The default prompt shows it after a statement that took
   100 ms or more. Times go to stderr, so stdout does not change.
+
+### Changed
+
+- Settings have full names in namespaces: `display.*` (`precision`, `format`, `exponent`,
+  `polar`, `base`, `units`), `compute.*` (`complex`, `compare`, `compare_digits`), `limits.*`
+  and `session.*` (`seed`, `show_inputs`, `timing`). Short names still work everywhere, as in
+  `:set precision 5`; output and errors show full names.
+- Renamed: the setting `display` is now `display.format` (`:set format fraction`), `exact_bits`
+  is now `limits.exact_digits`, counted in decimal digits, and `max_depth` is now
+  `limits.call_depth`. The old names are unknown.
+- Options: `--display` is now `--format`. `--strict`, `--compare`, `--compare-digits`,
+  `--exact-bits` and `--max-depth` are gone; use `--set`, as in `--set compare=strict` or
+  `--set call_depth=1000`. A value that `:set` refuses is a usage error (exit 2).
+- The prompt group `{display}` is now `{format}`.
+- The messages of `size-limit`, `too-complex` and `recursion-limit` errors changed, and give
+  sizes in digits.
+- In the core library, `Config` has `limits: Limits` in place of `exact_bits` and `max_depth`,
+  `Outcome::Settings` lists settings, and a program can register settings of its own with
+  `Session::register_front_end`.
+
+### Fixed
+
+- Whole numbers in commands and options take `_` separators, as numbers in statements do:
+  `:set exact_digits 1_000_000` and `--seed 1_000` work.
+- The hint of an undecidable comparison named an option that no longer exists.
 
 ## 0.2.2 - 2026-12-24
 

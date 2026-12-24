@@ -14,6 +14,7 @@ pub(crate) const TEMPLATE: &str = "\
 // :set precision 12
 // :set show_inputs off      // do not list the values a result used
 // :set timing on            // show how long each statement takes
+// :set call_depth 10_000    // allow deeper recursion; :config lists every setting
 ";
 
 fn dirs() -> Option<ProjectDirs> {

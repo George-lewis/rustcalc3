@@ -67,7 +67,7 @@ code must match the table in §6.1.
 | A failed statement leaves the session unchanged (§3.3) | random sessions plus statements that fail |
 | Formatting: `parse(literal_format(x)) == x` for every literal; a displayed form reads back as the same value | arbitrary decimal literals and forms |
 | Exact arithmetic laws hold on rationals (associativity, distributivity, `(a ÷ b) × b == a`) | arbitrary rationals |
-| Depth limits give an error, not a stack overflow | nesting up to and past 256, recursion past `max_depth` |
+| Depth limits give an error, not a stack overflow | nesting up to and past 256, recursion past `limits.call_depth` |
 
 Optional: a `cargo fuzz` target on `Session::execute`.
 

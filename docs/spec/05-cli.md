@@ -24,19 +24,15 @@ rustcalc3 [OPTIONS] [EXPRESSION…]
 | `--rc FILE` | Use `FILE` as the RC file. |
 | `--no-rc` | Do not run any RC file. |
 | `--precision N` | Significant digits in the result format, 1–1000 (§3.2.1). |
-| `--display MODE` | `decimal` or `fraction`: how exact fractions are shown, as `:set display` (§3.2.1). |
+| `--format MODE` | `decimal` or `fraction`: how exact fractions are shown, as `:set format` (§3.2.1). |
 | `--exponent MODE` | `e` or `power`: how decimal scientific notation is written, as `:set exponent` (§3.2.1). |
 | `--polar MODE` | `off`, `angle` or `exp`: how complex numbers are shown, as `:set polar` (§3.10.4). |
 | `--base BASE` | `dec`, `hex`, `oct`, `bin` or a number 2–36: the default output base, as `:set base` (§3.2.3). |
 | `--units MODE` | `written`, `best` or `base`: the default display unit, as `:set units` (§7.5.2). |
 | `--complex` | Complex results where a real function has no real one, as `:set complex on` (§3.10.3). |
-| `--compare MODE` | `tolerant` or `strict`: what happens when a decision cannot be made, as `:set compare` (§3.1.3). |
-| `--strict` | The same as `--compare strict`. Of `--compare` and `--strict`, the last one given wins. |
-| `--compare-digits N` | 10–10000, as `:set compare_digits` (§3.1.3). |
-| `--exact-bits N` | 1024–16777216, as `:set exact_bits` (§3.1). |
-| `--max-depth N` | 1–10000, as `:set call_depth` (§3.6.4). |
 | `--seed N` | Seed the random number generator (§3.8). `N` is an unsigned 64-bit integer. |
 | `--time` | Show how long each statement took, on stderr, as `:set timing on` (§5.12). |
+| `--set NAME=VALUE` | Change any setting, as `:set NAME VALUE` (§3.9.1), including those of the program (§5.10), such as `--set call_depth=1000` or `--set "prompt={n}> "`. May be given more than once. |
 | `--color WHEN` | `auto` (default), `always` or `never` (§5.7). |
 | `--theme NAME` | Use the theme `NAME` (§5.10) for this run. |
 | `--dump-theme[=NAME]` | Print the theme file of `NAME` (default `default`) to stdout and exit 0, so that it can be saved and edited. An unknown theme is an error (exit 2). |
@@ -47,13 +43,17 @@ rustcalc3 [OPTIONS] [EXPRESSION…]
 | `-V, --version` | Print the version and exit 0. |
 
 A number given to an option may have `_` separators between digits, as in a statement
-(§2.2): `--exact-bits 1_000_000`. An invalid option or value is a usage error: a message on
-stderr, then exit code 2.
+(§2.2): `--seed 1_000_000`. An invalid option or value is a usage error: a message on stderr,
+then exit code 2.
 
-Every setting of §3.9 has an option, with the same values: `--precision`, `--display`,
-`--exponent`, `--polar`, `--base`, `--units`, `--complex`, `--compare` (or `--strict`),
-`--compare-digits`, `--exact-bits`, `--max-depth`, `--seed` and `--time` (for `timing`). They are applied before the RC file runs (§5.5), and again after it, so an option wins
-over a `:set` in the RC file. A value out of range is a usage error.
+The common settings of §3.9.1 have options of their own, with the same values:
+`--precision`, `--format`, `--exponent`, `--polar`, `--base`, `--units`, `--complex`, `--seed`
+and `--time` (for `timing`). `--set` changes any setting; the `--set` options are applied after
+the others, in the order given, so that the last one wins. Setting options are applied before
+the RC file runs (§5.5), and again after it, so an option wins over a `:set` in the RC file.
+Their source is `option` (§3.9.2). A value or a name that `:set` refuses is a usage error:
+`error: invalid value for '--set <NAME=VALUE>': display.precision must be between 1 and 1000,
+got 0`.
 
 ## 5.3 REPL
 
@@ -336,6 +336,27 @@ the program, and do not change the exit code. When colour is off for both stdout
 (§5.7), no style can be shown, so the theme of the config file is not read and its problems
 give no warning; a theme named with `--theme` is still read.
 
+The program registers these settings with the session (§3.9.3), in the namespace `repl`:
+`repl.theme`, `repl.prompt` and `repl.continuation_prompt`. `:config` lists them after the
+session's settings, with the source `config file`, `option` (`--theme`, `--set`) or the place
+of the `:set`. The prompts can change while the program runs: `:set prompt "{n}> "` takes effect
+at the next prompt, and `:config reset prompt` brings back the default. A template with a
+problem is an *invalid argument* error, and the prompt does not change. The theme cannot change
+while the program runs, since output colours are chosen at the start: `:set theme` and
+`:config reset theme` are *invalid argument* errors, with a hint to set it in the config file or
+with `--theme`.
+
+<!-- not tested -->
+```
+> :set prompt "[{n}] > "
+[ :set prompt "[{n}] > " ] => repl.prompt = "[{n}] > "
+[2] > :get repl
+[ :get repl ]
+  repl.theme               = default
+  repl.prompt              = "[{n}] > "  (differs, from session)
+  repl.continuation_prompt = "{@paren}{depth}...{reset} {@keyword}❯{reset} "
+```
+
 A **theme** is a TOML file that sets a style for each part of the output:
 
 | Key | Part |
@@ -394,7 +415,7 @@ and `}}` show a brace. A brace group is one of:
 | `{ans}`, `{ans:WIDTH}` | `$ans` in at most WIDTH display columns (below), by default 8; nothing if there is no `$ans` |
 | `{status}`, `{status:TEXT}` | TEXT if the last statement failed, otherwise nothing; by default `✗ ` |
 | `{elapsed}`, `{elapsed:MIN}` | how long the last statement took (§5.12), whatever the `timing` setting; nothing before the first statement, or if it took less than MIN. MIN is a number and a unit, `ns`, `us` or `µs`, `ms`, `s`, `min` or `h`, such as `500ms` or `1.5s`. Empty statements keep the time of the one before |
-| `{precision}`, `{display}`, `{base}`, `{units}`, `{compare}` | the value of the setting, as `:set` shows it |
+| `{precision}`, `{format}`, `{base}`, `{units}`, `{compare}` | the value of the setting, as `:set` shows it |
 | `{vars}`, `{funcs}` | the number of variables, not counting `$ans`, and of user functions |
 | `{depth}` | the number of open blocks; 0 in `prompt` |
 | a style, such as `{bold green}` or `{#cba6f7}` | the text after it in that style, in the words of a theme (§5.10) |

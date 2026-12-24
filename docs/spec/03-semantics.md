@@ -20,28 +20,36 @@ value is displayed (§3.2):
 - Every operation produces the most exact kind it can, by the rules in §3.1.1. A result is never
   less exact than necessary.
 - **Size limit.** The numerator and denominator of a rational, and of the coefficient of a form,
-  are limited to `exact_bits` bits (default 65,536, about 19,700 decimal digits; §3.9). An
-  operation whose result could pass the limit is a *size limit* error. The check MUST happen
-  **before** the result is computed, from the sizes of the operands, so that `2^2^30` fails at
-  once instead of using all memory.
+  are limited to `limits.exact_digits` decimal digits (default 19,728, the digits of 2^65536;
+  §3.9.1). The check is made in bits: *d* digits allow ⌈*d*·log₂10⌉ bits. An operation whose
+  result could pass the limit is a *size limit* error. The check MUST happen **before** the
+  result is computed, from the sizes of the operands, so that `2^2^30` fails at once instead of
+  using all memory.
 - **Work limit.** Computing digits of a computed real can take very long even when few digits are
   needed (deep nesting such as `sin(sin(…))`). So the work is limited, in units of work, never
-  time (G7):
+  time (G7). Each limit is a setting (§3.9.1):
 
-  | Limit | Value |
-  |---|---|
-  | operations a computed real is built from (nodes, counting shared parts once) | 100,000 |
-  | nesting depth of a computed real | 10,000 |
-  | working precision of any single step | 262,144 bits |
-  | a computed real's value written out as an exact number (to compare it with a nonzero number, round it to an integer, take its sine, or show it in full in another base) | 16,777,216 bits, the largest `exact_bits` |
+  | Limit | Setting | Default |
+  |---|---|---|
+  | operations a computed real is built from (nodes, counting shared parts once) | `limits.real_size` | 100,000 |
+  | nesting depth of a computed real | `limits.real_depth` | 10,000 |
+  | working precision of any single step | `limits.work_digits` | 78,913 digits (2^18 bits) |
+  | a computed real's value written out as an exact number (to compare it with a nonzero number, round it to an integer, take its sine, or show it in full in another base) | `limits.written_digits` | 5,050,446 digits (2^24 bits) |
 
   An operation whose result would pass the first two limits, or a computation that would need a
   step past the last two, is a *too complex* error (§6.1). A value past the last limit can still
-  be shown to P digits: `31^(pi*1e12)` → `≈ 9.58281635e4685250941194`. The statement fails and nothing changes
-  (§3.3). The limits are fixed within a version, so the same input always gives the same result;
-  later versions MAY raise them.
+  be shown to P digits: `31^(pi*1e12)` → `≈ 9.58281635e4685250941194`. The statement fails and
+  nothing changes (§3.3). With the same settings, the same input always gives the same result.
+- **Raising a limit.** The message of an error from a limit names the setting. A hint gives a
+  value that lets the statement go further: the digits the result needs, rounded up to two
+  significant digits, when they are known, and twice the current value otherwise. For a statement
+  of at most 40 characters without `with`, the hint shows the statement with `with` first:
+  `hint: 9000! with exact_digits 32000, or :set exact_digits 32000`. For another statement it is
+  `` hint: :set exact_digits 32000, or `with exact_digits 32000` for one statement ``. A limit at
+  the top of its range, or a need past the top, gets a hint that says so instead:
+  `hint: that is more than limits.exact_digits can be set to (100000000)`.
 - The core MUST NOT panic, and MUST NOT overflow the stack, for any value. That includes computed
-  reals built from long chains of operations, up to the limits above.
+  reals built from long chains of operations, up to the highest values of the limits.
 
 ### 3.1.1 Exactness rules
 
@@ -464,9 +472,10 @@ error: unknown variable `$y`
 ### 3.6.4 Recursion
 
 A function can call itself, directly or through other functions. The call depth is limited by
-the setting `max_depth`, default 256. A call past that limit is a *recursion limit* error, with
-the call trace shortened (§6). The implementation MUST NOT overflow the native stack below this
-limit, or at it.
+the setting `limits.call_depth`, default 256. A call past that limit is a *recursion limit*
+error, with the call trace shortened (§6) and a hint to raise the limit (§3.1). The
+implementation MUST NOT overflow the native stack at any value of the limit, up to its highest,
+1,000,000.
 
 To end, recursion needs `if` (§4.2), which evaluates only the branch it chooses:
 
@@ -538,7 +547,7 @@ The session holds:
 |---|---|
 | variables | map from name to value, including `$ans` once it is set |
 | functions | map from name to (parameters, body tree, body source) |
-| settings | `precision`, `display`, `exponent`, `polar`, `base`, `units`, `complex`, `compare`, `compare_digits`, `exact_bits`, `max_depth` |
+| settings | the settings of §3.9.1, with the source of each value (§3.9.2) |
 | rng | the random number generator (§3.8) |
 
 The list commands print entries **sorted by name**, in Unicode code point order:
@@ -595,26 +604,16 @@ not know either is an *unknown command* error, with a hint from both lists of na
 | `:unit`, `:units` | session | — | reserved for user-defined units (§7.11); currently an *unknown command* error | — |
 | `:unset` | session | one or more `$var` / `#func` | removes each one. All must exist; otherwise the error is *unknown variable* / *unknown function* and nothing is removed | `Removed $x, #f` |
 | `:reset` | session | none | removes all variables (including `$ans`), the earlier results (§3.5) and all functions | `Reset` |
-| `:set` | session | none | — | one `name = value` line per setting |
-| `:set` | session | `precision N` | sets the display precision *P* (1–1000, §3.2.1) | `precision = N` |
-| `:set` | session | `display decimal` / `display fraction` | how rationals are shown (§3.2.1) | `display = fraction` |
-| `:set` | session | `exponent e` / `exponent power` | how decimal scientific notation is written: `1.5e-7` or `1.5×10⁻⁷` (§3.2.1) | `exponent = power` |
-| `:set` | session | `polar off` / `polar angle` / `polar exp` | how complex numbers are shown: `3 + 4i`, `5∠53.13010235°` or `5 e^(0.927295218i)` (§3.10.4) | `polar = angle` |
-| `:set` | session | `base dec` / `hex` / `oct` / `bin` / `N` (2–36) | default output base for dimensionless results (§3.2.3) | `base = hex` |
-| `:set` | session | `units written` / `units best` / `units base` | default display unit of quantities (§7.5.2) | `units = best` |
-| `:set` | session | `complex on` / `complex off` | whether a real function outside its real domain gives a complex result, as `sqrt(-4)` = `2i` (§3.10.3). Off by default | `complex = on` |
-| `:set` | session | `compare tolerant` / `compare strict` | what happens when a decision cannot be made (§3.1.3) | `compare = strict` |
-| `:set` | session | `compare_digits N` | digits computed before a decision counts as undecidable (10–10000, §3.1.3) | `compare_digits = N` |
-| `:set` | session | `exact_bits N` | size limit for exact numbers (1024–16777216, §3.1) | `exact_bits = N` |
-| `:set` | session | `max_depth N` | sets the recursion limit (1–10000) | `max_depth = N` |
-| `:set` | session | `seed N` | seeds the random number generator again (§3.8) | `seed = N` |
-| `:set` | session | `show_inputs on` / `show_inputs off` | show the values that a result read from the session (§5.6). Off by default; the REPL turns it on (§5.3) | `show_inputs = on` |
-| `:set` | session | `timing on` / `timing off` | show how long each expression and assignment took (§5.12). Off by default. The session keeps the setting; the program measures and shows the time | `timing = on` |
+| `:config` | session | none | — | the list of every setting (§3.9.2) |
+| `:config get`, `:get` | session | none, a setting or a namespace | — | none: as `:config`. A setting: its value, with its default and source, then what it does and the values it takes. A namespace, such as `limits`: the list of its settings |
+| `:config set`, `:set` | session | a setting and a value; none | sets the setting (§3.9.1). None: as `:config` | `display.precision = 5` |
+| `:config reset` | session | none, a setting or a namespace | puts the settings back to the values the session started with, and forgets their sources. Resetting `session.seed` seeds the random number generator again as at the start. Without a name, every setting | one setting: its line, as for `:set`; none: `Every setting is back to its default` |
 
 A statement can also change settings for itself alone with `with` (§2.5.3).
 
-`:set` with no arguments lists every setting, in the order of the table above. The `seed` line shows
-`seed = random` if no seed was set.
+`:set` and `:get` are short for `:config set` and `:config get`, and `:set` or `:get` alone is
+`:config`. Another word after `:config` is an *invalid argument* error, with a hint for a close
+one: ``:config` takes get, set or reset, got `sett` ``.
 
 Problems with commands are reported as *unknown command* (with a "did you mean" hint) and
 *invalid argument* (§6).
@@ -628,11 +627,99 @@ Problems with commands are reported as *unknown command* (with a "did you mean" 
 [ :set precision 4 ] => display.precision = 4
 > pi
 [ π ] => π ≈ 3.142
+> :get precision
+[ :get precision ]
+  display.precision = 4 (default 10, from session)
+    significant digits in results; 1–1000
+> :get limits
+[ :get limits ]
+  limits.exact_digits   = 19728
+  limits.call_depth     = 256
+  limits.real_size      = 100000
+  limits.real_depth     = 10000
+  limits.work_digits    = 78913
+  limits.written_digits = 5050446
+> :config reset
+[ :config reset ] => Every setting is back to its default
 > :frobnicate
 error: unknown command `:frobnicate`
   :frobnicate
   ^^^^^^^^^^^
 ```
+
+### 3.9.1 Settings
+
+Every setting has a **full name** in a namespace, `display.precision`, and a **short name**, the
+part after the dot, `precision`. Either may be written wherever a setting is named, in any case;
+output and errors use the full name. A namespace alone, `:set display 5`, is an *invalid
+argument* error, "`display` is a group of settings, not one setting", with a hint that names one
+of them. An unknown name is an *invalid argument* error, with a hint for a close name.
+
+| Setting | Values | Default | Effect |
+|---|---|---|---|
+| `display.precision` | 1–1000 | 10 | the display precision *P* (§3.2.1) |
+| `display.format` | `decimal`, `fraction` | `decimal` | how rationals are shown (§3.2.1) |
+| `display.exponent` | `e`, `power` | `e` | how decimal scientific notation is written: `1.5e-7` or `1.5×10⁻⁷` (§3.2.1) |
+| `display.polar` | `off`, `angle`, `exp` | `off` | how complex numbers are shown: `3 + 4i`, `5∠53.13010235°` or `5 e^(0.927295218i)` (§3.10.4) |
+| `display.base` | `dec`, `hex`, `oct`, `bin`, 2–36 | `dec` | the default output base for dimensionless results (§3.2.3) |
+| `display.units` | `written`, `best`, `base` | `written` | the default display unit of quantities (§7.5.2) |
+| `compute.complex` | `on`, `off` | `off` | whether a real function outside its real domain gives a complex result, as `sqrt(-4)` = `2i` (§3.10.3) |
+| `compute.compare` | `tolerant`, `strict` | `tolerant` | what happens when a decision cannot be made (§3.1.3) |
+| `compute.compare_digits` | 10–10000 | 100 | digits computed before a decision counts as undecidable (§3.1.3) |
+| `limits.exact_digits` | 300–100000000 | 19728 | the most digits of an exact number (§3.1) |
+| `limits.call_depth` | 1–1000000 | 256 | how deeply user functions may call each other (§3.6.4) |
+| `limits.real_size` | 100–10000000 | 100000 | the most operations a computed real may be built from (§3.1) |
+| `limits.real_depth` | 100–10000000 | 10000 | how deeply the operations of a computed real may nest (§3.1) |
+| `limits.work_digits` | 100–10000000 | 78913 | the most digits one step of computing a real may work with (§3.1) |
+| `limits.written_digits` | 1000–100000000 | 5050446 | the most digits a computed real may need when written out exactly (§3.1) |
+| `session.seed` | 0–18446744073709551615 | random | seeds the random number generator again (§3.8) |
+| `session.show_inputs` | `on`, `off` | `off` | show the values that a result read from the session (§5.6). The REPL turns it on (§5.3) |
+| `session.timing` | `on`, `off` | `off` | show how long each expression and assignment took (§5.12). The session keeps the setting; the program measures and shows the time |
+
+- A whole number may have `_` separators between digits, as in a number literal (§2.2.2):
+  `:set exact_digits 1_000_000`. A value outside the range is an *invalid argument* error:
+  "`limits.exact_digits must be between 300 and 100000000, got 3`".
+- `:set NAME` without a value is an *invalid argument* error, with a hint that gives the values.
+- The tops of the limits keep a statement within memory. The defaults keep it within about a
+  second, as the work limit of §3.1 intends.
+- `with` (§2.5.3) can change every setting but those of `session`.
+
+### 3.9.2 The list
+
+`:config` lists every setting, one per line, in the order of §3.9.1, with the names padded to
+one width. A setting whose value came from somewhere other than its default, or differs from its
+default, has a note in parentheses, after the longest value:
+
+- `(default D, from SOURCE)` for a value that differs from the default D;
+- `(from SOURCE)` for a value that was set to the default;
+- `(differs, from SOURCE)` in place of the first when the default is longer than 20 characters,
+  such as a prompt (§3.9.3). A value longer than that does not push the notes to the right.
+
+The source is where the value was set: `option` (a command-line option, §5.2), `config file`
+(§5.10), the file and line of a statement, such as `rc:3` or `lib.calc:12`, or `session` for a
+statement typed in the REPL or given in one-shot mode. `session.seed` shows `random` if no seed
+was set.
+
+`:get NAME` shows one setting on one line, with a note: `(default D, from SOURCE)`,
+`(the default, from SOURCE)` or `(the default)`; then, indented by two spaces, what it does and
+the values it takes. `:get` of a namespace lists its settings as `:config` does.
+
+### 3.9.3 Settings of the program
+
+The program around the session can have settings of its own, in a namespace of its own, such as
+the prompt of the REPL (§5.10). It registers their names, the values they take and what they do
+with the session when it starts. The session then:
+
+- finds them by full or short name, as its own, and gives hints for them;
+- lists them after its own in the whole list of `:config`, with the values the program gives;
+- passes `:config get`, `set` and `reset` of them on to the program, with the full name and the
+  value. The value of a program setting is the rest of the line, without a `//` comment; a pair
+  of `"` around it is taken off, so that it can keep spaces at its ends. The program checks the
+  value and keeps it; the session never does;
+- refuses them after `with`, as the settings of `session`.
+
+A name that is not a lowercase `namespace.name`, a namespace of the session's, or a name that is
+already used is refused when the program registers it.
 
 ## 3.10 Complex numbers
 

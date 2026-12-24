@@ -94,9 +94,9 @@ line ─▶ lexer ─▶ tokens ─▶ parser ─▶ Stmt (AST, spans) ─▶ Se
   `CallStyle::{Parens, ParenLess, Bare}`, `MulStyle::{Explicit, Implicit}`,
   `Expr::Group` for parentheses the user wrote. The evaluator ignores these.
 - **Evaluator.** A recursive tree walk over the AST. A `CallStack` of frames (function, call span)
-  enforces `max_depth` and gives the trace for diagnostics. Native stack use is bounded:
+  enforces `limits.call_depth` and gives the trace for diagnostics. Native stack use is bounded:
   - parse depth ≤ 256 limits recursion inside one expression;
-  - `max_depth` limits nesting of user calls.
+  - `limits.call_depth` limits nesting of user calls.
 
   The worst case must fit in the stack. Measured, the deepest statement needs about 0.75 MiB
   in optimized builds and 5.9 MiB in unoptimized ones; user calls and computed reals do not
@@ -124,8 +124,7 @@ pub struct Config {
     pub units: UnitDisplay,     // Written | Best | Base
     pub compare: Compare,       // Tolerant | Strict
     pub compare_digits: u32,    // default 100
-    pub exact_bits: u32,        // default 65_536
-    pub max_depth: u32,         // default 256
+    pub limits: Limits,         // limits.exact_digits (19_728), call_depth (256), …
     pub seed: Option<u64>,
 }
 
@@ -194,7 +193,7 @@ open-source `CR` / `UnifiedReal` implementation.
 Whichever is used:
 
 - **Rationals:** before each operation, estimate the result size from the operand sizes, and
-  refuse past `exact_bits` (§3.1).
+  refuse past `limits.exact_digits` (§3.1).
 - **Computed reals:** evaluate with an explicit work stack, not native recursion, so that long
   chains (`$x = $x + √2` repeated 10,000 times) cannot overflow the stack. Cache the best
   approximation computed so far for each node.

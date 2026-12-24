@@ -90,14 +90,14 @@ pub(crate) const TEMPLATE: &str = "\
 # theme = \"default\"
 
 # The prompts of the interactive mode: `prompt`, and `continuation_prompt` while a { block
-# is open. In braces:
+# is open. :set prompt \"...\" tries one until rustcalc3 stops. In braces:
 #   {time} {date}           the local time and date; {time:%H:%M} takes a strftime format
 #   {n}                     the number of the next statement; @N is its result
 #   {ans}                   the last result, in at most 5 columns; {ans:12} sets the width,
 #                           {ans:0} shows all of it
 #   {status}                ✗ after an error, otherwise nothing; {status:ERR } sets the text
 #   {elapsed}               how long the last statement took; {elapsed:500ms} only from 500 ms
-#   {precision} {display} {base} {units} {compare}    the settings
+#   {precision} {format} {base} {units} {compare}     the settings
 #   {vars} {funcs}          how many variables and functions are defined
 #   {depth}                 how many blocks are open
 #   {bold green}, {#cba6f7}, {dim}   a style, in the words of a theme file

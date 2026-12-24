@@ -258,7 +258,7 @@ so `µs` and `kΩ` lex as words.
 
 ### 7.5.2 Display unit: the `units` setting
 
-The session setting `units` (§3.9) chooses the default display, one of `written` (default),
+The setting `display.units` (§3.9.1) chooses the default display, one of `written` (default),
 `best` and `base`. `to written`, `to best` and `to base` choose one display for a single result.
 
 **`written`.** The units are kept as the user wrote them:

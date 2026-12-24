@@ -1,6 +1,6 @@
 # 0008 — A work limit for computed reals
 
-- **Status:** accepted
+- **Status:** accepted; the limits became settings in [0011](0011-config-command.md)
 - **Date:** 2026-12-13
 - **Analysis:** [0008-work-limit-analysis.md](0008-work-limit-analysis.md)
 - **Spec:** §3.1 (work limit), §5.3 (Ctrl-C), §6.1 (`too-complex`, `interrupted`)

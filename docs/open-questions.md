@@ -8,12 +8,12 @@ Settled so far: Q1–Q15 ([0001](decisions/0001-initial-language-decisions.md)),
 ([0003](decisions/0003-number-representation.md)), Q18 ([0004](decisions/0004-units.md)), Q19
 ([0005](decisions/0005-number-bases.md)), Q20 ([0006](decisions/0006-local-bindings.md)), Q21
 ([0007](decisions/0007-bitwise-functions.md)), Q22 ([0008](decisions/0008-work-limit.md)), Q23
-([0009](decisions/0009-prompt-templates.md)) and Q29
-([0010](decisions/0010-complex-numbers.md)).
+([0009](decisions/0009-prompt-templates.md)), Q29
+([0010](decisions/0010-complex-numbers.md)) and Q33 ([0011](decisions/0011-config-command.md)).
 
 Open: Q24 (lists), Q25 (solving equations), Q26 (functions as values), Q27 (vectors and
 matrices), Q28 (a NumPy-style API), Q30 (money and currencies), Q31 (plotting) and Q32
-(expressions as setting values) and Q33 (`:config`, namespaced settings and user limits). Q25 and Q27
+(expressions as setting values). Q25 and Q27
 build on Q24, and Q28 on Q27; Q26 is optional for all of them. Q31 shares its syntax and much of
 its core work with Q25. Q30 stands alone. Complex numbers (§3.10)
 exist; complex roots of polynomials and complex eigenvalues (Q27.9) still need a root finder for
@@ -237,7 +237,7 @@ Should a function also be a value that can be passed to builtins, stored in vari
   form, `fn $x: $x^2 - 2`, would need `:`, which is only a command marker now (§2.5.1).
 - **Display and results.** A function value needs a result format (`#f`, or its source), rules
   for `$ans`, `_N`, `{ans}`, `inputs:`, comparisons (`#f == #g`?), units, and `:vars`.
-- **Purity and recursion.** A function that takes a function can recurse in new ways. `max_depth`
+- **Purity and recursion.** A function that takes a function can recurse in new ways. `limits.call_depth`
   covers this, but the spec must say how.
 
 ### 26.4 Recommendation
@@ -401,8 +401,8 @@ polynomials). Then:
 **4. Iterative methods (power iteration, the QR algorithm): what floating-point libraries use,
 and a poor fit here.**
 
-- **No loops.** Iteration becomes recursion, limited by `max_depth` (256 by default, at most
-  10,000). Power iteration, for the largest eigenvalue, is short:
+- **No loops.** Iteration becomes recursion, limited by `limits.call_depth` (256 by default, at most
+  1,000,000). Power iteration, for the largest eigenvalue, is short:
 
   ```
   #power($A, $v, $k) = if($k == 0, $v, #power($A, #unit($A × $v), $k - 1))
@@ -411,7 +411,7 @@ and a poor fit here.**
   The QR algorithm also needs column access and matrices built column by column: recursion over
   indices and `append`-style builtins. Possible, but slow and hard to read.
 - **Exactness makes iteration grow.** Rationals get larger at every step: 50 steps of power
-  iteration pass `exact_bits`. Computed reals build a deeper expression at every step and reach
+  iteration pass `limits.exact_digits`. Computed reals build a deeper expression at every step and reach
   the work limit (0008). Iterative numerics need a way to round to P digits and continue, such
   as `approx(x, digits)`. That function does not exist, and it would be a deliberate break from
   exactness.
@@ -541,7 +541,7 @@ existing builtins (§4), and listed in the spec.
 
 The language cannot do this today, and the features it would need are large:
 
-- **Loops or recursion over arrays.** There are no loops. Recursion is limited to `max_depth`
+- **Loops or recursion over arrays.** There are no loops. Recursion is limited to `limits.call_depth`
   (256), so a function cannot walk a list of 1,000 items.
 - **Building arrays.** A library cannot make an array of a computed size without primitives such
   as `range`, `append` or `map`, which would be builtins anyway.
@@ -1081,13 +1081,13 @@ Two limits:
 ### 32.1 The question
 
 Should `:set` and `with` take an expression where a setting needs a whole number, as
-`:set exact_bits 2^20` or `:set precision $p`? Today the value must be written as digits, with
+`:set exact_digits 10^6` or `:set precision $p`? Today the value must be written as digits, with
 `_` separators allowed (`1_000_000`).
 
 ### 32.2 Proposal
 
-- **Only the numeric settings:** `precision`, `exact_bits`, `compare_digits`, `max_depth`, `seed`
-  and `base N`. Word values (`hex`, `fraction`, `on`) stay words, so `:set base hex` never reads
+- **Only the numeric settings:** `precision`, `compare_digits`, the `limits.*`, `seed` and
+  `base N`. Word values (`hex`, `fraction`, `on`) stay words, so `:set base hex` never reads
   a name.
 - **The value must be an exact whole number in range.** `1/3`, `sqrt 2` and `5 m` are
   *invalid argument* errors: "precision must be a whole number, got 1/3".
@@ -1104,66 +1104,3 @@ Small: the session already evaluates expressions, and commands already have span
 rule of `with` is the only new parsing. About an hour or two with the spec and tests.
 
 **Recommendation:** do it when it is wanted; nothing depends on it.
-
-## Q33. `:config`, namespaced settings and user limits
-
-### 33.1 Settled so far
-
-- **`:config`** lists every setting with its current value and its default, marks those that
-  differ, and says where each value came from: `default`, `option`, `rc:LINE`, `FILE:LINE`
-  (a loaded file) or `session`. **`:config get NAME`** shows one; **`:config set NAME VALUE`**
-  changes one. `:config reset [NAME]` puts settings back to their defaults.
-- **Namespaces:** `display.*` (`precision`, `format` (now `display`), `exponent`, `polar`,
-  `base`, `units`), `compute.*` (`complex`, `compare`, `compare_digits`), `limits.*` and
-  `session.*` (`seed`, `show_inputs`, `timing`).
-- **Short names** work wherever they are unambiguous: `:config set precision 5`,
-  `pi with precision 5`. Output and errors always show the full name.
-- **`:set` and `:get` stay**, as shortcuts for `:config set` and `:config get`; `:set` alone is
-  `:config`. Existing RC files and scripts keep working.
-- **Every work limit becomes a setting** (replacing decision 0008's "not settings"), in decimal
-  digits where the unit is digits, under `limits.*`: `exact_digits` (now `exact_bits`, 19,728),
-  `call_depth` (now `max_depth`, 256), `real_size` (operations in a computed real, 100,000),
-  `real_depth` (nesting of a computed real, 10,000), `work_digits` (digits of one step,
-  78,913) and `written_digits` (a computed real made exact, 5,050,446). Old names stay as
-  aliases (`exact_bits` in bits). Each has a hard top: the stack bounds `real_depth` and
-  `call_depth`, memory the others.
-- **Errors teach the limits:** each names the setting, what was needed when it can be worked out,
-  and the fix: `hint: 9000! with exact_digits 40000, or :set exact_digits 40000`.
-- Possible additions: `--set NAME=VALUE` for every setting; a `limits normal|large|huge` preset.
-- Order: the `:config` redesign first, then the limits, so they get their final names at once.
-- **The core describes its settings as data:** for each, the full name, the type and allowed
-  values or range, the default, the current value, where it came from, and a one-line
-  description. `:config`, the limit hints and a future GUI's settings panel all read this; none
-  of them parse text or repeat the definitions.
-- **Front-end settings are registered by name.** At startup the front end gives the core its
-  namespace and names, such as `repl` with `theme` and `prompt`; a GUI would register `gui.*`
-  the same way. The core keeps them as plain strings and uses them only to:
-  - **resolve names and give hints across both sets:** `theme` finds `repl.theme`, `thme` gets
-    "did you mean `repl.theme`?", and a short name that two settings share is an error that
-    asks for the full name. A clash is refused when the names are registered, so the REPL's
-    names are checked by a test;
-  - **pass front-end settings on:** `:config get/set` of a registered name returns an outcome
-    with the full name, the value as written and its span, as `:load` returns
-    `Outcome::Command`. The front end checks the value, applies it, and reports errors at the
-    span.
-  - **refuse them after `with`,** which changes only how a result is computed and shown.
-
-  The core never checks, stores or reads front-end values, and knows nothing of themes,
-  prompts or `config.toml`. For the list, the core gives its entries and the front end adds
-  its own. The front end keeps its values where it likes (the CLI in `config.toml`).
-  Considered and not chosen: no registration, with front-end settings always written in full
-  and every unknown namespace passed on. It is simpler, but loses short names, hints across
-  both sets and clash checks.
-
-### 33.2 The name clash with the config file (settled)
-
-"Config file" already means `config.toml` (theme, prompts). **The command is `:config`, and it
-shows both:** the calculator settings, and the front end's own settings through the
-registration above. The CLI's appear as `repl.theme` and `repl.prompt`, with the source
-`config file`. `repl.prompt` can change live; `repl.theme` is read-only at first, since output
-colours are fixed at startup. The README's note that calculator settings go in the RC file, not
-the config file, stays true: `config.toml` holds only the front end's settings.
-
-Considered and not chosen: naming the command `:settings` (no clash, but the theme and prompt
-would not be visible from inside the calculator), merging calculator settings into
-`config.toml`, and renaming the file.

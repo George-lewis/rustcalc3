@@ -151,8 +151,9 @@ $ rustcalc3 'sqrt 8' | cat
 | Option | Effect |
 |---|---|
 | `--precision N` | show N significant digits (1–1000, default 10) |
-| `--display decimal\|fraction` | show exact fractions as decimals or as `p/q` |
-| `--base`, `--units`, `--compare` (`--strict`), `--compare-digits`, `--exact-bits`, `--max-depth` | the other [settings](#settings), with the same values as `:set` |
+| `--format decimal\|fraction` | show exact fractions as decimals or as `p/q` |
+| `--exponent`, `--polar`, `--base`, `--units`, `--complex` | other common [settings](#settings), with the same values as `:set` |
+| `--set NAME=VALUE` | change any setting, such as `--set call_depth=1000`; can be given more than once |
 | `--seed N` | make random numbers repeatable |
 | `--time` | show how long each statement took, on stderr (see [Timing](#timing)) |
 | `--echo[=auto\|always\|never]`, `--no-echo` | show each statement with its result, or only plain values (default `auto`: echo at a terminal) |
@@ -353,9 +354,34 @@ error: cannot add length and time
 
 ### Settings
 
-`:set NAME VALUE` changes a setting for the session, and `:set` alone lists them all. Each setting
-also has a command-line option, such as `--max-depth 2000` or `--units best`, which wins over
-the RC file.
+`:config` lists every setting, with its value. A setting that is not at its default also shows
+the default and where the value came from: a command-line option, the RC file and its line, or
+the session.
+
+<!-- not tested -->
+```
+> :set precision 20
+[ :set precision 20 ] => display.precision = 20
+> :config
+[ :config ]
+  display.precision        = 20        (default 10, from session)
+  display.format           = decimal
+  display.exponent         = e
+  …
+  limits.exact_digits      = 19728
+  limits.call_depth        = 256
+  …
+  session.show_inputs      = on
+  …
+  repl.prompt              = "{@paren}{time} [{@number}{n}{@paren}]{reset} {@hint}{elapsed:100ms}{reset} {@error}{status}{reset}{@result}{ans}{reset} {@keyword}❯{reset} "
+```
+
+Each setting has a full name in a namespace, `display.precision`, and a short name,
+`precision`; either works. `:set NAME VALUE` (or `:config set`) changes a setting for the
+session, `:get NAME` (or `:config get`) shows one setting, or a namespace such as `limits`, with
+what it does, and `:config reset [NAME]` puts settings back. On the command line, `--set
+NAME=VALUE` changes any setting, and the common ones have options of their own, such as
+`--units best`; options win over the RC file.
 
 To change settings for one statement only, end it with `with` and the settings:
 
@@ -369,24 +395,30 @@ To change settings for one statement only, end it with `with` and the settings:
 ```
 
 `with` changes only how that result is computed and shown. The value itself is kept exactly.
-`seed`, `show_inputs` and `timing` belong to the session and cannot be used after `with`.
+The `session` and `repl` settings cannot be used after `with`.
 
 | Setting | Values | Default | Effect |
 |---|---|---|---|
-| `precision` | 1–1000 | 10 | significant digits shown |
-| `display` | `decimal`, `fraction` | `decimal` | show exact fractions as `p/q` |
-| `exponent` | `e`, `power` | `e` | write scientific notation as `1.5e-7` or `1.5×10⁻⁷` |
-| `polar` | `off`, `angle`, `exp` | `off` | show complex numbers as `3 + 4i`, `5∠53.13°` or `5 e^(0.927i)` |
-| `base` | `dec`, `hex`, `oct`, `bin`, 2–36 | `dec` | default output base |
-| `units` | `written`, `best`, `base` | `written` | default display unit |
-| `complex` | `on`, `off` | `off` | give complex results where a real function has none: `sqrt(-4)` = `2i` |
-| `compare` | `tolerant`, `strict` | `tolerant` | what to do when a comparison cannot be decided |
-| `compare_digits` | 10–10000 | 100 | digits computed before a comparison counts as undecided |
-| `exact_bits` | 1024–16777216 | 65536 | size limit for exact numbers |
-| `max_depth` | 1–10000 | 256 | limit for nested function calls |
-| `seed` | integer | random | seed for `randi` and `randf` |
-| `show_inputs` | `on`, `off` | `on` in the REPL, else `off` | after a result, show the values of the variables and earlier results it used |
-| `timing` | `on`, `off` | `off` | after each expression and assignment, show how long it took (see [Timing](#timing)) |
+| `display.precision` | 1–1000 | 10 | significant digits shown |
+| `display.format` | `decimal`, `fraction` | `decimal` | show exact fractions as `p/q` |
+| `display.exponent` | `e`, `power` | `e` | write scientific notation as `1.5e-7` or `1.5×10⁻⁷` |
+| `display.polar` | `off`, `angle`, `exp` | `off` | show complex numbers as `3 + 4i`, `5∠53.13°` or `5 e^(0.927i)` |
+| `display.base` | `dec`, `hex`, `oct`, `bin`, 2–36 | `dec` | default output base |
+| `display.units` | `written`, `best`, `base` | `written` | default display unit |
+| `compute.complex` | `on`, `off` | `off` | give complex results where a real function has none: `sqrt(-4)` = `2i` |
+| `compute.compare` | `tolerant`, `strict` | `tolerant` | what to do when a comparison cannot be decided |
+| `compute.compare_digits` | 10–10000 | 100 | digits computed before a comparison counts as undecided |
+| `limits.exact_digits` | 300–100000000 | 19728 | the most digits of an exact number |
+| `limits.call_depth` | 1–1000000 | 256 | how deeply functions may call each other |
+| `limits.real_size` | 100–10000000 | 100000 | the most operations in a computed real |
+| `limits.real_depth` | 100–10000000 | 10000 | how deeply the operations of a computed real may nest |
+| `limits.work_digits` | 100–10000000 | 78913 | the most digits one step of a computed real may work with |
+| `limits.written_digits` | 1000–100000000 | 5050446 | the most digits a computed real may need when written out exactly |
+| `session.seed` | integer | random | seed for `randi` and `randf` |
+| `session.show_inputs` | `on`, `off` | `on` in the REPL, else `off` | after a result, show the values of the variables and earlier results it used |
+| `session.timing` | `on`, `off` | `off` | after each expression and assignment, show how long it took (see [Timing](#timing)) |
+| `repl.theme` | a theme name | `default` | the colour theme; set it in the config file or with `--theme` |
+| `repl.prompt`, `repl.continuation_prompt` | a template | see [Custom prompts](#custom-prompts) | the prompts; `:set prompt "{n}> "` changes it at once |
 
 Other commands: `:help`, `:vars`, `:funcs`, `:unset`, `:reset` (remove all variables and
 functions), `:clear` (clear the screen), `:time` (see [Timing](#timing)), `:version`, `:about`
@@ -519,7 +551,7 @@ gives a prompt like `14:05 0.667 > `, with `✗ ` after an error.
 | `{ans}` | the last result in at most 5 columns, rounded to fit: `0.667`, `1.2e5`, `9 cm²`. `{ans:12}` sets the width, `{ans:0}` shows all of it |
 | `{status}` | `✗ ` after an error, otherwise nothing; `{status:ERR }` sets the text |
 | `{elapsed}` | how long the last statement took; `{elapsed:500ms}` shows it only when it took at least that long |
-| `{precision}`, `{display}`, `{base}`, `{units}`, `{compare}` | the settings |
+| `{precision}`, `{format}`, `{base}`, `{units}`, `{compare}` | the settings |
 | `{vars}`, `{funcs}`, `{depth}` | how many variables, functions and open blocks there are |
 | `{bold green}`, `{#cba6f7}` | a style, in the words of a theme |
 | `{@keyword}`, `{@result}` | the style that the current theme gives that part, so the prompt changes with the theme |
@@ -684,18 +716,20 @@ note: decided by comparing 100 digits
 ### Limits instead of hangs
 
 Exact numbers can grow very large. rustcalc3 checks the size of a result before it calculates it,
-so a statement that is too large fails at once instead of using all the memory:
+so a statement that is too large fails at once instead of using all the memory. The error says
+how far to raise the limit, for one statement or for the session:
 
 ```
-error: result would exceed 65536 bits
-  2^2^30
-  ^^^^^^
-  hint: :set exact_bits to raise the limit
+> 9000!
+error: the result would have about 31682 digits, more than limits.exact_digits allows (19728)
+  9000!
+  ^^^^^
+  hint: 9000! with exact_digits 32000, or :set exact_digits 32000
 ```
 
-The work to compute digits of a computed real is limited in the same way. The limits count units
-of work, not time, so the same input always gives the same result. Ctrl-C stops a long
-calculation and keeps the session.
+The work to compute digits of a computed real is limited in the same way, by the other
+`limits.*` settings. The limits count units of work, not time, so the same input with the same
+settings always gives the same result. Ctrl-C stops a long calculation and keeps the session.
 
 There is no `inf` and no `NaN`. An operation with no real result, such as `sqrt(-1)` or a
 division by zero, is an error.
