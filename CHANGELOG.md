@@ -5,6 +5,8 @@ before 1.0, a minor version can change behaviour.
 
 ## Unreleased
 
+## 0.2.2 - 2026-12-24
+
 ### Fixed
 
 - `:about` now names the C library on Windows (the Microsoft C runtime, linked statically) and
