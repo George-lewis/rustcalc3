@@ -19,6 +19,7 @@ use std::borrow::Cow;
 use std::cell::RefCell;
 use std::io::Write;
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
 /// What reading a line gave.
 #[derive(Debug, PartialEq, Eq)]
@@ -60,8 +61,11 @@ pub(crate) fn run(
     let mut failed = false;
     // The plain text that the last statement printed, for `:copy`.
     let mut last_output: Option<String> = None;
+    // How long the last statement took, for `{elapsed}` (spec §5.10.1).
+    let mut elapsed: Option<Duration> = None;
     loop {
-        let (prompt, styled) = render_prompt(session, prompts, &statement, failed, painter);
+        let (prompt, styled) =
+            render_prompt(session, prompts, &statement, failed, elapsed, painter);
         match reader.read(&prompt, &styled) {
             Read::Line(line) => {
                 if !statement.is_empty() {
@@ -72,6 +76,11 @@ pub(crate) fn run(
                     continue;
                 }
                 let statement = std::mem::take(&mut statement);
+                // `:time STATEMENT` runs the statement and shows how long it took (spec §5.12).
+                let (text, time_span) = match crate::timing::split(&statement) {
+                    Some((inner, span)) => (inner.trim_start(), Some(span)),
+                    None => (statement.as_str(), None),
+                };
                 // What this statement prints, for a later `:copy`.
                 let kept = RefCell::new(Vec::new());
                 let mut tout = Tee {
@@ -82,11 +91,22 @@ pub(crate) fn run(
                     inner: &mut *err,
                     kept: &kept,
                 };
-                let result = session.execute(&statement);
-                if !matches!(result, Ok(Outcome::Empty)) {
+                let start = Instant::now();
+                let result = session.execute(text);
+                let mut took = start.elapsed();
+                let empty = matches!(result, Ok(Outcome::Empty));
+                if !empty || time_span.is_some() {
                     reader.remember(&statement, &mut terr);
                     failed = result.is_err();
                 }
+                if let (Ok(Outcome::Empty), Some(span)) = (&result, time_span) {
+                    failed = true;
+                    let d = crate::timing::needs_statement(span);
+                    let _ = writeln!(terr, "{}", painter.diagnostic(&d, &statement, ""));
+                    continue;
+                }
+                let timed = time_span.is_some()
+                    || (session.config().timing && crate::timing::counts(text, &result));
                 let command = result.as_ref().ok().and_then(crate::commands::parse);
                 // `:clear` clears the screen through the line editor (spec §5.3).
                 if let Some(Ok(Program::Clear)) = command {
@@ -97,7 +117,7 @@ pub(crate) fn run(
                 if let Some(Ok(Program::Copy { span })) = command {
                     failed = !copy(
                         last_output.as_deref(),
-                        &statement,
+                        text,
                         span,
                         painter,
                         &mut tout,
@@ -105,42 +125,27 @@ pub(crate) fn run(
                     );
                     continue;
                 }
-                match (result, command) {
-                    (_, Some(command)) => {
-                        let mode = crate::run::Mode::Script { echo: true };
-                        let done = command.and_then(|c| {
-                            crate::run::Runner::new(session, mode, painter, &mut tout, &mut terr)
-                                .program(c, &statement, None)
-                        });
-                        match done {
-                            Ok(Done::Quit) => return,
-                            Ok(Done::Ran(ran)) => failed = !ran.ok(),
-                            Err(d) => {
-                                failed = true;
-                                let _ =
-                                    writeln!(terr, "{}", painter.diagnostic(&d, &statement, ""));
-                            }
-                        }
-                    }
-                    (Ok(Outcome::Empty), None) => {}
-                    (Ok(outcome), None) => {
-                        // A command is shown before its output, as everywhere (spec §5.6).
-                        let text = match &outcome {
-                            Outcome::Message(text) => painter.command(&statement, text),
-                            other => painter.outcome(other),
-                        };
-                        let _ = writeln!(tout, "{text}");
-                        let _ = tout.flush();
-                        if let Some(note) = format_note(&outcome) {
-                            let _ = writeln!(terr, "{note}");
-                        }
-                    }
-                    (Err(d), None) => {
-                        let _ = writeln!(terr, "{}", painter.diagnostic(&d, &statement, ""));
-                    }
+                let is_command = command.is_some();
+                let Some(failure) = finish(
+                    session, result, command, text, painter, &mut tout, &mut terr,
+                ) else {
+                    return;
+                };
+                failed = failure;
+                // A command of the program, such as `:load`, ran after the session was done.
+                if is_command {
+                    took = start.elapsed();
                 }
                 if let Some(text) = crate::clipboard::kept_text(&kept) {
                     last_output = Some(text);
+                }
+                // After the output, and not kept for `:copy`.
+                if timed {
+                    let _ = writeln!(err, "{}", painter.time(took, ""));
+                }
+                // Empty statements keep the time of the last one, as they keep its number.
+                if !empty {
+                    elapsed = Some(took);
                 }
             }
             // Ctrl-C discards the line, or the whole statement in a block.
@@ -152,6 +157,54 @@ pub(crate) fn run(
     }
 }
 
+/// Prints what a statement gave, or carries out the command of the program it is (spec §5.6).
+/// `text` is the statement without `:time`. Returns whether it failed, or `None` for `:quit`.
+fn finish(
+    session: &mut Session,
+    result: Result<Outcome, Diagnostic>,
+    command: Option<Result<Program, Diagnostic>>,
+    text: &str,
+    painter: Painter,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> Option<bool> {
+    let failed = match (result, command) {
+        (_, Some(command)) => {
+            let mode = crate::run::Mode::Script { echo: true };
+            let done = command.and_then(|c| {
+                crate::run::Runner::new(session, mode, painter, out, err).program(c, text, None)
+            });
+            match done {
+                Ok(Done::Quit) => return None,
+                Ok(Done::Ran(ran)) => !ran.ok(),
+                Err(d) => {
+                    let _ = writeln!(err, "{}", painter.diagnostic(&d, text, ""));
+                    true
+                }
+            }
+        }
+        (Ok(Outcome::Empty), None) => false,
+        (Ok(outcome), None) => {
+            // A command is shown before its output, as everywhere (spec §5.6).
+            let shown = match &outcome {
+                Outcome::Message(output) => painter.command(text, output),
+                other => painter.outcome(other),
+            };
+            let _ = writeln!(out, "{shown}");
+            let _ = out.flush();
+            if let Some(note) = format_note(&outcome) {
+                let _ = writeln!(err, "{note}");
+            }
+            false
+        }
+        (Err(d), None) => {
+            let _ = writeln!(err, "{}", painter.diagnostic(&d, text, ""));
+            true
+        }
+    };
+    Some(failed)
+}
+
 /// The prompt as plain text and as shown: the continuation prompt while a block is open in
 /// `statement` (spec §5.3).
 fn render_prompt(
@@ -159,6 +212,7 @@ fn render_prompt(
     prompts: &Prompts,
     statement: &str,
     failed: bool,
+    elapsed: Option<Duration>,
     painter: Painter,
 ) -> (String, String) {
     let template = if statement.is_empty() {
@@ -173,6 +227,7 @@ fn render_prompt(
         now: jiff::ZonedDateTime::now(),
         number,
         failed,
+        elapsed,
         depth: Session::open_blocks(statement),
         config: &config,
         summary: &mut summary,
@@ -544,6 +599,50 @@ mod tests {
                 "[5] 1 4> ",
             ]
         );
+    }
+
+    /// `:time` and `timing` in the REPL (spec §5.12): the time follows the output on stderr,
+    /// and `:copy` leaves it out. `{elapsed}` shows the time of the last statement, kept over
+    /// empty lines (spec §5.10.1).
+    #[test]
+    fn timing() {
+        use crate::clipboard::osc52;
+        use crate::timing::mask;
+        let prompts = Prompts {
+            main: Template::parse("{elapsed}> ").unwrap(),
+            continuation: Template::parse("... ").unwrap(),
+        };
+        let (out, err, script) = repl_with(
+            vec![
+                line(":time 2 + 2"),
+                line(""),
+                line(":copy"),
+                line(":time"),
+                line(":set timing on"),
+                line("1/0"),
+                line("#f $x = $x"),
+            ],
+            &prompts,
+        );
+        assert_eq!(
+            out,
+            format!(
+                "[ 2 + 2 ] => 4\n{}[ :copy ] => Copied 1 line\n[ :set timing on ] => timing = on\n[ #f($x) = $x ]\n",
+                osc52("[ 2 + 2 ] => 4")
+            )
+        );
+        assert_eq!(
+            mask(&err),
+            "  time: T\nerror: `:time` needs a statement\n  :time\n  ^^^^^\n  \
+             hint: write the statement after it, such as `:time 2000!`\n\
+             error: division by zero\n  1/0\n  ^^^\n  time: T\n"
+        );
+        // `:time` goes into the history as typed.
+        assert_eq!(script.history[0], ":time 2 + 2");
+        assert_eq!(script.prompts[0], "> ");
+        for prompt in &script.prompts[1..] {
+            assert_ne!(prompt, "> ");
+        }
     }
 
     /// The typed line keeps its text; pieces get their theme parts, and the bracket pair at the

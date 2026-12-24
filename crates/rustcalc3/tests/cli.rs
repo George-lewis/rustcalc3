@@ -58,6 +58,37 @@ fn output(cmd: &mut Command) -> (String, String, i32) {
     )
 }
 
+/// `--time` and `:time` in one-shot mode (spec §5.12): the time on stderr, the output and the
+/// exit code as without them.
+#[test]
+fn timing_spec_5_12() {
+    let env = Env::new();
+    let time_line = |err: &str| {
+        let rest = err
+            .strip_prefix("  time: ")
+            .unwrap_or_else(|| panic!("{err:?}"));
+        let (number, unit) = rest.trim_end().split_once(' ').unwrap();
+        assert!(number.parse::<f64>().is_ok(), "{err:?}");
+        assert!(["ns", "µs", "ms", "s"].contains(&unit), "{err:?}");
+    };
+    let (out, err, code) = output(env.cmd().args(["--time", "6 * 7"]));
+    assert_eq!((out.as_str(), code), ("42\n", 0));
+    time_line(&err);
+    let (out, err, code) = output(env.cmd().arg(":time 6 * 7"));
+    assert_eq!((out.as_str(), code), ("42\n", 0));
+    time_line(&err);
+    let (out, err, code) = output(env.cmd().args(["--time", "1/0"]));
+    assert_eq!((out.as_str(), code), ("", 1));
+    let (error, time) = err.split_at(err.find("  time:").unwrap());
+    assert_eq!(error, "error: division by zero\n  1/0\n  ^^^\n");
+    time_line(time);
+    // Commands are not timed by the setting.
+    assert_eq!(
+        output(env.cmd().args(["--time", ":set precision 3"])),
+        ("precision = 3\n".into(), String::new(), 0)
+    );
+}
+
 /// Themes and the config file (spec §5.10).
 #[test]
 fn themes_and_config() {

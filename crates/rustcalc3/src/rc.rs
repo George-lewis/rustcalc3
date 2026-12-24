@@ -13,6 +13,7 @@ pub(crate) const TEMPLATE: &str = "\
 // #fall $t = $g $t^2 / 2    // distance fallen in $t seconds
 // :set precision 12
 // :set show_inputs off      // do not list the values a result used
+// :set timing on            // show how long each statement takes
 ";
 
 fn dirs() -> Option<ProjectDirs> {

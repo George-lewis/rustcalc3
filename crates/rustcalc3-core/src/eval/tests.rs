@@ -534,6 +534,26 @@ fn statement_results() {
     assert!(eval(&["@x"]).contains("`@x` is not a statement number"));
 }
 
+/// `timing` (spec §5.12): a session setting that the program reads; `with` cannot change it.
+#[test]
+fn timing_setting() {
+    let mut s = Session::new(Config::default());
+    assert!(!s.config().timing);
+    assert_eq!(run(&mut s, &[":set timing on"]), "timing = on");
+    assert!(s.config().timing);
+    assert_eq!(run(&mut s, &[":set TIMING off"]), "timing = off");
+    assert!(!s.config().timing);
+    assert!(run(&mut s, &[":set"]).ends_with("show_inputs = off\ntiming = off"));
+    assert_eq!(
+        run(&mut s, &[":set timing maybe"]).lines().next().unwrap(),
+        "error: timing must be one of `on`, `off`, got `maybe`"
+    );
+    assert_eq!(
+        run(&mut s, &["1 with timing on"]).lines().next().unwrap(),
+        "error: `with` cannot change `timing`"
+    );
+}
+
 /// `show_inputs`: the values a result read from the session, in brief (spec §5.6).
 #[test]
 fn show_inputs() {

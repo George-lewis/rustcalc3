@@ -109,6 +109,9 @@ pub struct Config {
     pub seed: Option<u64>,
     /// Show the values that a result read from the session, such as `$r = 2` (spec §5.6).
     pub show_inputs: bool,
+    /// Show how long each statement took (spec §5.12). The session only keeps the setting:
+    /// the program around it measures and shows the time.
+    pub timing: bool,
 }
 
 impl Default for Config {
@@ -127,6 +130,7 @@ impl Default for Config {
             max_depth: 256,
             seed: None,
             show_inputs: false,
+            timing: false,
         }
     }
 }

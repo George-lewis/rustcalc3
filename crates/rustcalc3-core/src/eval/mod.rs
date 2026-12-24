@@ -642,6 +642,10 @@ impl State {
                 c.show_inputs = on;
                 "show_inputs"
             }
+            Setting::Timing(on) => {
+                c.timing = on;
+                "timing"
+            }
         }
     }
 
@@ -752,6 +756,7 @@ fn setting_value(c: &Config, name: &str) -> String {
             "exact_bits" => c.exact_bits.to_string(),
             "max_depth" => c.max_depth.to_string(),
             "show_inputs" => if c.show_inputs { "on" } else { "off" }.to_owned(),
+            "timing" => if c.timing { "on" } else { "off" }.to_owned(),
             _ => c
                 .seed
                 .map_or_else(|| "random".to_owned(), |s| s.to_string()),

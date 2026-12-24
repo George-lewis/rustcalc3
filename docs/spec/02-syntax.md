@@ -452,7 +452,7 @@ are as before, also when the statement fails.
 
 - A setting is a name and a value, as for `:set` (§3.9), with the same names, values and errors:
   `precision`, `display`, `exponent`, `base`, `units`, `compare`, `compare_digits`,
-  `exact_bits` and `max_depth`. `seed` and `show_inputs` belong to the session: after `with`, they are an
+  `exact_bits` and `max_depth`. `seed`, `show_inputs` and `timing` belong to the session: after `with`, they are an
   *invalid argument* error. If a name is given twice, the last value holds.
 - The settings are read like command arguments (§2.5.1): words separated by whitespace, up to a
   `//` comment or the end of the line, and commas between settings.

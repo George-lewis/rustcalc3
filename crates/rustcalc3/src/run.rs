@@ -5,6 +5,7 @@ use crate::style::Painter;
 use rustcalc3_core::{Diagnostic, Kind, Outcome, Session, Span};
 use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
+use std::time::Instant;
 
 /// One statement and the line it starts on, counting from 1.
 #[derive(Debug, PartialEq, Eq)]
@@ -142,21 +143,61 @@ impl<'a> Runner<'a> {
         }
         let dir = origin.path.as_ref().and_then(|p| p.parent());
         let mut ran = Ran::default();
-        for statement in statements(source) {
+        for original in statements(source) {
+            // `:time STATEMENT` runs the statement and shows how long it took (spec §5.12).
+            // `time_command` keeps the command as written, for the error of a bare `:time`.
+            let (statement, time_command) = match crate::timing::split(&original.text) {
+                Some((inner, span)) => (
+                    Statement {
+                        text: inner.trim_start().to_owned(),
+                        line: original.line,
+                    },
+                    Some((span, original.text.clone())),
+                ),
+                None => (original, None),
+            };
+            let start = Instant::now();
             let result = self.session.execute(&statement.text);
+            if let (Ok(Outcome::Empty), Some((span, text))) = (&result, &time_command) {
+                ran.statements += 1;
+                ran.failed += 1;
+                let command = Statement {
+                    text: text.clone(),
+                    line: statement.line,
+                };
+                self.report(
+                    &crate::timing::needs_statement(*span),
+                    &command,
+                    &origin.name,
+                );
+                continue;
+            }
             if !matches!(result, Ok(Outcome::Empty)) {
                 ran.statements += 1;
             }
+            let timed = time_command.is_some()
+                || (self.session.config().timing
+                    && crate::timing::counts(&statement.text, &result));
             let result = match result {
                 Ok(outcome) => {
-                    let Some(command) = commands::parse(&outcome) else {
+                    if let Some(command) = commands::parse(&outcome) {
+                        command.and_then(|c| self.program(c, &statement.text, dir))
+                    } else {
                         self.print(&outcome, &statement, &origin.name);
-                        continue;
-                    };
-                    command.and_then(|c| self.program(c, &statement.text, dir))
+                        Ok(Done::Ran(Ran::default()))
+                    }
                 }
                 Err(d) => Err(d),
             };
+            let elapsed = start.elapsed();
+            // The error comes before the time.
+            if let Err(d) = &result {
+                self.report(d, &statement, &origin.name);
+            }
+            if timed && matches!(self.mode, Mode::Script { .. }) {
+                let prefix = format!("{}:{}: ", origin.name, statement.line);
+                let _ = writeln!(self.err, "{}", self.painter.time(elapsed, &prefix));
+            }
             match result {
                 Ok(Done::Quit) => break,
                 Ok(Done::Ran(inner)) => {
@@ -168,7 +209,6 @@ impl<'a> Runner<'a> {
                 }
                 Err(d) => {
                     ran.failed += 1;
-                    self.report(&d, &statement, &origin.name);
                     if d.kind == Kind::Interrupted {
                         ran.interrupted = true;
                         break;
@@ -281,6 +321,7 @@ impl<'a> Runner<'a> {
                 "files are loaded too deeply (limit {MAX_LOAD_DEPTH})"
             )));
         }
+        let start = Instant::now();
         let ran = self.run(
             &text,
             &Origin {
@@ -295,9 +336,15 @@ impl<'a> Runner<'a> {
                 n => format!(", {n} failed"),
             };
             let stopped = if ran.interrupted { ", interrupted" } else { "" };
+            // With `timing` on, the time the whole file took (spec §5.12).
+            let took = if self.session.config().timing {
+                format!(" in {}", crate::timing::format(start.elapsed()))
+            } else {
+                String::new()
+            };
             let _ = writeln!(
                 self.err,
-                "loaded {shown}: {}{failed}{stopped}",
+                "loaded {shown}: {}{failed}{stopped}{took}",
                 count(ran.statements)
             );
         }
@@ -540,6 +587,53 @@ mod tests {
         assert_eq!(out, "1\n");
         assert_eq!(err, "f:1: note: decided by comparing 100 digits\n");
         assert!(ok);
+    }
+
+    /// `timing` and `:time` (spec §5.12): the time of a statement on stderr, after its error
+    /// if it failed. Definitions, lists and commands are timed only by `:time`.
+    #[test]
+    fn timing_in_scripts() {
+        use crate::timing::mask;
+        let source = "$a = 2\n:set timing on\n$a + 1\n#g $x = 1\n:set precision 3\n1/0\n\
+                      :set timing off\n$a\n:time $a * 2\n:TIME :set precision 4\n:time // x\n";
+        let (out, err, ok) = script(source, false);
+        assert_eq!(
+            out,
+            "2\ntiming = on\n3\nprecision = 3\ntiming = off\n2\n4\nprecision = 4\n"
+        );
+        assert!(!ok);
+        assert_eq!(
+            mask(&err),
+            "f:3: time: T\n\
+             f:6: error: division by zero\n  1/0\n  ^^^\nf:6: time: T\n\
+             f:9: time: T\nf:10: time: T\n\
+             f:11: error: `:time` needs a statement\n  :time // x\n  ^^^^^\n  \
+             hint: write the statement after it, such as `:time 2000!`\n"
+        );
+        // `:time` changes `$ans` like the statement does.
+        assert_eq!(script(":time 6 * 7\n$ans\n", false).0, "42\n42\n");
+    }
+
+    /// With `timing` on, the summary of `:load` gives the time the file took (spec §5.12).
+    #[test]
+    fn timing_a_load() {
+        use crate::timing::mask;
+        let dir = std::env::temp_dir().join(format!("rustcalc3-timing-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let lib = dir.join("lib.calc");
+        std::fs::write(&lib, "1 + 1\n").unwrap();
+        let source = format!(":set timing on\n:load {}\n", lib.display());
+        let (_, err, ok) = script(&source, true);
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(ok);
+        assert_eq!(
+            mask(&err),
+            format!(
+                "{}:1: time: T\nloaded {}: 1 statement in T\n",
+                lib.display(),
+                lib.display()
+            )
+        );
     }
 
     #[test]

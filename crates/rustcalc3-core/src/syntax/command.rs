@@ -28,7 +28,7 @@ pub(crate) fn unknown(name: &str, span: Span, others: &[&str]) -> Diagnostic {
 }
 
 /// The settings that `with` cannot change: they belong to the session (spec §2.5.3).
-const SESSION_SETTINGS: &[&str] = &["seed", "show_inputs"];
+const SESSION_SETTINGS: &[&str] = &["seed", "show_inputs", "timing"];
 
 /// The settings after `with`, which starts at `start` in `chars` (spec §2.5.3): `name value`
 /// pairs separated by commas, up to a `//` comment or the end.
@@ -223,10 +223,10 @@ fn word_setting(name: &str, word: &str) -> Result<Setting, &'static [&'static st
         ("polar", _) => return Err(&["off", "angle", "exp"]),
         (_, "on" | "off") => {
             let on = word == "on";
-            if name == "complex" {
-                Setting::Complex(on)
-            } else {
-                Setting::ShowInputs(on)
+            match name {
+                "complex" => Setting::Complex(on),
+                "timing" => Setting::Timing(on),
+                _ => Setting::ShowInputs(on),
             }
         }
         _ => return Err(&["on", "off"]),
@@ -295,9 +295,8 @@ fn set(args: &[Arg], end: Span, by: &str) -> Result<Command, Diagnostic> {
     // The ranges fit the target types, so the conversions cannot fail.
     let narrow = |n: u64| u32::try_from(n).unwrap_or(u32::MAX);
     let setting = match name.as_str() {
-        "display" | "exponent" | "polar" | "units" | "complex" | "compare" | "show_inputs" => {
-            word_setting(&name, &word).map_err(choice)?
-        }
+        "display" | "exponent" | "polar" | "units" | "complex" | "compare" | "show_inputs"
+        | "timing" => word_setting(&name, &word).map_err(choice)?,
         "precision" => {
             Setting::Precision(u16::try_from(number(settings::PRECISION)?).unwrap_or(u16::MAX))
         }

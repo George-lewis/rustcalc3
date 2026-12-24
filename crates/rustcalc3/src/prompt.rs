@@ -6,6 +6,7 @@
 use crate::theme::{self, Part, Theme};
 use jiff::ZonedDateTime;
 use rustcalc3_core::{Compare, Config, Display, Summary, UnitDisplay};
+use std::time::Duration;
 
 /// The default prompts (spec §5.3, §5.10.1): the time and the statement number, a mark after a
 /// failure, the last result, and `❯`; while a block is open, the depth and `...`. Colours come
@@ -37,6 +38,8 @@ enum Field {
     Number,
     Ans(usize),
     Status(String),
+    /// How long the last statement took, if at least this long.
+    Elapsed(Duration),
     Precision,
     Display,
     Base,
@@ -60,6 +63,8 @@ pub(crate) struct Context<'a> {
     pub number: u64,
     /// The last statement failed.
     pub failed: bool,
+    /// How long the last statement took; `None` before the first.
+    pub elapsed: Option<Duration>,
     /// Open blocks.
     pub depth: usize,
     pub config: &'a Config,
@@ -210,6 +215,17 @@ fn piece(group: &str) -> Result<Piece, String> {
         "status" => Ok(Piece::Field(Field::Status(
             argument.unwrap_or("✗ ").to_owned(),
         ))),
+        "elapsed" => match argument {
+            None => Ok(Piece::Field(Field::Elapsed(Duration::ZERO))),
+            Some(min) => crate::timing::parse_duration(min)
+                .map(|d| Piece::Field(Field::Elapsed(d)))
+                .ok_or_else(|| {
+                    format!(
+                        "`{{{group}}}`: the minimum must be a number and a unit (ns, us, ms, s, \
+                         min, h), such as {{elapsed:500ms}}"
+                    )
+                }),
+        },
         "n" => no_argument(Field::Number),
         "precision" => no_argument(Field::Precision),
         "display" => no_argument(Field::Display),
@@ -235,6 +251,10 @@ fn value(field: &Field, c: &mut Context) -> String {
         Field::Ans(width) => (c.summary)(*width).ans.unwrap_or_default(),
         Field::Status(text) if c.failed => text.clone(),
         Field::Status(_) => String::new(),
+        Field::Elapsed(min) => c
+            .elapsed
+            .filter(|d| d >= min)
+            .map_or_default(crate::timing::format),
         Field::Precision => c.config.precision.to_string(),
         Field::Display => match c.config.display {
             Display::Fraction => "fraction",
@@ -327,6 +347,7 @@ mod tests {
             ),
             number: 7,
             failed,
+            elapsed: Some(Duration::from_micros(1500)),
             depth: 2,
             config: &config,
             summary: &mut summary,
@@ -359,6 +380,12 @@ mod tests {
         assert_eq!(render("{status}> "), "> ");
         assert_eq!(render_with("{status}> ", true, false).0, "✗ > ");
         assert_eq!(render_with("{status:ERR }> ", true, false).0, "ERR > ");
+        assert_eq!(
+            render("{elapsed}|{elapsed:1ms}|{elapsed:2ms}|"),
+            "1.5 ms|1.5 ms||"
+        );
+        // An empty value drops the space after it, as `{status}` does.
+        assert_eq!(render("{elapsed:1s} > "), "> ");
     }
 
     #[test]
@@ -432,6 +459,7 @@ mod tests {
                 now: ZonedDateTime::new(Timestamp::from_second(0).unwrap(), TimeZone::UTC),
                 number: 1,
                 failed: false,
+                elapsed: None,
                 depth: 0,
                 config: &config,
                 summary: &mut summary,

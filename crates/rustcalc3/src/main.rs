@@ -12,12 +12,14 @@ mod repl;
 mod run;
 mod style;
 mod theme;
+mod timing;
 
 use rustcalc3_core::text::format_note;
 use rustcalc3_core::{Config, Outcome, Session};
 use std::io::{IsTerminal, Read, Write};
 use std::path::Path;
 use std::process::ExitCode;
+use std::time::Instant;
 use style::Painter;
 
 // musl's own allocator makes big-number work 1.5–2× slower; jemalloc brings the musl builds
@@ -158,45 +160,64 @@ fn read_stdin() -> String {
 }
 
 /// One-shot mode (spec §5.6): with `echo`, the output of the REPL; otherwise the plain value
-/// only. Definitions and lists print as in the REPL.
+/// only. Definitions and lists print as in the REPL. With `:time` or the `timing` setting, the
+/// time follows on stderr (spec §5.12).
 fn one_shot(session: &mut Session, statement: &str, echo: bool, painter: Painter) -> u8 {
-    let result = session.execute(statement);
-    if let Some(command) = result.as_ref().ok().and_then(commands::parse) {
+    let (text, time_span) = match timing::split(statement) {
+        Some((inner, span)) => (inner.trim_start(), Some(span)),
+        None => (statement, None),
+    };
+    let start = Instant::now();
+    let result = session.execute(text);
+    let mut elapsed = start.elapsed();
+    if let (Ok(Outcome::Empty), Some(span)) = (&result, time_span) {
+        let d = timing::needs_statement(span);
+        eprintln!("{}", painter.diagnostic(&d, statement, ""));
+        return 1;
+    }
+    let timed = time_span.is_some() || (session.config().timing && timing::counts(text, &result));
+    let code = if let Some(command) = result.as_ref().ok().and_then(commands::parse) {
         let (mut out, mut err) = (std::io::stdout(), std::io::stderr());
         let mode = run::Mode::Script { echo };
         let done = command.and_then(|c| {
-            run::Runner::new(session, mode, painter, &mut out, &mut err).program(c, statement, None)
+            run::Runner::new(session, mode, painter, &mut out, &mut err).program(c, text, None)
         });
-        return match done {
+        elapsed = start.elapsed();
+        match done {
             Ok(run::Done::Quit) => 0,
             Ok(run::Done::Ran(ran)) => u8::from(!ran.ok()),
             Err(d) => {
-                eprintln!("{}", painter.diagnostic(&d, statement, ""));
+                eprintln!("{}", painter.diagnostic(&d, text, ""));
                 1
             }
-        };
-    }
-    match result {
-        Ok(outcome) => {
-            let text = match &outcome {
-                Outcome::Empty | Outcome::Command { .. } => None,
-                Outcome::Value { plain, .. } if !echo => Some(painter.value(plain)),
-                Outcome::Message(text) if echo => Some(painter.command(statement, text)),
-                other => Some(painter.outcome(other)),
-            };
-            if let Some(text) = text {
-                let _ = writeln!(std::io::stdout(), "{text}");
-            }
-            if let Some(note) = format_note(&outcome) {
-                eprintln!("{note}");
-            }
-            0
         }
-        Err(d) => {
-            eprintln!("{}", painter.diagnostic(&d, statement, ""));
-            1
+    } else {
+        match result {
+            Ok(outcome) => {
+                let output = match &outcome {
+                    Outcome::Empty | Outcome::Command { .. } => None,
+                    Outcome::Value { plain, .. } if !echo => Some(painter.value(plain)),
+                    Outcome::Message(output) if echo => Some(painter.command(text, output)),
+                    other => Some(painter.outcome(other)),
+                };
+                if let Some(output) = output {
+                    let _ = writeln!(std::io::stdout(), "{output}");
+                }
+                if let Some(note) = format_note(&outcome) {
+                    eprintln!("{note}");
+                }
+                0
+            }
+            Err(d) => {
+                eprintln!("{}", painter.diagnostic(&d, text, ""));
+                1
+            }
         }
+    };
+    if timed {
+        eprintln!("{}", painter.time(elapsed, ""));
     }
+    code
 }
 
 /// The REPL (spec §5.3). Ctrl-C while a statement runs cancels it.

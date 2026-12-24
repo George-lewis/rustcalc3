@@ -154,6 +154,7 @@ $ rustcalc3 'sqrt 8' | cat
 | `--display decimal\|fraction` | show exact fractions as decimals or as `p/q` |
 | `--base`, `--units`, `--compare` (`--strict`), `--compare-digits`, `--exact-bits`, `--max-depth` | the other [settings](#settings), with the same values as `:set` |
 | `--seed N` | make random numbers repeatable |
+| `--time` | show how long each statement took, on stderr (see [Timing](#timing)) |
 | `--echo[=auto\|always\|never]`, `--no-echo` | show each statement with its result, or only plain values (default `auto`: echo at a terminal) |
 | `--rc FILE`, `--no-rc` | use another RC file, or none |
 | `--color auto\|always\|never` | colour output; `NO_COLOR` also turns it off |
@@ -368,7 +369,7 @@ To change settings for one statement only, end it with `with` and the settings:
 ```
 
 `with` changes only how that result is computed and shown. The value itself is kept exactly.
-`seed` and `show_inputs` belong to the session and cannot be used after `with`.
+`seed`, `show_inputs` and `timing` belong to the session and cannot be used after `with`.
 
 | Setting | Values | Default | Effect |
 |---|---|---|---|
@@ -385,9 +386,28 @@ To change settings for one statement only, end it with `with` and the settings:
 | `max_depth` | 1–10000 | 256 | limit for nested function calls |
 | `seed` | integer | random | seed for `randi` and `randf` |
 | `show_inputs` | `on`, `off` | `on` in the REPL, else `off` | after a result, show the values of the variables and earlier results it used |
+| `timing` | `on`, `off` | `off` | after each expression and assignment, show how long it took (see [Timing](#timing)) |
 
 Other commands: `:help`, `:vars`, `:funcs`, `:unset`, `:reset` (remove all variables and
-functions), `:clear` (clear the screen), `:version`, `:about` and `:quit` (`:q`).
+functions), `:clear` (clear the screen), `:time` (see [Timing](#timing)), `:version`, `:about`
+and `:quit` (`:q`).
+
+#### Timing
+
+`:time` in front of a statement runs it and shows how long it took. `:set timing on` (or
+`--time`) does the same for every expression and assignment until `:set timing off`.
+
+<!-- not tested -->
+```
+> :time 2000!
+[ 2000! ] => ≈ 3.316275092e5735
+  time: 712 µs
+> :time :load lib.calc
+```
+
+The time covers working out the result and formatting it, but not printing it. It goes to
+stderr, so piped output stays the same; in scripts the line is `FILE:LINE: time: 712 µs`. The
+prompt can show it too, with `{elapsed}` (see [Custom prompts](#custom-prompts)).
 
 ### The RC file
 
@@ -497,6 +517,7 @@ gives a prompt like `14:05 0.667 > `, with `✗ ` after an error.
 | `{n}` | the number of the next statement |
 | `{ans}` | the last result in at most 5 columns, rounded to fit: `0.667`, `1.2e5`, `9 cm²`. `{ans:12}` sets the width, `{ans:0}` shows all of it |
 | `{status}` | `✗ ` after an error, otherwise nothing; `{status:ERR }` sets the text |
+| `{elapsed}` | how long the last statement took; `{elapsed:500ms}` shows it only when it took at least that long |
 | `{precision}`, `{display}`, `{base}`, `{units}`, `{compare}` | the settings |
 | `{vars}`, `{funcs}`, `{depth}` | how many variables, functions and open blocks there are |
 | `{bold green}`, `{#cba6f7}` | a style, in the words of a theme |

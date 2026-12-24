@@ -574,7 +574,7 @@ ran stay done, and the file's statements can change `$ans`.
 
 There are two kinds of command. **Session commands** are carried out by the session itself.
 **Program commands** (`:help`, `:examples`, `:quit`, `:load`, `:copy`, `:clear`, `:version`,
-`:about`) concern the program around the session: its
+`:about`, `:time`) concern the program around the session: its
 help text, its input and its files. The session passes any command that is not a session command
 to the program, with the rest of the line as its argument (§2.5.1). A name that the program does
 not know either is an *unknown command* error, with a hint from both lists of names.
@@ -589,6 +589,7 @@ not know either is an *unknown command* error, with a hint from both lists of na
 | `:clear` | program | none | REPL: clears the screen, as Ctrl-L does. Script and one-shot mode: clears the screen if stdout is a terminal, and does nothing otherwise. RC file: nothing. The session is not changed | none |
 | `:version` | program | none | — | `rustcalc3 VERSION (COMMIT DATE, TARGET)`, such as `rustcalc3 0.1.2 (72e3ce2fc 2026-12-22, x86_64-unknown-linux-gnu)`: the git commit and its date, and the target the program was built for. The commit is left out for a build that was not made from a git checkout |
 | `:about` | program | none | — | a short description of rustcalc3, its version and the address of its repository; the content is not specified |
+| `:time` | program | a statement | runs the statement, as if `:time` were not there, and shows how long it took (§5.12). The program takes `:time` off before the session sees the statement | the output of the statement, then the time on stderr |
 | `:vars` | session | none | same as `$` | the variable list |
 | `:funcs` | session | none | same as `#` | the function list |
 | `:unit`, `:units` | session | — | reserved for user-defined units (§7.11); currently an *unknown command* error | — |
@@ -608,6 +609,7 @@ not know either is an *unknown command* error, with a hint from both lists of na
 | `:set` | session | `max_depth N` | sets the recursion limit (1–10000) | `max_depth = N` |
 | `:set` | session | `seed N` | seeds the random number generator again (§3.8) | `seed = N` |
 | `:set` | session | `show_inputs on` / `show_inputs off` | show the values that a result read from the session (§5.6). Off by default; the REPL turns it on (§5.3) | `show_inputs = on` |
+| `:set` | session | `timing on` / `timing off` | show how long each expression and assignment took (§5.12). Off by default. The session keeps the setting; the program measures and shows the time | `timing = on` |
 
 A statement can also change settings for itself alone with `with` (§2.5.3).
 

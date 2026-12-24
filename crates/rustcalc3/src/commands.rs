@@ -1,12 +1,13 @@
 //! The commands of the program (spec §3.9): `:help`, `:examples`, `:quit`, `:load`, `:copy`,
 //! `:clear`, `:version` and `:about`. The session carries out
-//! its own commands and passes these on as [`Outcome::Command`].
+//! its own commands and passes these on as [`Outcome::Command`]. `:time` is taken off a
+//! statement before the session sees it (`crate::timing`).
 
 use rustcalc3_core::{Diagnostic, Kind, Outcome, Span, unknown_command};
 
 /// The names of the program's commands, for the hint of an unknown command.
 const NAMES: &[&str] = &[
-    "help", "examples", "quit", "q", "load", "copy", "clear", "version", "about",
+    "help", "examples", "quit", "q", "load", "copy", "clear", "version", "about", "time",
 ];
 
 /// A command of the program.

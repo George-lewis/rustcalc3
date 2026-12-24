@@ -176,6 +176,18 @@ impl Painter {
         }
     }
 
+    /// How long a statement took (spec §5.12), for stderr: `  time: 1.2 ms`, or with `prefix`
+    /// (`FILE:LINE: `), `FILE:LINE: time: 1.2 ms`.
+    pub(crate) fn time(self, elapsed: std::time::Duration, prefix: &str) -> String {
+        let lead = if prefix.is_empty() { "  " } else { prefix };
+        let label = if self.err {
+            self.theme.paint(Part::Hint, "time:")
+        } else {
+            "time:".to_owned()
+        };
+        format!("{lead}{label} {}", crate::timing::format(elapsed))
+    }
+
     /// A diagnostic (spec §6.3), with `prefix` (`FILE:LINE: `) before `error:`.
     pub(crate) fn diagnostic(self, d: &Diagnostic, source: &str, prefix: &str) -> String {
         let text = format_diagnostic(d, source);

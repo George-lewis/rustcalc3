@@ -18,6 +18,7 @@ pub(crate) enum Setting {
     MaxDepth(u32),
     Seed(u64),
     ShowInputs(bool),
+    Timing(bool),
 }
 
 /// The setting names, in the order of spec §3.9 (`:set` lists them in this order).
@@ -35,6 +36,7 @@ pub(crate) const NAMES: &[&str] = &[
     "max_depth",
     "seed",
     "show_inputs",
+    "timing",
 ];
 
 /// The inclusive range of each numeric setting (spec §3.9).
@@ -85,6 +87,7 @@ impl Setting {
             Setting::MaxDepth(n) => ("max_depth", n.to_string()),
             Setting::Seed(s) => ("seed", s.to_string()),
             Setting::ShowInputs(on) => ("show_inputs", if on { "on" } else { "off" }.to_owned()),
+            Setting::Timing(on) => ("timing", if on { "on" } else { "off" }.to_owned()),
         }
     }
 }

@@ -36,6 +36,7 @@ rustcalc3 [OPTIONS] [EXPRESSION…]
 | `--exact-bits N` | 1024–16777216, as `:set exact_bits` (§3.1). |
 | `--max-depth N` | 1–10000, as `:set max_depth` (§3.6.4). |
 | `--seed N` | Seed the random number generator (§3.8). `N` is an unsigned 64-bit integer. |
+| `--time` | Show how long each statement took, on stderr, as `:set timing on` (§5.12). |
 | `--color WHEN` | `auto` (default), `always` or `never` (§5.7). |
 | `--theme NAME` | Use the theme `NAME` (§5.10) for this run. |
 | `--dump-theme[=NAME]` | Print the theme file of `NAME` (default `default`) to stdout and exit 0, so that it can be saved and edited. An unknown theme is an error (exit 2). |
@@ -49,7 +50,7 @@ An invalid option or value is a usage error: a message on stderr, then exit code
 
 Every setting of §3.9 has an option, with the same values: `--precision`, `--display`,
 `--exponent`, `--polar`, `--base`, `--units`, `--complex`, `--compare` (or `--strict`),
-`--compare-digits`, `--exact-bits`, `--max-depth` and `--seed`. They are applied before the RC file runs (§5.5), and again after it, so an option wins
+`--compare-digits`, `--exact-bits`, `--max-depth`, `--seed` and `--time` (for `timing`). They are applied before the RC file runs (§5.5), and again after it, so an option wins
 over a `:set` in the RC file. A value out of range is a usage error.
 
 ## 5.3 REPL
@@ -389,6 +390,7 @@ and `}}` show a brace. A brace group is one of:
 | `{n}` | the number of the next statement, from 1; empty statements do not count (§3.5) |
 | `{ans}`, `{ans:WIDTH}` | `$ans` in at most WIDTH display columns (below), by default 8; nothing if there is no `$ans` |
 | `{status}`, `{status:TEXT}` | TEXT if the last statement failed, otherwise nothing; by default `✗ ` |
+| `{elapsed}`, `{elapsed:MIN}` | how long the last statement took (§5.12), whatever the `timing` setting; nothing before the first statement, or if it took less than MIN. MIN is a number and a unit, `ns`, `us` or `µs`, `ms`, `s`, `min` or `h`, such as `500ms` or `1.5s`. Empty statements keep the time of the one before |
 | `{precision}`, `{display}`, `{base}`, `{units}`, `{compare}` | the value of the setting, as `:set` shows it |
 | `{vars}`, `{funcs}` | the number of variables, not counting `$ans`, and of user functions |
 | `{depth}` | the number of open blocks; 0 in `prompt` |
@@ -425,8 +427,8 @@ and `}}` show a brace. A brace group is one of:
   | `2^64`, with `base hex` | `0x1×16¹⁶` | `0x1×16¹⁶` |
   | `2^64 + 2^60`, with `base hex` | `0x1×16¹⁶` | `16'1.1×16¹⁶` |
 
-- When a value group shows nothing, such as `{ans}` before the first result or `{status}` after
-  a success, one space directly after it is dropped. Style groups between them do not count. So
+- When a value group shows nothing, such as `{ans}` before the first result, `{status}` after
+  a success or `{elapsed:1s}` after a quick statement, one space directly after it is dropped. Style groups between them do not count. So
   `{status}{ans} ❯` shows `❯` with no gap before the first result.
 - An unknown group, an unknown part, an argument to a group that takes none, a bad FORMAT or
   WIDTH, a lone `{` or `}`, or a line break is a problem with the template: the REPL gives a
@@ -458,8 +460,9 @@ settings that the file makes stay afterwards, as if its lines had been typed.
 - **Output.** Statements print as in script mode: in the REPL with the echo, elsewhere as
   `--echo` says (§5.2); in the RC file, nothing. When the echo is on, a line on stderr follows
   the file's output: `loaded PATH: N statements`, with `, E failed` if any statement failed and
-  `, interrupted` if Ctrl-C stopped it. A nested `:load` counts as one statement, and empty
-  statements are not counted.
+  `, interrupted` if Ctrl-C stopped it, and with the `timing` setting on, ` in TIME`, the time
+  the file took (§5.12). A nested `:load` counts as one statement, and empty statements are not
+  counted.
 - **Failure.** The `:load` statement fails if any statement of the file failed: the exit code of
   a script or one-shot run is then 1, and in the REPL, `{status}` (§5.10.1) shows it.
 - **Errors of the command.** A file that cannot be read, a file that is already being loaded (a
@@ -485,3 +488,64 @@ loaded lib/physics.calc: 2 statements
 > #fall(3)
 [ #fall(3) ] => 44.129925
 ```
+
+## 5.12 Timing
+
+The program can show how long a statement took. There are four ways to ask:
+
+- **The `timing` setting** (§3.9): `:set timing on` shows the time of every expression and
+  assignment, also when it fails. Definitions, lists and commands are not timed. `:load` is not
+  timed itself: the statements of its file are, and with the echo, its summary line ends with
+  the time the whole file took: `loaded lib.calc: 12 statements in 3.4 ms`. `timing` belongs to
+  the session, like `seed`: after `with`, it is an *invalid argument* error (§2.5.3). It is off
+  by default.
+- **`:time STATEMENT`** runs one statement and shows its time, whatever the setting. The
+  statement is any statement, also a command: `:time :load lib.calc` gives the time of the whole
+  file. It does everything the statement does without `:time`, so `:time $x = 2^100` assigns
+  `$x` and `$ans`. The echo, errors and carets show the statement without `:time`. History keeps
+  the line as typed. `:time` with nothing after it, or only a comment, is an *invalid argument*
+  error, "`:time` needs a statement", at `:time`. The statement must start on the line of
+  `:time`; a block that it opens may go on over more lines (§2.1).
+- **`--time`** (§5.2) is `:set timing on` as an option.
+- **`{elapsed}`** in a prompt (§5.10.1) shows the time of the last statement in the REPL,
+  whatever the setting.
+
+**What is timed.** The time runs from when the statement is handed to the session until its
+result text is ready: reading it, evaluating it and formatting the result, which for a computed
+real is where most of its digits are computed (§3.1). Printing is not timed. For a command of
+the program, such as `:load`, the time includes what the command does, and so also the output
+of a loaded file. The time is the wall-clock time.
+
+**Output.** The time is shown on **stderr** in every mode, so that stdout never depends on it:
+
+- In the REPL and in one-shot mode, the line `  time: 4.56 ms`, indented by two spaces, after
+  everything else that the statement printed: the result, `with:` and `inputs:` lines (§5.6), a
+  note (§6.4) or the diagnostic. `:copy` (§5.3) leaves it out.
+- In script mode and in loaded files, the line `FILE:LINE: time: 4.56 ms`, as for notes (§5.4).
+- The RC file prints nothing, so it shows no times. `:set timing on` in the RC file turns timing
+  on for the session that follows.
+
+<!-- not tested -->
+```
+> :time 2000!
+[ 2000! ] => ≈ 3.316275092e5735
+  time: 712 µs
+> :set timing on
+[ :set timing on ] => timing = on
+> pi with precision 1000
+[ π ] => π ≈ 3.14159265358979323846…
+  with: precision 1000
+  time: 2.1 ms
+$ rustcalc3 --time '3000!'
+4.149359603e9130
+  time: 1.31 ms
+```
+
+**The format of a time.** At most 3 significant digits, with trailing zeros after the point
+dropped, in the largest of `ns`, `µs`, `ms` and `s` that keeps the number at least 1: `850 ns`,
+`12.3 µs`, `4.5 ms`, `1.2 s`. A time that would round to 60 s or more is shown in whole minutes
+and seconds, `2 min 5 s` or `1 min`, and from an hour in hours and minutes, `1 h 3 min` or
+`1 h`.
+
+- Times depend on the machine and change from run to run. Tests MUST NOT depend on them, only
+  on where the lines are and on their form.

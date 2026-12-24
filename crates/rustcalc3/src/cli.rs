@@ -38,6 +38,7 @@ Options:
       --exact-bits <N>   Size limit for exact numbers, in bits, 1024-16777216
       --max-depth <N>    Limit for nested function calls, 1-10000
       --seed <N>         Seed the random number generator
+      --time             Show how long each statement took, on stderr
       --color <WHEN>     Use colour: auto (default), always or never
       --theme <NAME>     Colour theme: a built-in name, a name from the themes
                          folder, or a file path
@@ -201,6 +202,9 @@ impl Args {
         if self.complex {
             settings.push(":set complex on".to_owned());
         }
+        if self.time {
+            settings.push(":set timing on".to_owned());
+        }
         match (self.compare, self.strict) {
             (Some(CompareArg::Strict), _) | (None, true) => {
                 settings.push(":set compare strict".to_owned());
@@ -256,6 +260,7 @@ pub(crate) struct Args {
     pub exact_bits: Option<u32>,
     pub max_depth: Option<u32>,
     pub seed: Option<u64>,
+    pub time: bool,
     pub color: ColorWhen,
     pub theme: Option<String>,
     pub dump_theme: Option<String>,
@@ -269,7 +274,7 @@ pub(crate) struct Args {
 /// What the command line asks for.
 #[derive(Debug)]
 pub(crate) enum Command {
-    Run(Args),
+    Run(Box<Args>),
     Help,
     Version,
 }
@@ -292,6 +297,7 @@ const LONG: &[&str] = &[
     "exact-bits",
     "max-depth",
     "seed",
+    "time",
     "color",
     "theme",
     "dump-theme",
@@ -307,7 +313,7 @@ impl Args {
     /// error and exits 2 (spec §5.1).
     pub(crate) fn parse() -> Self {
         match parse(std::env::args_os().skip(1)) {
-            Ok(Command::Run(args)) => args,
+            Ok(Command::Run(args)) => *args,
             Ok(Command::Help) => {
                 print!("{HELP}");
                 std::process::exit(0);
@@ -391,7 +397,7 @@ pub(crate) fn parse(arguments: impl IntoIterator<Item = OsString>) -> Result<Com
             label("file")
         ));
     }
-    Ok(Command::Run(a))
+    Ok(Command::Run(Box::new(a)))
 }
 
 /// Reads the value of option `name`, if it has one, into `a`.
@@ -447,6 +453,7 @@ fn set(a: &mut Args, p: &mut lexopt::Parser, name: &'static str) -> Result<(), S
         }
         "units" => a.units = Some(choice(name, &word(p)?, UNITS)?),
         "complex" => a.complex = true,
+        "time" => a.time = true,
         "compare" => {
             a.compare = Some(choice(name, &word(p)?, COMPARE)?);
             a.strict = false;
@@ -687,7 +694,7 @@ mod tests {
 
     fn run(arguments: &[&str]) -> Result<Args, String> {
         match parse(arguments.iter().map(Into::into))? {
-            Command::Run(args) => Ok(args),
+            Command::Run(args) => Ok(*args),
             other => Err(format!("{other:?}")),
         }
     }

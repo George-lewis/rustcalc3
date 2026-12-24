@@ -96,6 +96,7 @@ pub(crate) const TEMPLATE: &str = "\
 #   {ans}                   the last result, in at most 5 columns; {ans:12} sets the width,
 #                           {ans:0} shows all of it
 #   {status}                ✗ after an error, otherwise nothing; {status:ERR } sets the text
+#   {elapsed}               how long the last statement took; {elapsed:500ms} only from 500 ms
 #   {precision} {display} {base} {units} {compare}    the settings
 #   {vars} {funcs}          how many variables and functions are defined
 #   {depth}                 how many blocks are open
