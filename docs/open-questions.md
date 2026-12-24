@@ -1131,13 +1131,38 @@ rule of `with` is the only new parsing. About an hour or two with the spec and t
   and the fix: `hint: 9000! with exact_digits 40000, or :set exact_digits 40000`.
 - Possible additions: `--set NAME=VALUE` for every setting; a `limits normal|large|huge` preset.
 - Order: the `:config` redesign first, then the limits, so they get their final names at once.
+- **The core describes its settings as data:** for each, the full name, the type and allowed
+  values or range, the default, the current value, where it came from, and a one-line
+  description. `:config`, the limit hints and a future GUI's settings panel all read this; none
+  of them parse text or repeat the definitions.
+- **Front-end settings are registered by name.** At startup the front end gives the core its
+  namespace and names, such as `repl` with `theme` and `prompt`; a GUI would register `gui.*`
+  the same way. The core keeps them as plain strings and uses them only to:
+  - **resolve names and give hints across both sets:** `theme` finds `repl.theme`, `thme` gets
+    "did you mean `repl.theme`?", and a short name that two settings share is an error that
+    asks for the full name. A clash is refused when the names are registered, so the REPL's
+    names are checked by a test;
+  - **pass front-end settings on:** `:config get/set` of a registered name returns an outcome
+    with the full name, the value as written and its span, as `:load` returns
+    `Outcome::Command`. The front end checks the value, applies it, and reports errors at the
+    span.
+  - **refuse them after `with`,** which changes only how a result is computed and shown.
+
+  The core never checks, stores or reads front-end values, and knows nothing of themes,
+  prompts or `config.toml`. For the list, the core gives its entries and the front end adds
+  its own. The front end keeps its values where it likes (the CLI in `config.toml`).
+  Considered and not chosen: no registration, with front-end settings always written in full
+  and every unknown namespace passed on. It is simpler, but loses short names, hints across
+  both sets and clash checks.
 
 ### 33.2 Open: the name clash with the config file
 
 "Config file" already means `config.toml` (theme, prompts), and the README says calculator
 settings belong in the RC file. Options:
 
-- **(a) `:config` shows both.** Config-file entries appear read-only as `repl.theme`,
-  `repl.prompt`, source `config file`; later `:config set repl.theme` could change them live.
+- **(a) `:config` shows both,** through the registration above. Config-file entries appear as
+  `repl.theme` and `repl.prompt`, source `config file`. `repl.prompt` can change live;
+  `repl.theme` is read-only at first, since output colours are fixed at startup. With
+  registration, (a) costs about the same as (b), and it is the shape a GUI needs.
 - **(b) Call the command `:settings`** and leave "config" for the file.
 - Ruled out: merging calculator settings into `config.toml`, and renaming the file.
