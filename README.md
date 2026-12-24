@@ -255,7 +255,7 @@ A function name starts with `#`. Write the parameters after the name, then `=` a
   #fact $n = if($n < 2, 1, $n #fact($n - 1))
   ```
 
-  The default limit is 256 nested calls; `:set max_depth` changes it.
+  The default limit is 256 nested calls; `:set call_depth` changes it.
 - A function body can read variables. It uses their values at the time of the call.
 - `#` (or `:funcs`) lists the functions, and `:unset #hyp` removes one.
 
@@ -338,10 +338,10 @@ error: cannot add length and time
 [ abs(3 + 4i) ] => 5
 > sqrt(-4) with complex on
 [ √(-4) ] => 2i
-  with: complex on
+  with: compute.complex on
 > 1 + i with polar angle
 [ 1 + i ] => √2∠45° ≈ 1.414213562∠45°
-  with: polar angle
+  with: display.polar angle
 ```
 
 - `i` is the imaginary unit; `4i` is `4 × i`. The parts stay exact where they can.
@@ -362,10 +362,10 @@ To change settings for one statement only, end it with `with` and the settings:
 ```
 > pi with precision 5
 [ π ] => π ≈ 3.1416
-  with: precision 5
-> 2/3 + 1/7 with display fraction
+  with: display.precision 5
+> 2/3 + 1/7 with format fraction
 [ 2 ÷ 3 + 1 ÷ 7 ] => 17/21
-  with: display fraction
+  with: display.format fraction
 ```
 
 `with` changes only how that result is computed and shown. The value itself is kept exactly.
@@ -594,11 +594,11 @@ rationals are exact.
 ```
 
 A rational with more digits than the display precision is shown rounded and marked `≈`. The value
-itself is not rounded. `:set display fraction` shows it as a fraction:
+itself is not rounded. `:set format fraction` shows it as a fraction:
 
 ```
 [ 2 ÷ 3 ] => ≈ 0.6666666667
-[ :set display fraction ] => display = fraction
+[ :set format fraction ] => display.format = fraction
 [ 1 ÷ 7 + 1 ÷ 11 ] => 18/77
 ```
 
@@ -607,9 +607,9 @@ fraction, and its error from the true √2 can be calculated:
 
 ```
 [ #newton($x, $guess, $steps) = if($steps == 0, $guess, #newton($x, ($guess + $x ÷ $guess) ÷ 2, $steps - 1)) ]
-[ :set display fraction ] => display = fraction
+[ :set format fraction ] => display.format = fraction
 [ #newton(2, 1, 4) ] => 665857/470832
-[ :set display decimal ] => display = decimal
+[ :set format decimal ] => display.format = decimal
 [ #newton(2, 1, 4) - √(2) ] => ≈ 1.594861825e-12
 ```
 
@@ -646,7 +646,7 @@ digit shown is correct, at any precision:
 
 ```
 [ π - 3 ] => ≈ 0.1415926536
-[ :set precision 50 ] => precision = 50
+[ :set precision 50 ] => display.precision = 50
 [ π - 3 ] => ≈ 0.14159265358979323846264338327950288419716939937511
 ```
 
@@ -659,7 +659,7 @@ A float cannot find `sin(10^40)`, because the error in 10^40 is larger than 2π.
 It also shows that e^(π√163) is very close to an integer, but is not one:
 
 ```
-[ :set precision 35 ] => precision = 35
+[ :set precision 35 ] => display.precision = 35
 [ e^(π × √(163)) ] => ≈ 2.6253741264076874399999999999925007e17
 ```
 
@@ -690,7 +690,7 @@ so a statement that is too large fails at once instead of using all the memory:
 error: result would exceed 65536 bits
   2^2^30
   ^^^^^^
-  hint: :set exact_bits, or --exact-bits, to raise the limit
+  hint: :set exact_bits to raise the limit
 ```
 
 The work to compute digits of a computed real is limited in the same way. The limits count units

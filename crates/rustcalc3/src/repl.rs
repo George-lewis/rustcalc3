@@ -92,6 +92,8 @@ pub(crate) fn run(
                     kept: &kept,
                 };
                 let start = Instant::now();
+                // A `:load` before may have left the source at a line of its file.
+                session.set_source(rustcalc3_core::Source::Session);
                 let result = session.execute(text);
                 let mut took = start.elapsed();
                 let empty = matches!(result, Ok(Outcome::Empty));
@@ -186,9 +188,9 @@ fn finish(
         (Ok(Outcome::Empty), None) => false,
         (Ok(outcome), None) => {
             // A command is shown before its output, as everywhere (spec §5.6).
-            let shown = match &outcome {
-                Outcome::Message(output) => painter.command(text, output),
-                other => painter.outcome(other),
+            let shown = match painter.command_output(&outcome) {
+                Some(output) => painter.command(text, &output),
+                None => painter.outcome(&outcome),
             };
             let _ = writeln!(out, "{shown}");
             let _ = out.flush();
@@ -627,7 +629,7 @@ mod tests {
         assert_eq!(
             out,
             format!(
-                "[ 2 + 2 ] => 4\n{}[ :copy ] => Copied 1 line\n[ :set timing on ] => timing = on\n[ #f($x) = $x ]\n",
+                "[ 2 + 2 ] => 4\n{}[ :copy ] => Copied 1 line\n[ :set timing on ] => session.timing = on\n[ #f($x) = $x ]\n",
                 osc52("[ 2 + 2 ] => 4")
             )
         );
@@ -720,7 +722,7 @@ mod tests {
         ]);
         assert!(
             out.starts_with(
-                "[ :set precision 22 ] => precision = 22\n[ :set ]\n  precision = 22\n  display = decimal\n"
+                "[ :set precision 22 ] => display.precision = 22\n[ :set ]\n  display.precision      = 22        (default 10, from session)\n  display.format         = decimal\n"
             ),
             "{out}"
         );

@@ -253,9 +253,15 @@ pub(crate) enum Command {
     Funcs,
     Unset(Vec<(NameArg, Span)>),
     Reset,
-    /// `:set` with no arguments.
-    ShowSettings,
+    /// `:config`, `:set` or `:get` alone, `:config get NAME` and `:get NAME` (spec §3.9): the
+    /// settings named, by full name. `brief` (the whole list) marks only what differs.
+    ShowSettings {
+        names: Vec<&'static str>,
+        brief: bool,
+    },
     Set(Setting),
+    /// `:config reset`, with or without a name: the settings to put back, by full name.
+    ResetSettings(Vec<&'static str>),
     /// A command for the program around the session, such as `:quit` (spec §3.9): its name as
     /// written, and the rest of the line without a comment or surrounding spaces.
     Other {

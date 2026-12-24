@@ -1,4 +1,8 @@
-//! Settings changed by `:set` (spec §3.9).
+//! Settings (spec §3.9): their names, what they hold, and where their values came from.
+//!
+//! Every setting has a full name in a namespace, such as `display.precision`, and a short name,
+//! the part after the dot. Either may be written wherever a setting is named; output and errors
+//! use the full name.
 
 use crate::{Compare, Display, Exponent, Polar, UnitDisplay};
 
@@ -6,7 +10,7 @@ use crate::{Compare, Display, Exponent, Polar, UnitDisplay};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Setting {
     Precision(u16),
-    Display(Display),
+    Format(Display),
     Exponent(Exponent),
     Polar(Polar),
     Base(u8),
@@ -15,39 +19,142 @@ pub(crate) enum Setting {
     Compare(Compare),
     CompareDigits(u32),
     ExactBits(u32),
-    MaxDepth(u32),
+    CallDepth(u32),
     Seed(u64),
     ShowInputs(bool),
     Timing(bool),
 }
 
-/// The setting names, in the order of spec §3.9 (`:set` lists them in this order).
-pub(crate) const NAMES: &[&str] = &[
-    "precision",
-    "display",
-    "exponent",
-    "polar",
-    "base",
-    "units",
-    "complex",
-    "compare",
-    "compare_digits",
-    "exact_bits",
-    "max_depth",
-    "seed",
-    "show_inputs",
-    "timing",
+/// What a setting is, for `:config` and for programs that show settings (spec §3.9).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SettingInfo {
+    /// The full name, such as `display.precision`.
+    pub name: &'static str,
+    /// The values it takes, in words: `1–1000`, `decimal or fraction`.
+    pub values: &'static str,
+    /// What it does, in a few words.
+    pub about: &'static str,
+}
+
+impl SettingInfo {
+    /// The namespace: `display` for `display.precision`.
+    #[must_use]
+    pub fn namespace(&self) -> &'static str {
+        self.name.split_once('.').map_or("", |(ns, _)| ns)
+    }
+
+    /// The short name: `precision` for `display.precision`.
+    #[must_use]
+    pub fn short(&self) -> &'static str {
+        self.name
+            .split_once('.')
+            .map_or(self.name, |(_, short)| short)
+    }
+
+    /// True for a setting of the session, which `with` cannot change (spec §2.5.3).
+    #[must_use]
+    pub fn session_only(&self) -> bool {
+        self.namespace() == "session"
+    }
+}
+
+/// Every setting, in the order that `:config` lists them (spec §3.9).
+pub const SETTINGS: &[SettingInfo] = &[
+    SettingInfo {
+        name: "display.precision",
+        values: "1–1000",
+        about: "significant digits in results",
+    },
+    SettingInfo {
+        name: "display.format",
+        values: "decimal or fraction",
+        about: "how exact fractions are shown: 0.75 or 3/4",
+    },
+    SettingInfo {
+        name: "display.exponent",
+        values: "e or power",
+        about: "how scientific notation is written: 1.5e-7 or 1.5×10⁻⁷",
+    },
+    SettingInfo {
+        name: "display.polar",
+        values: "off, angle or exp",
+        about: "how complex numbers are shown: 3 + 4i, 5∠53.13° or 5 e^(0.93i)",
+    },
+    SettingInfo {
+        name: "display.base",
+        values: "dec, hex, oct, bin or 2–36",
+        about: "the base of results without units",
+    },
+    SettingInfo {
+        name: "display.units",
+        values: "written, best or base",
+        about: "the unit of results with units",
+    },
+    SettingInfo {
+        name: "compute.complex",
+        values: "on or off",
+        about: "complex results where a real function has none: sqrt(-4) = 2i",
+    },
+    SettingInfo {
+        name: "compute.compare",
+        values: "tolerant or strict",
+        about: "what happens when a comparison cannot be decided",
+    },
+    SettingInfo {
+        name: "compute.compare_digits",
+        values: "10–10000",
+        about: "digits computed before a comparison counts as undecided",
+    },
+    SettingInfo {
+        name: "limits.exact_bits",
+        values: "1024–16777216",
+        about: "the size of exact numbers, in bits",
+    },
+    SettingInfo {
+        name: "limits.call_depth",
+        values: "1–10000",
+        about: "how deeply user functions may call each other",
+    },
+    SettingInfo {
+        name: "session.seed",
+        values: "0–18446744073709551615",
+        about: "the seed of randi and randf; random if not set",
+    },
+    SettingInfo {
+        name: "session.show_inputs",
+        values: "on or off",
+        about: "after a result, show the values it read",
+    },
+    SettingInfo {
+        name: "session.timing",
+        values: "on or off",
+        about: "after a result, show how long it took",
+    },
 ];
+
+/// The setting named `name`, full or short, without regard to case.
+pub(crate) fn find(name: &str) -> Option<&'static SettingInfo> {
+    let folded = name.to_ascii_lowercase();
+    SETTINGS
+        .iter()
+        .find(|s| s.name == folded || s.short() == folded)
+}
+
+/// True if `name` is a namespace, such as `display`.
+pub(crate) fn is_namespace(name: &str) -> bool {
+    let folded = name.to_ascii_lowercase();
+    SETTINGS.iter().any(|s| s.namespace() == folded)
+}
 
 /// The inclusive range of each numeric setting (spec §3.9).
 pub(crate) const PRECISION: (u64, u64) = (1, 1000);
 pub(crate) const BASE: (u64, u64) = (2, 36);
 pub(crate) const COMPARE_DIGITS: (u64, u64) = (10, 10_000);
 pub(crate) const EXACT_BITS: (u64, u64) = (1024, 16_777_216);
-pub(crate) const MAX_DEPTH: (u64, u64) = (1, 10_000);
+pub(crate) const CALL_DEPTH: (u64, u64) = (1, 10_000);
 pub(crate) const SEED: (u64, u64) = (0, u64::MAX);
 
-/// The value of `polar` as `:set` writes it.
+/// The value of `polar` as `:config` writes it.
 pub(crate) fn polar_word(p: Polar) -> &'static str {
     match p {
         Polar::Off => "off",
@@ -56,38 +163,137 @@ pub(crate) fn polar_word(p: Polar) -> &'static str {
     }
 }
 
+fn on_off(on: bool) -> String {
+    if on { "on" } else { "off" }.to_owned()
+}
+
+/// A base as `:config` writes it: `dec`, `hex`, `oct`, `bin`, or the number.
+pub(crate) fn base_word(b: u8) -> String {
+    match b {
+        10 => "dec".to_owned(),
+        16 => "hex".to_owned(),
+        8 => "oct".to_owned(),
+        2 => "bin".to_owned(),
+        n => n.to_string(),
+    }
+}
+
 impl Setting {
-    /// The name and the value as `:set` lists them (spec §3.9): `precision 5`, `base hex`.
+    /// The full name and the value as `:config` lists them (spec §3.9):
+    /// `display.precision 5`, `display.base hex`.
     pub(crate) fn parts(self) -> (&'static str, String) {
         match self {
-            Setting::Precision(p) => ("precision", p.to_string()),
-            Setting::Display(Display::Decimal) => ("display", "decimal".to_owned()),
-            Setting::Display(Display::Fraction) => ("display", "fraction".to_owned()),
-            Setting::Exponent(Exponent::E) => ("exponent", "e".to_owned()),
-            Setting::Exponent(Exponent::Power) => ("exponent", "power".to_owned()),
-            Setting::Polar(p) => ("polar", polar_word(p).to_owned()),
-            Setting::Complex(on) => ("complex", if on { "on" } else { "off" }.to_owned()),
-            Setting::Base(b) => (
-                "base",
-                match b {
-                    10 => "dec".to_owned(),
-                    16 => "hex".to_owned(),
-                    8 => "oct".to_owned(),
-                    2 => "bin".to_owned(),
-                    n => n.to_string(),
-                },
-            ),
-            Setting::Units(UnitDisplay::Written) => ("units", "written".to_owned()),
-            Setting::Units(UnitDisplay::Best) => ("units", "best".to_owned()),
-            Setting::Units(UnitDisplay::Base) => ("units", "base".to_owned()),
-            Setting::Compare(Compare::Tolerant) => ("compare", "tolerant".to_owned()),
-            Setting::Compare(Compare::Strict) => ("compare", "strict".to_owned()),
-            Setting::CompareDigits(n) => ("compare_digits", n.to_string()),
-            Setting::ExactBits(n) => ("exact_bits", n.to_string()),
-            Setting::MaxDepth(n) => ("max_depth", n.to_string()),
-            Setting::Seed(s) => ("seed", s.to_string()),
-            Setting::ShowInputs(on) => ("show_inputs", if on { "on" } else { "off" }.to_owned()),
-            Setting::Timing(on) => ("timing", if on { "on" } else { "off" }.to_owned()),
+            Setting::Precision(p) => ("display.precision", p.to_string()),
+            Setting::Format(Display::Decimal) => ("display.format", "decimal".to_owned()),
+            Setting::Format(Display::Fraction) => ("display.format", "fraction".to_owned()),
+            Setting::Exponent(Exponent::E) => ("display.exponent", "e".to_owned()),
+            Setting::Exponent(Exponent::Power) => ("display.exponent", "power".to_owned()),
+            Setting::Polar(p) => ("display.polar", polar_word(p).to_owned()),
+            Setting::Base(b) => ("display.base", base_word(b)),
+            Setting::Units(UnitDisplay::Written) => ("display.units", "written".to_owned()),
+            Setting::Units(UnitDisplay::Best) => ("display.units", "best".to_owned()),
+            Setting::Units(UnitDisplay::Base) => ("display.units", "base".to_owned()),
+            Setting::Complex(on) => ("compute.complex", on_off(on)),
+            Setting::Compare(Compare::Tolerant) => ("compute.compare", "tolerant".to_owned()),
+            Setting::Compare(Compare::Strict) => ("compute.compare", "strict".to_owned()),
+            Setting::CompareDigits(n) => ("compute.compare_digits", n.to_string()),
+            Setting::ExactBits(n) => ("limits.exact_bits", n.to_string()),
+            Setting::CallDepth(n) => ("limits.call_depth", n.to_string()),
+            Setting::Seed(s) => ("session.seed", s.to_string()),
+            Setting::ShowInputs(on) => ("session.show_inputs", on_off(on)),
+            Setting::Timing(on) => ("session.timing", on_off(on)),
         }
     }
+}
+
+/// The value of the setting with full name `name` in `c`, as `:config` lists it (spec §3.9).
+pub(crate) fn value(c: &crate::Config, name: &str) -> String {
+    match name {
+        "display.precision" => c.precision.to_string(),
+        "display.format" => match c.display {
+            Display::Decimal => "decimal".to_owned(),
+            Display::Fraction => "fraction".to_owned(),
+        },
+        "display.exponent" => match c.exponent {
+            Exponent::E => "e".to_owned(),
+            Exponent::Power => "power".to_owned(),
+        },
+        "display.polar" => polar_word(c.polar).to_owned(),
+        "display.base" => base_word(c.base),
+        "display.units" => match c.units {
+            UnitDisplay::Written => "written".to_owned(),
+            UnitDisplay::Best => "best".to_owned(),
+            UnitDisplay::Base => "base".to_owned(),
+        },
+        "compute.complex" => on_off(c.complex),
+        "compute.compare" => match c.compare {
+            Compare::Tolerant => "tolerant".to_owned(),
+            Compare::Strict => "strict".to_owned(),
+        },
+        "compute.compare_digits" => c.compare_digits.to_string(),
+        "limits.exact_bits" => c.exact_bits.to_string(),
+        "limits.call_depth" => c.max_depth.to_string(),
+        "session.show_inputs" => on_off(c.show_inputs),
+        "session.timing" => on_off(c.timing),
+        _ => c
+            .seed
+            .map_or_else(|| "random".to_owned(), |s| s.to_string()),
+    }
+}
+
+/// Copies the setting with full name `name` from one configuration to another.
+pub(crate) fn copy(to: &mut crate::Config, from: &crate::Config, name: &str) {
+    match name {
+        "display.precision" => to.precision = from.precision,
+        "display.format" => to.display = from.display,
+        "display.exponent" => to.exponent = from.exponent,
+        "display.polar" => to.polar = from.polar,
+        "display.base" => to.base = from.base,
+        "display.units" => to.units = from.units,
+        "compute.complex" => to.complex = from.complex,
+        "compute.compare" => to.compare = from.compare,
+        "compute.compare_digits" => to.compare_digits = from.compare_digits,
+        "limits.exact_bits" => to.exact_bits = from.exact_bits,
+        "limits.call_depth" => to.max_depth = from.max_depth,
+        "session.seed" => to.seed = from.seed,
+        "session.show_inputs" => to.show_inputs = from.show_inputs,
+        "session.timing" => to.timing = from.timing,
+        _ => {}
+    }
+}
+
+/// Where the value of a setting came from (spec §3.9).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Source {
+    /// Not set: the session's starting value.
+    #[default]
+    Default,
+    /// A command-line option.
+    Option,
+    /// A statement of a file: the RC file, a script or a loaded file, with its name in
+    /// diagnostics (`rc`, a path) and the line, from 1.
+    File { name: String, line: usize },
+    /// A statement typed in the REPL or given in one-shot mode.
+    Session,
+}
+
+impl std::fmt::Display for Source {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Source::Default => f.write_str("default"),
+            Source::Option => f.write_str("option"),
+            Source::File { name, line } => write!(f, "{name}:{line}"),
+            Source::Session => f.write_str("session"),
+        }
+    }
+}
+
+/// One setting as `:config` shows it (spec §3.9).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SettingEntry {
+    pub info: SettingInfo,
+    pub value: String,
+    pub default: String,
+    pub source: Source,
 }

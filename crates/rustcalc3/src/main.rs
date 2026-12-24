@@ -15,7 +15,7 @@ mod theme;
 mod timing;
 
 use rustcalc3_core::text::format_note;
-use rustcalc3_core::{Config, Outcome, Session};
+use rustcalc3_core::{Config, Outcome, Session, Source};
 use std::io::{IsTerminal, Read, Write};
 use std::path::Path;
 use std::process::ExitCode;
@@ -99,6 +99,7 @@ fn start(args: &cli::Args) -> u8 {
     // win over it. The values were checked when the options were parsed, so these commands
     // cannot fail.
     let settings = args.settings();
+    session.set_source(Source::Option);
     for setting in &settings {
         let _ = session.execute(setting);
     }
@@ -123,9 +124,11 @@ fn start(args: &cli::Args) -> u8 {
         }
     }
 
+    session.set_source(Source::Option);
     for setting in &settings {
         let _ = session.execute(setting);
     }
+    session.set_source(Source::Session);
 
     if !args.expression.is_empty() {
         let echo = args.echo(std::io::stdout().is_terminal());
@@ -194,11 +197,12 @@ fn one_shot(session: &mut Session, statement: &str, echo: bool, painter: Painter
     } else {
         match result {
             Ok(outcome) => {
-                let output = match &outcome {
-                    Outcome::Empty | Outcome::Command { .. } => None,
-                    Outcome::Value { plain, .. } if !echo => Some(painter.value(plain)),
-                    Outcome::Message(output) if echo => Some(painter.command(text, output)),
-                    other => Some(painter.outcome(other)),
+                let output = match (&outcome, painter.command_output(&outcome)) {
+                    (Outcome::Empty | Outcome::Command { .. }, _) => None,
+                    (Outcome::Value { plain, .. }, _) if !echo => Some(painter.value(plain)),
+                    (_, Some(output)) if echo => Some(painter.command(text, &output)),
+                    (_, Some(output)) => Some(output),
+                    (other, None) => Some(painter.outcome(other)),
                 };
                 if let Some(output) = output {
                     let _ = writeln!(std::io::stdout(), "{output}");

@@ -7,7 +7,7 @@ use crate::settings::{self, Setting};
 use crate::{Compare, Display, Exponent, Polar, UnitDisplay};
 
 /// The commands the session carries out (spec §3.9). Others are passed to the caller.
-pub(crate) const COMMANDS: &[&str] = &["vars", "funcs", "unset", "reset", "set"];
+pub(crate) const COMMANDS: &[&str] = &["vars", "funcs", "unset", "reset", "config", "set", "get"];
 
 /// Names kept for later session commands: an *unknown command* error, never passed on.
 const RESERVED: &[&str] = &["unit", "units"];
@@ -26,9 +26,6 @@ pub(crate) fn unknown(name: &str, span: Span, others: &[&str]) -> Diagnostic {
     }
     diag
 }
-
-/// The settings that `with` cannot change: they belong to the session (spec §2.5.3).
-const SESSION_SETTINGS: &[&str] = &["seed", "show_inputs", "timing"];
 
 /// The settings after `with`, which starts at `start` in `chars` (spec §2.5.3): `name value`
 /// pairs separated by commas, up to a `//` comment or the end.
@@ -66,14 +63,15 @@ pub(crate) fn with_settings(chars: &[char], start: usize) -> Result<Vec<Setting>
                 end,
             ));
         };
-        let folded = name.text.to_ascii_lowercase();
-        if SESSION_SETTINGS.contains(&folded.as_str()) {
+        if let Some(info) = settings::find(&name.text)
+            && info.session_only()
+        {
             return Err(Diagnostic::new(
                 Kind::InvalidArgument,
-                format!("`with` cannot change `{folded}`"),
+                format!("`with` cannot change `{}`", info.name),
                 name.span,
             )
-            .with_hint(format!("`:set {folded}` changes it for the session")));
+            .with_hint(format!("`:set {}` changes it for the session", info.name)));
         }
         if let Command::Set(setting) = set(&args, end, "with")? {
             settings.push(setting);
@@ -131,6 +129,8 @@ pub(crate) fn parse(source: &str) -> Result<Command, Diagnostic> {
         "reset" => Command::Reset,
         "unset" => return unset(&args, end),
         "set" => return set(&args, end, ":set"),
+        "get" => return get(&args, end),
+        "config" => return config(&args, end),
         _ if name.is_empty() || RESERVED.contains(&folded.as_str()) => {
             return Err(unknown(&name, name_span, &[]));
         }
@@ -201,12 +201,13 @@ fn unset(args: &[Arg], end: Span) -> Result<Command, Diagnostic> {
     Ok(Command::Unset(names))
 }
 
-/// A setting whose value is one of a few words, or the words it takes.
-fn word_setting(name: &str, word: &str) -> Result<Setting, &'static [&'static str]> {
-    Ok(match (name, word) {
-        ("display", "decimal") => Setting::Display(Display::Decimal),
-        ("display", "fraction") => Setting::Display(Display::Fraction),
-        ("display", _) => return Err(&["decimal", "fraction"]),
+/// A setting whose value is one of a few words, or the words it takes. `short` is the
+/// setting's short name.
+fn word_setting(short: &str, word: &str) -> Result<Setting, &'static [&'static str]> {
+    Ok(match (short, word) {
+        ("format", "decimal") => Setting::Format(Display::Decimal),
+        ("format", "fraction") => Setting::Format(Display::Fraction),
+        ("format", _) => return Err(&["decimal", "fraction"]),
         ("exponent", "e") => Setting::Exponent(Exponent::E),
         ("exponent", "power") => Setting::Exponent(Exponent::Power),
         ("exponent", _) => return Err(&["e", "power"]),
@@ -223,7 +224,7 @@ fn word_setting(name: &str, word: &str) -> Result<Setting, &'static [&'static st
         ("polar", _) => return Err(&["off", "angle", "exp"]),
         (_, "on" | "off") => {
             let on = word == "on";
-            match name {
+            match short {
                 "complex" => Setting::Complex(on),
                 "timing" => Setting::Timing(on),
                 _ => Setting::ShowInputs(on),
@@ -233,29 +234,136 @@ fn word_setting(name: &str, word: &str) -> Result<Setting, &'static [&'static st
     })
 }
 
-/// `:set` and its arguments, or one setting after `with` (`by` names which, for messages).
+/// The setting that `arg` names, full or short. A namespace or an unknown name is an error,
+/// with a hint for a close name.
+fn setting_named(arg: &Arg) -> Result<&'static settings::SettingInfo, Diagnostic> {
+    if let Some(info) = settings::find(&arg.text) {
+        return Ok(info);
+    }
+    if settings::is_namespace(&arg.text) {
+        let folded = arg.text.to_ascii_lowercase();
+        let example = settings::SETTINGS
+            .iter()
+            .find(|s| s.namespace() == folded)
+            .map_or("", |s| s.name);
+        return Err(Diagnostic::new(
+            Kind::InvalidArgument,
+            format!("`{folded}` is a group of settings, not one setting"),
+            arg.span,
+        )
+        .with_hint(format!(
+            "name one of them, such as `{example}`; `:get {folded}` lists them"
+        )));
+    }
+    Err(unknown_setting(arg))
+}
+
+/// The *invalid argument* error for a name that is not a setting, with a hint for a close one.
+fn unknown_setting(arg: &Arg) -> Diagnostic {
+    let mut diag = Diagnostic::new(
+        Kind::InvalidArgument,
+        format!("unknown setting `{}`", arg.text),
+        arg.span,
+    );
+    let folded = arg.text.to_ascii_lowercase();
+    let names = settings::SETTINGS.iter().flat_map(|s| [s.name, s.short()]);
+    if let Some(close) = closest(&folded, names) {
+        let full = settings::find(close).map_or(close, |s| s.name);
+        diag = diag.with_hint(format!("did you mean `{full}`?"));
+    }
+    diag
+}
+
+/// The full names that `arg` names: one setting, or every setting of a namespace.
+fn names_of(arg: &Arg) -> Result<Vec<&'static str>, Diagnostic> {
+    if let Some(info) = settings::find(&arg.text) {
+        return Ok(vec![info.name]);
+    }
+    let folded = arg.text.to_ascii_lowercase();
+    let group: Vec<&'static str> = settings::SETTINGS
+        .iter()
+        .filter(|s| s.namespace() == folded)
+        .map(|s| s.name)
+        .collect();
+    if group.is_empty() {
+        Err(unknown_setting(arg))
+    } else {
+        Ok(group)
+    }
+}
+
+/// Every full name, in the order of `:config`.
+fn all_names() -> Vec<&'static str> {
+    settings::SETTINGS.iter().map(|s| s.name).collect()
+}
+
+/// `:get` and `:config get`: the whole list without a name; one setting, or a namespace.
+fn get(args: &[Arg], _end: Span) -> Result<Command, Diagnostic> {
+    let Some(name) = args.first() else {
+        return Ok(Command::ShowSettings {
+            names: all_names(),
+            brief: true,
+        });
+    };
+    let names = names_of(name)?;
+    no_more(args, 1)?;
+    Ok(Command::ShowSettings {
+        brief: names.len() > 1,
+        names,
+    })
+}
+
+/// `:config`, `:config get`, `:config set` and `:config reset` (spec §3.9).
+fn config(args: &[Arg], end: Span) -> Result<Command, Diagnostic> {
+    let Some(sub) = args.first() else {
+        return Ok(Command::ShowSettings {
+            names: all_names(),
+            brief: true,
+        });
+    };
+    match sub.text.to_ascii_lowercase().as_str() {
+        "get" => get(&args[1..], end),
+        "set" => set(&args[1..], end, ":config set"),
+        "reset" => {
+            let names = match args.get(1) {
+                None => all_names(),
+                Some(name) => names_of(name)?,
+            };
+            no_more(args, 2)?;
+            Ok(Command::ResetSettings(names))
+        }
+        other => {
+            let mut diag = Diagnostic::new(
+                Kind::InvalidArgument,
+                format!("`:config` takes get, set or reset, got `{}`", sub.text),
+                sub.span,
+            );
+            if let Some(close) = closest(other, ["get", "set", "reset"]) {
+                diag = diag.with_hint(format!("did you mean `:config {close}`?"));
+            }
+            Err(diag)
+        }
+    }
+}
+
+/// `:set` and its arguments, `:config set`, or one setting after `with` (`by` names which, for
+/// messages).
 fn set(args: &[Arg], end: Span, by: &str) -> Result<Command, Diagnostic> {
     let Some(name_arg) = args.first() else {
-        return Ok(Command::ShowSettings);
+        return Ok(Command::ShowSettings {
+            names: all_names(),
+            brief: true,
+        });
     };
-    let name = name_arg.text.to_ascii_lowercase();
-    if !settings::NAMES.contains(&name.as_str()) {
-        let mut diag = Diagnostic::new(
-            Kind::InvalidArgument,
-            format!("unknown setting `{}`", name_arg.text),
-            name_arg.span,
-        );
-        if let Some(s) = closest(&name, settings::NAMES.iter().copied()) {
-            diag = diag.with_hint(format!("did you mean `{s}`?"));
-        }
-        return Err(diag);
-    }
+    let info = setting_named(name_arg)?;
+    let name = info.name;
     let Some(value) = args.get(1) else {
         return Err(Diagnostic::new(
             Kind::InvalidArgument,
             format!("`{by} {name}` needs a value"),
             end,
-        ));
+        )
+        .with_hint(format!("it takes {}; `:get {name}` shows it", info.values)));
     };
     let word = value.text.to_ascii_lowercase();
     let choice = |options: &[&str]| {
@@ -295,9 +403,9 @@ fn set(args: &[Arg], end: Span, by: &str) -> Result<Command, Diagnostic> {
     };
     // The ranges fit the target types, so the conversions cannot fail.
     let narrow = |n: u64| u32::try_from(n).unwrap_or(u32::MAX);
-    let setting = match name.as_str() {
-        "display" | "exponent" | "polar" | "units" | "complex" | "compare" | "show_inputs"
-        | "timing" => word_setting(&name, &word).map_err(choice)?,
+    let setting = match info.short() {
+        "format" | "exponent" | "polar" | "units" | "complex" | "compare" | "show_inputs"
+        | "timing" => word_setting(info.short(), &word).map_err(choice)?,
         "precision" => {
             Setting::Precision(u16::try_from(number(settings::PRECISION)?).unwrap_or(u16::MAX))
         }
@@ -313,7 +421,7 @@ fn set(args: &[Arg], end: Span, by: &str) -> Result<Command, Diagnostic> {
         },
         "compare_digits" => Setting::CompareDigits(narrow(number(settings::COMPARE_DIGITS)?)),
         "exact_bits" => Setting::ExactBits(narrow(number(settings::EXACT_BITS)?)),
-        "max_depth" => Setting::MaxDepth(narrow(number(settings::MAX_DEPTH)?)),
+        "call_depth" => Setting::CallDepth(narrow(number(settings::CALL_DEPTH)?)),
         _ => Setting::Seed(number(settings::SEED)?),
     };
     no_more(args, 2)?;
@@ -353,7 +461,14 @@ mod tests {
         assert_eq!(parse(":VARS"), Ok(Command::Vars));
         assert_eq!(parse(":funcs"), Ok(Command::Funcs));
         assert_eq!(parse(":reset"), Ok(Command::Reset));
-        assert_eq!(parse(":set"), Ok(Command::ShowSettings));
+        let all = Command::ShowSettings {
+            names: all_names(),
+            brief: true,
+        };
+        assert_eq!(parse(":set"), Ok(all.clone()));
+        assert_eq!(parse(":config"), Ok(all.clone()));
+        assert_eq!(parse(":get"), Ok(all.clone()));
+        assert_eq!(parse(":config get"), Ok(all));
     }
 
     #[test]
@@ -388,8 +503,8 @@ mod tests {
             Ok(Command::Set(Setting::Precision(4)))
         );
         assert_eq!(
-            parse(":set display FRACTION"),
-            Ok(Command::Set(Setting::Display(Display::Fraction)))
+            parse(":set format FRACTION"),
+            Ok(Command::Set(Setting::Format(Display::Fraction)))
         );
         assert_eq!(parse(":set base hex"), Ok(Command::Set(Setting::Base(16))));
         assert_eq!(parse(":set base 36"), Ok(Command::Set(Setting::Base(36))));
@@ -406,6 +521,48 @@ mod tests {
             Ok(Command::Set(Setting::ExactBits(16_777_216)))
         );
         assert_eq!(parse(":set seed 0"), Ok(Command::Set(Setting::Seed(0))));
+        // Full names, and `:config set`.
+        assert_eq!(
+            parse(":set display.precision 4"),
+            Ok(Command::Set(Setting::Precision(4)))
+        );
+        assert_eq!(
+            parse(":config set Limits.Call_Depth 9"),
+            Ok(Command::Set(Setting::CallDepth(9)))
+        );
+    }
+
+    #[test]
+    fn get_and_reset() {
+        let one = |name: &'static str| Command::ShowSettings {
+            names: vec![name],
+            brief: false,
+        };
+        assert_eq!(parse(":get precision"), Ok(one("display.precision")));
+        assert_eq!(parse(":config get session.seed"), Ok(one("session.seed")));
+        // A namespace lists its settings.
+        assert_eq!(
+            parse(":get limits"),
+            Ok(Command::ShowSettings {
+                names: vec!["limits.exact_bits", "limits.call_depth"],
+                brief: true,
+            })
+        );
+        assert_eq!(
+            parse(":config reset precision"),
+            Ok(Command::ResetSettings(vec!["display.precision"]))
+        );
+        assert_eq!(
+            parse(":config reset"),
+            Ok(Command::ResetSettings(all_names()))
+        );
+        assert_eq!(err(":get nope").1, "unknown setting `nope`");
+        assert_eq!(
+            err(":get precison").3,
+            ["did you mean `display.precision`?"]
+        );
+        assert_eq!(err(":config sett").3, ["did you mean `:config set`?"]);
+        assert_eq!(err(":get precision 4").1, "unexpected argument `4`");
     }
 
     #[test]
@@ -414,29 +571,38 @@ mod tests {
             err(":set precision 0"),
             (
                 Kind::InvalidArgument,
-                "precision must be between 1 and 1000, got 0".into(),
+                "display.precision must be between 1 and 1000, got 0".into(),
                 (15, 16),
                 vec![]
             )
         );
         assert_eq!(err(":set precision").2, (14, 14));
-        assert_eq!(err(":set precison 4").3, ["did you mean `precision`?"]);
+        assert_eq!(
+            err(":set precison 4").3,
+            ["did you mean `display.precision`?"]
+        );
+        // Old names are unknown, without a pointer to the new ones.
+        assert_eq!(
+            err(":set display fraction").1,
+            "`display` is a group of settings, not one setting"
+        );
+        assert_eq!(err(":set max_depth 5").1, "unknown setting `max_depth`");
         assert_eq!(
             err(":set base 37").1,
-            "base must be between 2 and 36, got 37"
+            "display.base must be between 2 and 36, got 37"
         );
         assert_eq!(err(":set precision 4 5").1, "unexpected argument `5`");
         assert_eq!(
-            err(":set max_depth 99999999999999999999999").0,
+            err(":set call_depth 99999999999999999999999").0,
             Kind::InvalidArgument
         );
         assert_eq!(
             err(":set precision -1").1,
-            "precision must be a whole number, got `-1`"
+            "display.precision must be a whole number, got `-1`"
         );
         assert_eq!(
-            err(":set display sometimes").1,
-            "display must be one of `decimal`, `fraction`, got `sometimes`"
+            err(":set format sometimes").1,
+            "display.format must be one of `decimal`, `fraction`, got `sometimes`"
         );
         assert_eq!(err(":vars me").1, "unexpected argument `me`");
     }

@@ -2,7 +2,7 @@
 
 use crate::commands::{self, Program};
 use crate::style::Painter;
-use rustcalc3_core::{Diagnostic, Kind, Outcome, Session, Span};
+use rustcalc3_core::{Diagnostic, Kind, Outcome, Session, Source, Span};
 use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -157,6 +157,10 @@ impl<'a> Runner<'a> {
                 None => (original, None),
             };
             let start = Instant::now();
+            self.session.set_source(Source::File {
+                name: origin.name.clone(),
+                line: statement.line,
+            });
             let result = self.session.execute(&statement.text);
             if let (Ok(Outcome::Empty), Some((span, text))) = (&result, &time_command) {
                 ran.statements += 1;
@@ -364,8 +368,11 @@ impl<'a> Runner<'a> {
             Outcome::Defined { .. } if !echo => None,
             // With --echo, a command is shown before its output, so that the output cannot be
             // mistaken for a line of the script.
-            Outcome::Message(text) if echo => Some(painter.command(&statement.text, text)),
-            other => Some(painter.outcome(other)),
+            other => match painter.command_output(other) {
+                Some(text) if echo => Some(painter.command(&statement.text, &text)),
+                Some(text) => Some(text),
+                None => Some(painter.outcome(other)),
+            },
         };
         if let Some(text) = text {
             let _ = writeln!(self.out, "{text}");
@@ -538,7 +545,7 @@ mod tests {
         );
         assert_eq!(
             script("#f $x = $x\n$\n#\n:set precision 4\n", false).0,
-            "No variables\n[ #f($x) = $x ]\nprecision = 4\n"
+            "No variables\n[ #f($x) = $x ]\ndisplay.precision = 4\n"
         );
         assert_eq!(
             script("$r = 2\n#f $x = $x\n", true).0,
@@ -554,10 +561,12 @@ mod tests {
         // With --echo, a command is shown before its output.
         assert_eq!(
             script(":set precision 4 // fewer\n$x = 1\n:unset $x\n", true).0,
-            "[ :set precision 4 ] => precision = 4\n[ $x = 1 ] => 1\n[ :unset $x ] => Removed $x\n"
+            "[ :set precision 4 ] => display.precision = 4\n[ $x = 1 ] => 1\n[ :unset $x ] => Removed $x\n"
         );
         let listing = script(":set\n", true).0;
-        assert!(listing.starts_with("[ :set ]\n  precision = 10\n  display = decimal\n"));
+        assert!(listing.starts_with(
+            "[ :set ]\n  display.precision      = 10\n  display.format         = decimal\n"
+        ));
     }
 
     #[test]
@@ -599,7 +608,7 @@ mod tests {
         let (out, err, ok) = script(source, false);
         assert_eq!(
             out,
-            "2\ntiming = on\n3\nprecision = 3\ntiming = off\n2\n4\nprecision = 4\n"
+            "2\nsession.timing = on\n3\ndisplay.precision = 3\nsession.timing = off\n2\n4\ndisplay.precision = 4\n"
         );
         assert!(!ok);
         assert_eq!(
@@ -612,6 +621,18 @@ mod tests {
         );
         // `:time` changes `$ans` like the statement does.
         assert_eq!(script(":time 6 * 7\n$ans\n", false).0, "42\n42\n");
+    }
+
+    /// A setting made in a file says so: the file's name and the line (spec §3.9).
+    #[test]
+    fn settings_from_a_file() {
+        let (out, _, ok) = script("\n:set precision 4\n:get precision\n", false);
+        assert!(ok);
+        assert_eq!(
+            out,
+            "display.precision = 4\ndisplay.precision = 4 (default 10, from f:2)\n  \
+             significant digits in results; 1–1000\n"
+        );
     }
 
     /// With `timing` on, the summary of `:load` gives the time the file took (spec §5.12).

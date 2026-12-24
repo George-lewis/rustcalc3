@@ -25,5 +25,5 @@ e^pi > pi^e
 
 // Rationals can be shown as fractions instead of decimals.
 1/7 + 1/11
-:set display fraction
+:set format fraction
 1/7 + 1/11

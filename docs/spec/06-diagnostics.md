@@ -15,7 +15,7 @@ Every failure in the core is a **diagnostic**, never a panic. A diagnostic has:
 |---|---|---|---|---|
 | `unexpected-character` | lexer | the character, or `@` and the word after it | ``unexpected character `@` ``, `` `@x` is not a statement number; write `@` and digits, as `@5` `` | |
 | `malformed-number` | lexer | the whole run | ``malformed number `1.2.3` `` | |
-| `size-limit` | lexer or evaluator | the literal or operation | ``result would exceed 65536 bits`` | ``:set exact_bits, or --exact-bits, to raise the limit`` |
+| `size-limit` | lexer or evaluator | the literal or operation | ``result would exceed 65536 bits`` | ``:set exact_bits to raise the limit`` |
 | `unknown-name` | parser | the word | ``unknown name `pie` `` | `did you mean `pi`?` (a builtin or unit word within edit distance 2); ``write `0xFF` `` after `0XFF` (§2.2.2) |
 | `unexpected-token` | parser | the token | ``unexpected `)` `` | expected tokens, if few; after a `to` target, to put the conversion in parentheses (§7.7); at a `;` or line break after a complete statement, that only one statement runs at a time, showing the input as a block `{ …; … }` if that is valid |
 | `expected-expression` | parser | the token where an expression was expected, or the end of the statement | `expected an expression` | |
@@ -44,7 +44,7 @@ Every failure in the core is a **diagnostic**, never a panic. A diagnostic has:
 | `used-before-bound` | parser | the use | ``local `$b` is used before it is bound`` | `move the binding of $b earlier` |
 | `too-complex` | evaluator | the operation | `this value is too complex to compute (more than 10000 levels deep)` | `simplify the expression, or use fewer nested steps` |
 | `interrupted` | evaluator, REPL only | the whole statement | `interrupted` | |
-| `recursion-limit` | evaluator | the call that passed the limit | `recursion limit reached (256 calls deep)` | ``check that the recursion stops; to allow deeper calls, :set max_depth, or --max-depth`` (the second part only below the highest limit, 10000) |
+| `recursion-limit` | evaluator | the call that passed the limit | `recursion limit reached (256 calls deep)` | ``check that the recursion stops; to allow deeper calls, :set call_depth, or --max-depth`` (the second part only below the highest limit, 10000) |
 | `load-failed` | CLI (`:load`, §5.11) | the path | ``cannot read lib.calc: No such file or directory``, ``lib.calc is already being loaded``, ``files are loaded too deeply (limit 16)`` | for a loop: `a file cannot load itself, directly or through other files` |
 
 Builtin arity is known in advance, so arity errors for builtins MUST be reported before

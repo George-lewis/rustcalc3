@@ -154,7 +154,7 @@ fn base_display_spec_7_5_2() {
 #[test]
 fn units_setting() {
     let mut s = session();
-    assert_eq!(run(&mut s, &[":set units best"]), "units = best");
+    assert_eq!(run(&mut s, &[":set units best"]), "display.units = best");
     assert_eq!(run(&mut s, &["5 km + 300 m"]), "[ 5 km + 300 m ] => 5.3 km");
     // An explicit `to` wins over the setting.
     assert_eq!(run(&mut s, &["5 km to m"]), "[ 5 km to m ] => 5000 m");
@@ -173,13 +173,13 @@ fn output_format_spec_7_5_3() {
     assert_eq!(value(&["90° to rad"]), "(π/2) rad ≈ 1.570796327 rad");
     // A fraction before a unit is parenthesized so that it reads back.
     assert_eq!(value(&["25π/4 × 1 m"]), "(25π/4) m ≈ 19.63495408 m");
-    assert_eq!(value(&[":set display fraction", "0.75 m"]), "(3/4) m");
-    assert_eq!(value(&[":set display fraction", "(1/3) × 1°"]), "(1/3)°");
+    assert_eq!(value(&[":set format fraction", "0.75 m"]), "(3/4) m");
+    assert_eq!(value(&[":set format fraction", "(1/3) × 1°"]), "(1/3)°");
     assert_eq!(
-        value(&[":set display fraction", "2.5 h to 30 min"]),
+        value(&[":set format fraction", "2.5 h to 30 min"]),
         "5 × 30 min"
     );
-    assert_eq!(value(&[":set display fraction", "0.75"]), "3/4");
+    assert_eq!(value(&[":set format fraction", "0.75"]), "3/4");
     assert_eq!(value(&["45°"]), "45°");
     assert_eq!(value(&["50 s⁻¹"]), "50 s⁻¹");
     assert_eq!(value(&["2 m⁻¹ × 3 s⁻²"]), "6 m⁻¹·s⁻²");
@@ -417,7 +417,7 @@ proptest! {
     ) {
         let mut s = session();
         if fraction {
-            s.execute(":set display fraction").unwrap();
+            s.execute(":set format fraction").unwrap();
         }
         let statement = format!("$x = {expr} to {mode}");
         let shown = match s.execute(&statement) {

@@ -34,7 +34,7 @@ rustcalc3 [OPTIONS] [EXPRESSION…]
 | `--strict` | The same as `--compare strict`. Of `--compare` and `--strict`, the last one given wins. |
 | `--compare-digits N` | 10–10000, as `:set compare_digits` (§3.1.3). |
 | `--exact-bits N` | 1024–16777216, as `:set exact_bits` (§3.1). |
-| `--max-depth N` | 1–10000, as `:set max_depth` (§3.6.4). |
+| `--max-depth N` | 1–10000, as `:set call_depth` (§3.6.4). |
 | `--seed N` | Seed the random number generator (§3.8). `N` is an unsigned 64-bit integer. |
 | `--time` | Show how long each statement took, on stderr, as `:set timing on` (§5.12). |
 | `--color WHEN` | `auto` (default), `always` or `never` (§5.7). |
@@ -197,7 +197,7 @@ is. It comes before the inputs line:
 ```
 > 9.8 km/L to mi/gal with precision 3
 [ 9.8 km/L to mi/gal ] => ≈ 23.1 mi/gal
-  with: precision 3
+  with: display.precision 3
 ```
 
 **Inputs.** With the `show_inputs` setting on (§3.9), an expression or assignment is followed
@@ -205,7 +205,7 @@ by a line, indented by two spaces, that lists the values it read from the sessio
 
 ```
 > :set show_inputs on
-[ :set show_inputs on ] => show_inputs = on
+[ :set show_inputs on ] => session.show_inputs = on
 > $r = 2
 [ $r = 2 ] => 2
 > pi * $r^2 + _
@@ -248,7 +248,7 @@ approximately decided result still goes to stderr.
 | `≈ 0.6666666667` | `0.6666666667` |
 | `2√2 ≈ 2.828427125` | `2.828427125` |
 | `9π cm² ≈ 28.27433388 cm²` | `28.27433388 cm²` |
-| `18/77` (display fraction) | `18/77` |
+| `18/77` (format fraction) | `18/77` |
 | `≈ 1` (approximately decided) | `1`, and the note on stderr |
 
 ```
@@ -425,7 +425,7 @@ and `}}` show a brace. A brace group is one of:
   | `123456` | `1e5` | `123456` |
   | `3 * pi cm^2` | `9.42 cm²` | `9.424778 cm²` |
   | `(2^1000) km/h` | `1e301 km/h` | `1.07e301 km/h` |
-  | `2/3`, with `display fraction` | `2/3` | `2/3` |
+  | `2/3`, with `format fraction` | `2/3` | `2/3` |
   | `1/3`, with `base hex` | `16'0.55` | `16'0.555555` |
   | `2^64`, with `base hex` | `0x1×16¹⁶` | `0x1×16¹⁶` |
   | `2^64 + 2^60`, with `base hex` | `0x1×16¹⁶` | `16'1.1×16¹⁶` |
@@ -534,10 +534,10 @@ of a loaded file. The time is the wall-clock time.
 [ 2000! ] => ≈ 3.316275092e5735
   time: 712 µs
 > :set timing on
-[ :set timing on ] => timing = on
+[ :set timing on ] => session.timing = on
 > pi with precision 1000
 [ π ] => π ≈ 3.14159265358979323846…
-  with: precision 1000
+  with: display.precision 1000
   time: 2.1 ms
 $ rustcalc3 --time '3000!'
 4.149359603e9130

@@ -96,7 +96,7 @@ pub(crate) fn number_diagnostic(error: number::Error, span: Span) -> Diagnostic 
     let message = error.message();
     match error {
         number::Error::SizeLimit(_) => Diagnostic::new(Kind::SizeLimit, message, span)
-            .with_hint(":set exact_bits, or --exact-bits, to raise the limit"),
+            .with_hint(":set exact_bits to raise the limit"),
         number::Error::Domain { note, .. } => {
             let d = Diagnostic::new(Kind::Domain, message, span);
             match note {
@@ -571,9 +571,8 @@ impl Machine<'_> {
                 // The input statement is not a call: `depth - 1` calls are active.
                 if depth > self.max_depth as usize {
                     // Most often the recursion never stops; raising the limit is the other fix.
-                    let hint = if u64::from(self.max_depth) < crate::settings::MAX_DEPTH.1 {
-                        "check that the recursion stops; to allow deeper calls, :set max_depth, \
-                         or --max-depth"
+                    let hint = if u64::from(self.max_depth) < crate::settings::CALL_DEPTH.1 {
+                        "check that the recursion stops; to allow deeper calls, :set call_depth"
                     } else {
                         "check that the recursion stops"
                     };

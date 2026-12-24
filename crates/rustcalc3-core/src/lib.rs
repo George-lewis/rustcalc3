@@ -164,8 +164,14 @@ pub enum Outcome {
     Variables(Vec<(String, String)>),
     /// The function list (`#`, `:funcs`): the echo of each definition, sorted by name.
     Functions(Vec<Rendered>),
-    /// Command output, such as `precision = 4` (spec §3.9).
+    /// Command output, such as `display.precision = 4` (spec §3.9).
     Message(String),
+    /// Settings with their values, defaults and sources: `:config`, `:get` (spec §3.9). With
+    /// `brief` (the whole list or a namespace), only what differs from the default is marked.
+    Settings {
+        entries: Vec<SettingEntry>,
+        brief: bool,
+    },
     /// A command that the session does not carry out, such as `:quit` or `:load FILE`: it is
     /// for the program around the session (spec §3.9). The name is as written; the argument is
     /// the rest of the line, without a comment or surrounding spaces. A program that does not
@@ -202,8 +208,7 @@ pub fn unknown_command(name: &str, span: Span, others: &[&str]) -> Diagnostic {
     syntax::command::unknown(name, span, others)
 }
 
-/// The names of the settings, in the order of `:set` (spec §3.9).
-pub const SETTING_NAMES: &[&str] = settings::NAMES;
+pub use settings::{SETTINGS, SettingEntry, SettingInfo, Source};
 
 /// Facts about a session, for a prompt (spec §5.10).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -228,6 +233,7 @@ pub struct Session {
     runner: eval::Runner,
     interrupter: Interrupter,
     next_statement: u64,
+    source: Source,
 }
 
 impl Session {
@@ -243,6 +249,7 @@ impl Session {
             config,
             interrupter,
             next_statement: 1,
+            source: Source::Session,
         }
     }
 
@@ -258,7 +265,14 @@ impl Session {
             config,
             interrupter,
             next_statement: 1,
+            source: Source::Session,
         }
+    }
+
+    /// Where the next statements come from, for `:config` to say where a setting got its value
+    /// (spec §3.9). [`Source::Session`] until changed.
+    pub fn set_source(&mut self, source: Source) {
+        self.source = source;
     }
 
     /// A handle that cancels the running statement from another thread (spec §5.3). The
@@ -282,7 +296,7 @@ impl Session {
     /// that the random number generator may have advanced (spec §3.3).
     pub fn execute(&mut self, statement: &str) -> Result<Outcome, Diagnostic> {
         self.interrupter.clear();
-        let (result, config, next_statement) = self.runner.execute(statement);
+        let (result, config, next_statement) = self.runner.execute(statement, &self.source);
         self.config = config;
         self.next_statement = next_statement;
         result

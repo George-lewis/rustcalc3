@@ -85,7 +85,7 @@ fn timing_spec_5_12() {
     // Commands are not timed by the setting.
     assert_eq!(
         output(env.cmd().args(["--time", ":set precision 3"])),
-        ("precision = 3\n".into(), String::new(), 0)
+        ("display.precision = 3\n".into(), String::new(), 0)
     );
 }
 
@@ -187,7 +187,7 @@ fn echo_modes_and_plain_values() {
     );
     assert_eq!(
         one(&["--echo", ":set precision 4"]).0,
-        "[ :set precision 4 ] => precision = 4\n"
+        "[ :set precision 4 ] => display.precision = 4\n"
     );
     assert_eq!(one(&["--echo=never", "2/3"]).0, "0.6666666667\n");
     assert_eq!(one(&["--echo=auto", "2/3"]).0, "0.6666666667\n");
@@ -308,7 +308,7 @@ fn options() {
     // Options win over settings in the RC file.
     Env::write(
         &env.default_rc(),
-        ":set precision 12\n:set display fraction\n:set seed 1\n",
+        ":set precision 12\n:set format fraction\n:set seed 1\n",
     );
     assert_eq!(
         output(env.cmd().args(["--precision", "4", "pi"])).0,

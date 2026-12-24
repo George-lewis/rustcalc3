@@ -60,8 +60,99 @@ pub fn format_outcome(outcome: &Outcome) -> String {
             .collect::<Vec<_>>()
             .join("\n"),
         Outcome::Message(text) => text.clone(),
+        Outcome::Settings { entries, brief } => settings_lines(entries, *brief)
+            .into_iter()
+            .map(|line| line.plain())
+            .collect::<Vec<_>>()
+            .join("\n"),
         _ => String::new(),
     }
+}
+
+/// The output of a command, the text that [`format_command`] shows after it: a message, or a
+/// list of settings. `None` for other outcomes.
+#[must_use]
+pub fn command_output(outcome: &Outcome) -> Option<String> {
+    matches!(outcome, Outcome::Message(_) | Outcome::Settings { .. })
+        .then(|| format_outcome(outcome))
+}
+
+/// One line of a settings list (spec §3.9), in parts, so that a program can colour them:
+/// `display.precision = 4  (default 10, from rc:3)`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SettingLine {
+    /// The full name, padded so that the `=` signs line up.
+    pub name: String,
+    pub value: String,
+    /// True if the value is not the default.
+    pub changed: bool,
+    /// What follows the value, with its leading spaces: `  (default 10, from rc:3)`; empty if
+    /// nothing does.
+    pub note: String,
+    /// For one setting alone (`:get NAME`): what it does and the values it takes.
+    pub about: Option<String>,
+}
+
+impl SettingLine {
+    /// The line without colour.
+    #[must_use]
+    pub fn plain(&self) -> String {
+        let mut line = format!("{} = {}{}", self.name, self.value, self.note);
+        if let Some(about) = &self.about {
+            line.push_str("\n  ");
+            line.push_str(about);
+        }
+        line
+    }
+}
+
+/// The lines of a settings list (spec §3.9). In a `brief` list, a setting at its default has
+/// no note; one that was set says where (`from rc:3`), and its default if its value differs.
+/// Without `brief`, each line also says that a value is the default, and what the setting
+/// does.
+#[must_use]
+pub fn settings_lines(entries: &[crate::SettingEntry], brief: bool) -> Vec<SettingLine> {
+    let width = entries.iter().map(|e| e.info.name.len()).max().unwrap_or(0);
+    let value_width = entries
+        .iter()
+        .map(|e| e.value.chars().count())
+        .max()
+        .unwrap_or(0);
+    entries
+        .iter()
+        .map(|e| {
+            let changed = e.value != e.default;
+            let set = e.source != crate::Source::Default;
+            let note = match (changed, set) {
+                (true, true) => format!("default {}, from {}", e.default, e.source),
+                (true, false) => format!("default {}", e.default),
+                (false, true) if brief => format!("from {}", e.source),
+                (false, true) => format!("the default, from {}", e.source),
+                (false, false) if brief => String::new(),
+                (false, false) => "the default".to_owned(),
+            };
+            let note = if note.is_empty() {
+                note
+            } else if brief {
+                // Notes line up after the longest value.
+                let pad = value_width - e.value.chars().count();
+                format!("{}  ({note})", " ".repeat(pad))
+            } else {
+                format!(" ({note})")
+            };
+            SettingLine {
+                name: if brief {
+                    format!("{:<width$}", e.info.name)
+                } else {
+                    e.info.name.to_owned()
+                },
+                value: e.value.clone(),
+                changed,
+                note,
+                about: (!brief).then(|| format!("{}; {}", e.info.about, e.info.values)),
+            }
+        })
+        .collect()
 }
 
 /// The output of a command, shown after the command so that it is clear where it came from

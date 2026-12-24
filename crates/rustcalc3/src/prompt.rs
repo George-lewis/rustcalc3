@@ -229,7 +229,7 @@ fn piece(group: &str) -> Result<Piece, String> {
         },
         "n" => no_argument(Field::Number),
         "precision" => no_argument(Field::Precision),
-        "display" => no_argument(Field::Display),
+        "format" => no_argument(Field::Display),
         "base" => no_argument(Field::Base),
         "units" => no_argument(Field::Units),
         "compare" => no_argument(Field::Compare),
@@ -378,7 +378,7 @@ mod tests {
             "0.667|0.6666666667|0.6666666667"
         );
         assert_eq!(
-            render("{precision} {display} {base} {units} {compare}"),
+            render("{precision} {format} {base} {units} {compare}"),
             "10 decimal dec written tolerant"
         );
         assert_eq!(render("{vars} {funcs} {depth}"), "2 1 2");

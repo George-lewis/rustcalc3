@@ -12,17 +12,17 @@ mod tests;
 
 use crate::diag::{Diagnostic, Kind, Span};
 use crate::number::{Ctx, Style};
-use crate::settings::Setting;
+use crate::settings::{self, Setting};
 use crate::syntax::ast::{Command, NameArg, Stmt};
 use crate::syntax::{parser, render};
 use crate::units::display;
 use crate::units::quantity::{Quantity, UnitCtx};
 use crate::usage;
-use crate::{Compare, Config, Display, Exponent, Outcome, Rendered, Summary, UnitDisplay};
+use crate::{Compare, Config, Display, Exponent, Outcome, Rendered, Summary};
 use compile::Code;
 use rand::{Rng as _, SeedableRng as _};
 use rand_chacha::ChaCha8Rng;
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::rc::Rc;
 use std::sync::mpsc;
 use std::thread;
@@ -47,8 +47,11 @@ type Reply = (Result<Outcome, Diagnostic>, Config, u64);
 /// A request to the evaluation thread.
 #[derive(Debug)]
 pub(crate) enum Request {
-    Execute(String),
-    Summary { ans_width: usize },
+    /// A statement, and where it comes from (for the sources of settings it sets).
+    Execute(String, settings::Source),
+    Summary {
+        ans_width: usize,
+    },
 }
 
 /// The evaluation thread's answer to a [`Request`].
@@ -86,7 +89,8 @@ impl Runner {
                 let mut state = State::new(thread_config);
                 while let Ok(request) = inbox.recv() {
                     let answer = match request {
-                        Request::Execute(statement) => {
+                        Request::Execute(statement, source) => {
+                            state.source = source;
                             let result = state.execute(&statement);
                             Answer::Execute((result, state.config.clone(), state.next_statement))
                         }
@@ -115,8 +119,8 @@ impl Runner {
     }
 
     /// Runs a statement; returns its result and the settings after it.
-    pub(crate) fn execute(&mut self, statement: &str) -> Reply {
-        match self.ask(Request::Execute(statement.to_owned())) {
+    pub(crate) fn execute(&mut self, statement: &str, source: &settings::Source) -> Reply {
+        match self.ask(Request::Execute(statement.to_owned(), source.clone())) {
             Answer::Execute(reply) => reply,
             Answer::Summary(_) => unreachable!("an answer to another request"),
         }
@@ -133,7 +137,8 @@ impl Runner {
     fn ask(&mut self, request: Request) -> Answer {
         match self {
             Runner::Here(state) => match request {
-                Request::Execute(statement) => {
+                Request::Execute(statement, source) => {
+                    state.source = source;
                     let result = state.execute(&statement);
                     Answer::Execute((result, state.config.clone(), state.next_statement))
                 }
@@ -270,6 +275,12 @@ pub(crate) struct State {
     pub next_statement: u64,
     /// The number of the last `:reset`, which forgot the results before it.
     pub cleared: u64,
+    /// The settings the session started with, which `:config reset` puts back.
+    pub defaults: Config,
+    /// Where each setting that was set got its value, by full name (spec §3.9).
+    pub sources: HashMap<&'static str, settings::Source>,
+    /// Where the statements now running come from.
+    pub source: settings::Source,
 }
 
 /// The session's random number generator (spec §3.7). Without a seed, it is seeded from the
@@ -292,11 +303,14 @@ impl State {
     pub(crate) fn new(config: Config) -> Self {
         let rng = Rng::new(config.seed);
         Self {
+            defaults: config.clone(),
             config,
             env: Env::default(),
             rng,
             next_statement: 1,
             cleared: 0,
+            sources: HashMap::new(),
+            source: settings::Source::Session,
         }
     }
 
@@ -400,7 +414,7 @@ impl State {
                     .into_iter()
                     .filter(|s| {
                         let name = s.parts().0;
-                        setting_value(&self.config, name) != setting_value(&saved, name)
+                        settings::value(&self.config, name) != settings::value(&saved, name)
                     })
                     .collect();
                 let recording = usage::Recording::start(watch(&changed, &saved));
@@ -571,16 +585,35 @@ impl State {
                 }
                 Outcome::Message(format!("Removed {}", removed.join(", ")))
             }
-            Command::ShowSettings => Outcome::Message(
-                crate::settings::NAMES
-                    .iter()
-                    .map(|name| self.setting_line(name))
-                    .collect::<Vec<_>>()
-                    .join("\n"),
-            ),
+            Command::ShowSettings { names, brief } => Outcome::Settings {
+                entries: names.iter().map(|name| self.entry(name)).collect(),
+                brief,
+            },
             Command::Set(setting) => {
                 let name = self.apply(setting);
+                self.sources.insert(name, self.source.clone());
                 Outcome::Message(self.setting_line(name))
+            }
+            Command::ResetSettings(names) => {
+                let defaults = self.defaults.clone();
+                for name in &names {
+                    settings::copy(&mut self.config, &defaults, name);
+                    self.sources.remove(name);
+                    if *name == "session.seed" {
+                        self.rng = Rng::new(self.config.seed);
+                    }
+                }
+                Outcome::Message(match names.as_slice() {
+                    [name] => self.setting_line(name),
+                    _ if names.len() == settings::SETTINGS.len() => {
+                        "Every setting is back to its default".to_owned()
+                    }
+                    _ => names
+                        .iter()
+                        .map(|name| self.setting_line(name))
+                        .collect::<Vec<_>>()
+                        .join("\n"),
+                })
             }
         })
     }
@@ -591,60 +624,60 @@ impl State {
         match setting {
             Setting::Precision(p) => {
                 c.precision = p;
-                "precision"
+                "display.precision"
             }
-            Setting::Display(d) => {
+            Setting::Format(d) => {
                 c.display = d;
-                "display"
+                "display.format"
             }
             Setting::Exponent(e) => {
                 c.exponent = e;
-                "exponent"
+                "display.exponent"
             }
             Setting::Polar(p) => {
                 c.polar = p;
-                "polar"
+                "display.polar"
             }
             Setting::Complex(on) => {
                 c.complex = on;
-                "complex"
+                "compute.complex"
             }
             Setting::Base(b) => {
                 c.base = b;
-                "base"
+                "display.base"
             }
             Setting::Units(u) => {
                 c.units = u;
-                "units"
+                "display.units"
             }
             Setting::Compare(m) => {
                 c.compare = m;
-                "compare"
+                "compute.compare"
             }
             Setting::CompareDigits(n) => {
                 c.compare_digits = n;
-                "compare_digits"
+                "compute.compare_digits"
             }
             Setting::ExactBits(n) => {
                 c.exact_bits = n;
-                "exact_bits"
+                "limits.exact_bits"
             }
-            Setting::MaxDepth(n) => {
+            Setting::CallDepth(n) => {
                 c.max_depth = n;
-                "max_depth"
+                "limits.call_depth"
             }
             Setting::Seed(s) => {
                 c.seed = Some(s);
                 self.rng = Rng::new(Some(s));
-                "seed"
+                "session.seed"
             }
             Setting::ShowInputs(on) => {
                 c.show_inputs = on;
-                "show_inputs"
+                "session.show_inputs"
             }
             Setting::Timing(on) => {
                 c.timing = on;
-                "timing"
+                "session.timing"
             }
         }
     }
@@ -669,10 +702,10 @@ impl State {
                 Setting::Compare(_) => used.compare,
                 Setting::CompareDigits(_) => used.compare_digits,
                 Setting::ExactBits(_) => used.exact_bits,
-                Setting::MaxDepth(_) => used.max_depth,
+                Setting::CallDepth(_) => used.max_depth,
                 // A display setting: show the result with the session's value instead.
                 _ => ans.as_ref().is_none_or(|value| {
-                    copy_setting(&mut self.config, saved, setting.parts().0);
+                    settings::copy(&mut self.config, saved, setting.parts().0);
                     let again = self.show(value, Span::new(0, 0));
                     self.config = with.clone();
                     again.is_ok_and(|(text, note)| (&text.text, note.as_ref()) != shown)
@@ -687,7 +720,18 @@ impl State {
 
     /// `name = value` for `:set` (spec §3.9).
     fn setting_line(&self, name: &str) -> String {
-        format!("{name} = {}", setting_value(&self.config, name))
+        format!("{name} = {}", settings::value(&self.config, name))
+    }
+
+    /// The setting with full name `name`, as `:config` shows it.
+    fn entry(&self, name: &str) -> settings::SettingEntry {
+        let info = *settings::find(name).unwrap_or(&settings::SETTINGS[0]);
+        settings::SettingEntry {
+            info,
+            value: settings::value(&self.config, name),
+            default: settings::value(&self.defaults, name),
+            source: self.sources.get(name).cloned().unwrap_or_default(),
+        }
     }
 }
 
@@ -701,65 +745,9 @@ fn watch(changed: &[Setting], saved: &Config) -> usage::Watch {
             Setting::Compare(_) => w.compare = true,
             Setting::CompareDigits(_) => w.compare_digits = Some(saved.compare_digits),
             Setting::ExactBits(_) => w.exact_bits = Some(u64::from(saved.exact_bits)),
-            Setting::MaxDepth(_) => w.max_depth = Some(saved.max_depth),
+            Setting::CallDepth(_) => w.max_depth = Some(saved.max_depth),
             _ => {}
         }
     }
     w
-}
-
-/// Copies the display setting `name` from one configuration to another.
-fn copy_setting(to: &mut Config, from: &Config, name: &str) {
-    match name {
-        "precision" => to.precision = from.precision,
-        "display" => to.display = from.display,
-        "exponent" => to.exponent = from.exponent,
-        "polar" => to.polar = from.polar,
-        "base" => to.base = from.base,
-        "units" => to.units = from.units,
-        _ => {}
-    }
-}
-
-/// The value of setting `name` as `:set` lists it (spec §3.9).
-fn setting_value(c: &Config, name: &str) -> String {
-    {
-        match name {
-            "precision" => c.precision.to_string(),
-            "display" => match c.display {
-                Display::Decimal => "decimal".to_owned(),
-                Display::Fraction => "fraction".to_owned(),
-            },
-            "exponent" => match c.exponent {
-                Exponent::E => "e".to_owned(),
-                Exponent::Power => "power".to_owned(),
-            },
-            "polar" => crate::settings::polar_word(c.polar).to_owned(),
-            "complex" => if c.complex { "on" } else { "off" }.to_owned(),
-            "base" => match c.base {
-                10 => "dec".to_owned(),
-                16 => "hex".to_owned(),
-                8 => "oct".to_owned(),
-                2 => "bin".to_owned(),
-                n => n.to_string(),
-            },
-            "units" => match c.units {
-                UnitDisplay::Written => "written".to_owned(),
-                UnitDisplay::Best => "best".to_owned(),
-                UnitDisplay::Base => "base".to_owned(),
-            },
-            "compare" => match c.compare {
-                Compare::Tolerant => "tolerant".to_owned(),
-                Compare::Strict => "strict".to_owned(),
-            },
-            "compare_digits" => c.compare_digits.to_string(),
-            "exact_bits" => c.exact_bits.to_string(),
-            "max_depth" => c.max_depth.to_string(),
-            "show_inputs" => if c.show_inputs { "on" } else { "off" }.to_owned(),
-            "timing" => if c.timing { "on" } else { "off" }.to_owned(),
-            _ => c
-                .seed
-                .map_or_else(|| "random".to_owned(), |s| s.to_string()),
-        }
-    }
 }

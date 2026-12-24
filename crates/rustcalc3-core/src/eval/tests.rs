@@ -176,8 +176,7 @@ fn recursion_limit_and_shortened_trace() {
     assert_eq!(lines[13], format!("{}^^^^^", " ".repeat(21)));
     assert_eq!(
         lines[14],
-        "  hint: check that the recursion stops; to allow deeper calls, :set max_depth, or \
-         --max-depth"
+        "  hint: check that the recursion stops; to allow deeper calls, :set call_depth"
     );
     assert_eq!(lines.len(), 15);
 }
@@ -207,7 +206,7 @@ fn deep_recursion_does_not_use_the_native_stack() {
     let out = run(
         &mut s,
         &[
-            ":set max_depth 10000",
+            ":set call_depth 10000",
             "#count $n = if($n == 0, 0, 1 + #count($n - 1))",
             "#count(9999)",
         ],
@@ -285,31 +284,31 @@ fn unset_is_all_or_nothing() {
 #[test]
 fn settings_change_results() {
     let mut s = session();
-    assert_eq!(run(&mut s, &[":set precision 4"]), "precision = 4");
+    assert_eq!(run(&mut s, &[":set precision 4"]), "display.precision = 4");
     assert_eq!(run(&mut s, &["pi"]), "[ π ] => π ≈ 3.142");
     assert_eq!(
-        run(&mut s, &[":set display fraction", "0.75"]),
+        run(&mut s, &[":set format fraction", "0.75"]),
         "[ 0.75 ] => 3/4"
     );
     // `_` separates digits, as in a number (spec §2.5.1).
     assert_eq!(
         run(&mut s, &[":set exact_bits 1_000_000"]),
-        "exact_bits = 1000000"
+        "limits.exact_bits = 1000000"
     );
     assert_eq!(
         run(&mut s, &[":set exact_bits 1_000_"])
             .lines()
             .next()
             .unwrap(),
-        "error: exact_bits must be a whole number, got `1_000_`"
+        "error: limits.exact_bits must be a whole number, got `1_000_`"
     );
-    assert_eq!(run(&mut s, &[":set exact_bits 1024"]), "exact_bits = 1024");
+    assert_eq!(
+        run(&mut s, &[":set exact_bits 1024"]),
+        "limits.exact_bits = 1024"
+    );
     assert!(run(&mut s, &["2^1024"]).starts_with("error: result would exceed 1024 bits"));
     let d = s.execute("2^1024").unwrap_err();
-    assert_eq!(
-        d.hints,
-        [":set exact_bits, or --exact-bits, to raise the limit"]
-    );
+    assert_eq!(d.hints, [":set exact_bits to raise the limit"]);
 }
 
 #[test]
@@ -353,7 +352,10 @@ fn interrupt_cancels_the_running_statement() {
 fn exponent_setting() {
     let mut s = session();
     assert_eq!(run(&mut s, &["1.5e-7"]), "[ 1.5e-7 ] => 1.5e-7");
-    assert_eq!(run(&mut s, &[":set exponent power"]), "exponent = power");
+    assert_eq!(
+        run(&mut s, &[":set exponent power"]),
+        "display.exponent = power"
+    );
     // The echo shows the input as written; the result follows the setting.
     assert_eq!(run(&mut s, &["1.5e-7"]), "[ 1.5e-7 ] => 1.5×10⁻⁷");
     assert_eq!(run(&mut s, &["2^100"]), "[ 2¹⁰⁰ ] => ≈ 1.2676506×10³⁰");
@@ -362,14 +364,14 @@ fn exponent_setting() {
     assert_eq!(run(&mut s, &["1/8"]), "[ 1 ÷ 8 ] => 0.125");
     assert_eq!(
         run(&mut s, &["2^100 with exponent e"]),
-        "[ 2¹⁰⁰ ] => ≈ 1.2676506e30\n  with: exponent e"
+        "[ 2¹⁰⁰ ] => ≈ 1.2676506e30\n  with: display.exponent e"
     );
     // `{ans}` follows it too.
     s.execute("2^1000").unwrap();
     assert_eq!(s.summary(10).ans.unwrap(), "1.07×10³⁰¹");
     assert_eq!(
         run(&mut s, &[":set exponent x"]).lines().next().unwrap(),
-        "error: exponent must be one of `e`, `power`, got `x`"
+        "error: display.exponent must be one of `e`, `power`, got `x`"
     );
 }
 
@@ -424,12 +426,12 @@ fn summary_for_a_prompt() {
     // 0 means no limit.
     assert_eq!(within(&mut s, "2/3", 0), "0.6666666667");
     // A fraction that fits is kept; one that does not is rounded.
-    s.execute(":set display fraction").unwrap();
+    s.execute(":set format fraction").unwrap();
     assert_eq!(within(&mut s, "2/3", 5), "2/3");
     assert_eq!(within(&mut s, "1/7 + 1/11", 5), "18/77");
     assert_eq!(within(&mut s, "1/7 + 1/111", 5), "0.152");
     // Another base: cut, since rounding would change the base.
-    s.execute(":set display decimal").unwrap();
+    s.execute(":set format decimal").unwrap();
     s.execute(":set base hex").unwrap();
     // The base prefix is always shown, and does not count.
     assert_eq!(within(&mut s, "255", 2), "0xff");
@@ -547,22 +549,100 @@ fn statement_results() {
 }
 
 /// `timing` (spec §5.12): a session setting that the program reads; `with` cannot change it.
+/// `:config`, `:get` and `:config reset` (spec §3.9): values, defaults and where each value
+/// came from.
+#[test]
+fn config_command() {
+    let mut s = Session::new(Config::default());
+    s.set_source(crate::Source::File {
+        name: "rc".into(),
+        line: 3,
+    });
+    s.execute(":set precision 4").unwrap();
+    s.set_source(crate::Source::Option);
+    s.execute(":config set display.base hex").unwrap();
+    s.set_source(crate::Source::Session);
+    s.execute(":set units written").unwrap();
+    let listing = run(&mut s, &[":config"]);
+    let lines: Vec<&str> = listing.lines().collect();
+    assert_eq!(
+        lines[0],
+        "display.precision      = 4         (default 10, from rc:3)"
+    );
+    assert_eq!(lines[1], "display.format         = decimal");
+    assert_eq!(
+        lines[4],
+        "display.base           = hex       (default dec, from option)"
+    );
+    // Set to the value it had: where, but no default.
+    assert_eq!(
+        lines[5],
+        "display.units          = written   (from session)"
+    );
+    assert_eq!(lines.len(), crate::SETTINGS.len());
+    // One setting: what it does, and the default even when unchanged.
+    assert_eq!(
+        run(&mut s, &[":get precision"]),
+        "display.precision = 4 (default 10, from rc:3)\n  significant digits in results; 1–1000"
+    );
+    assert_eq!(
+        run(&mut s, &[":config get compare"]),
+        "compute.compare = tolerant (the default)\n  \
+         what happens when a comparison cannot be decided; tolerant or strict"
+    );
+    // A namespace lists its settings.
+    assert_eq!(
+        run(&mut s, &[":get limits"]),
+        "limits.exact_bits = 65536\nlimits.call_depth = 256"
+    );
+    // Reset one, then all; the source goes with the value.
+    assert_eq!(
+        run(&mut s, &[":config reset precision"]),
+        "display.precision = 10"
+    );
+    assert_eq!(
+        run(&mut s, &[":get precision"]).lines().next().unwrap(),
+        "display.precision = 10 (the default)"
+    );
+    assert_eq!(
+        run(&mut s, &[":config reset"]),
+        "Every setting is back to its default"
+    );
+    assert!(!run(&mut s, &[":config"]).contains("from"));
+    // A seed set and reset: random again.
+    s.execute(":set seed 5").unwrap();
+    let a = run(&mut s, &["randi(1, 1000000)"]);
+    s.execute(":set seed 5").unwrap();
+    assert_eq!(run(&mut s, &["randi(1, 1000000)"]), a);
+    assert_eq!(
+        run(&mut s, &[":config reset seed"]),
+        "session.seed = random"
+    );
+    // `with` changes no source.
+    run(&mut s, &["pi with precision 3"]);
+    assert!(!run(&mut s, &[":config"]).contains("from"));
+}
+
 #[test]
 fn timing_setting() {
     let mut s = Session::new(Config::default());
     assert!(!s.config().timing);
-    assert_eq!(run(&mut s, &[":set timing on"]), "timing = on");
+    assert_eq!(run(&mut s, &[":set timing on"]), "session.timing = on");
     assert!(s.config().timing);
-    assert_eq!(run(&mut s, &[":set TIMING off"]), "timing = off");
+    assert_eq!(run(&mut s, &[":set TIMING off"]), "session.timing = off");
     assert!(!s.config().timing);
-    assert!(run(&mut s, &[":set"]).ends_with("show_inputs = off\ntiming = off"));
+    // Set back to its default, it still says where it was set.
+    let listing = run(&mut s, &[":set"]);
+    let last = listing.lines().last().unwrap();
+    assert!(last.starts_with("session.timing         = off "), "{last}");
+    assert!(last.ends_with("(from session)"), "{last}");
     assert_eq!(
         run(&mut s, &[":set timing maybe"]).lines().next().unwrap(),
-        "error: timing must be one of `on`, `off`, got `maybe`"
+        "error: session.timing must be one of `on`, `off`, got `maybe`"
     );
     assert_eq!(
         run(&mut s, &["1 with timing on"]).lines().next().unwrap(),
-        "error: `with` cannot change `timing`"
+        "error: `with` cannot change `session.timing`"
     );
 }
 
@@ -600,7 +680,7 @@ fn show_inputs() {
     );
     assert_eq!(
         run(&mut s, &[":set show_inputs"]).lines().next().unwrap(),
-        "error: `:set show_inputs` needs a value"
+        "error: `:set session.show_inputs` needs a value"
     );
 }
 
@@ -610,27 +690,27 @@ fn statement_settings() {
     let mut s = session();
     assert_eq!(
         run(&mut s, &["pi with precision 5"]),
-        "[ π ] => π ≈ 3.1416\n  with: precision 5"
+        "[ π ] => π ≈ 3.1416\n  with: display.precision 5"
     );
     // Afterwards the session's settings hold again, also after a failure.
     assert_eq!(run(&mut s, &["pi"]), "[ π ] => π ≈ 3.141592654");
     assert!(run(&mut s, &["1/0 with precision 3"]).starts_with("error: division by zero"));
     assert_eq!(
         run(&mut s, &[":set precision"]).lines().next(),
-        Some("error: `:set precision` needs a value")
+        Some("error: `:set display.precision` needs a value")
     );
     assert_eq!(run(&mut s, &["sqrt 2"]), "[ √(2) ] => √2 ≈ 1.414213562");
     // Several settings; names and values in any case; a comment; shown as `:set` lists them.
     assert_eq!(
         run(
             &mut s,
-            &["2/3 + 1/7 with DISPLAY Fraction, precision 3 // note"]
+            &["2/3 + 1/7 with FORMAT Fraction, precision 3 // note"]
         ),
-        "[ 2 ÷ 3 + 1 ÷ 7 ] => 17/21\n  with: display fraction"
+        "[ 2 ÷ 3 + 1 ÷ 7 ] => 17/21\n  with: display.format fraction"
     );
     assert_eq!(
         run(&mut s, &["255 with base 16"]),
-        "[ 255 ] => 0xff\n  with: base hex"
+        "[ 255 ] => 0xff\n  with: display.base hex"
     );
     // The value is kept: only this statement is shown with fewer digits.
     run(&mut s, &["$x = pi with precision 3"]);
@@ -638,17 +718,17 @@ fn statement_settings() {
     // After `where`, a block, or `to`.
     assert_eq!(
         run(&mut s, &["{ $a = 2; $a * pi } with precision 3"]),
-        "[ { $a = 2; $a × π } ] => 2π ≈ 6.28\n  with: precision 3"
+        "[ { $a = 2; $a × π } ] => 2π ≈ 6.28\n  with: display.precision 3"
     );
     assert_eq!(
         run(&mut s, &["pi * $a where $a = 1 with precision 2"]),
-        "[ π × $a where $a = 1 ] => π ≈ 3.1\n  with: precision 2"
+        "[ π × $a where $a = 1 ] => π ≈ 3.1\n  with: display.precision 2"
     );
     // Errors.
     let first = |s: &mut Session, input: &str| run(s, &[input]).lines().next().unwrap().to_owned();
     assert_eq!(
         first(&mut s, "pi with seed 3"),
-        "error: `with` cannot change `seed`"
+        "error: `with` cannot change `session.seed`"
     );
     assert_eq!(
         first(&mut s, "pi with precison 5"),
@@ -656,7 +736,7 @@ fn statement_settings() {
     );
     assert_eq!(
         first(&mut s, "pi with precision 0"),
-        "error: precision must be between 1 and 1000, got 0"
+        "error: display.precision must be between 1 and 1000, got 0"
     );
     assert_eq!(
         first(&mut s, "pi with precision 5,"),
@@ -691,7 +771,7 @@ fn complex_arithmetic() {
     assert_eq!(value(&["(1 + i) * (1 - i) + 1"]), "3");
     assert_eq!(value(&["i * pi"]), "π i ≈ 3.141592654i");
     assert_eq!(value(&["3/4 i"]), "0.75i");
-    assert_eq!(value(&["3/4 i with display fraction"]), "3/4 i");
+    assert_eq!(value(&["3/4 i with format fraction"]), "3/4 i");
     assert_eq!(value(&["1e-20 i"]), "1e-20 i");
     assert_eq!(value(&["i == i"]), "1");
     assert_eq!(value(&["1 + i != 1 - i"]), "1");
@@ -755,7 +835,7 @@ fn complex_mode() {
     );
     // log 0 has no complex value either.
     assert!(!run(&mut s, &["ln 0 with complex on"]).contains("hint"));
-    assert_eq!(run(&mut s, &[":set complex on"]), "complex = on");
+    assert_eq!(run(&mut s, &[":set complex on"]), "compute.complex = on");
     assert_eq!(
         run(&mut s, &["sqrt(-2)"]),
         "[ √(-2) ] => √2 i ≈ 1.414213562i"
@@ -771,7 +851,7 @@ fn complex_mode() {
     assert_eq!(
         run(&mut s, &[":set"])
             .lines()
-            .filter(|l| l.starts_with("complex"))
+            .filter(|l| l.starts_with("compute.complex"))
             .count(),
         1
     );
@@ -780,7 +860,7 @@ fn complex_mode() {
 #[test]
 fn complex_display() {
     let mut s = session();
-    assert_eq!(run(&mut s, &[":set polar angle"]), "polar = angle");
+    assert_eq!(run(&mut s, &[":set polar angle"]), "display.polar = angle");
     assert_eq!(value_in(&mut s, "-1 - i"), "√2∠-135° ≈ 1.414213562∠-135°");
     assert_eq!(value_in(&mut s, "2i"), "2∠90°");
     // Real numbers are not changed.
@@ -843,30 +923,30 @@ fn statement_settings_that_made_a_difference() {
     };
     for (statement, shown) in [
         // Display settings: the text would differ.
-        ("pi with precision 3", "precision 3"),
+        ("pi with precision 3", "display.precision 3"),
         ("pi with precision 10", ""),
         ("1/2 with precision 3", ""),
-        ("1/3 with precision 3, polar angle", "precision 3"),
-        ("255 with base hex", "base hex"),
+        ("1/3 with precision 3, polar angle", "display.precision 3"),
+        ("255 with base hex", "display.base hex"),
         ("0xff with base hex", ""),
-        ("1.5e-7 with exponent power", "exponent power"),
+        ("1.5e-7 with exponent power", "display.exponent power"),
         ("2 with exponent power", ""),
-        ("2/3 with display fraction", "display fraction"),
-        ("1000 m with units best", "units best"),
+        ("2/3 with format fraction", "display.format fraction"),
+        ("1000 m with units best", "display.units best"),
         ("1 m with units best", ""),
-        ("3 + 4i with polar exp", "polar exp"),
+        ("3 + 4i with polar exp", "display.polar exp"),
         // The last value holds, and a value equal to the session's is left out.
         ("pi with precision 3, precision 10", ""),
         // Computation settings: a decision would have gone the other way.
-        ("sqrt(-4) with complex on", "complex on"),
+        ("sqrt(-4) with complex on", "compute.complex on"),
         ("pi with complex on", ""),
-        ("#d(300) with max_depth 1000", "max_depth 1000"),
-        ("#d(10) with max_depth 1000", ""),
-        ("2^70000 with exact_bits 100000", "exact_bits 100000"),
+        ("#d(300) with call_depth 1000", "limits.call_depth 1000"),
+        ("#d(10) with call_depth 1000", ""),
+        ("2^70000 with exact_bits 100000", "limits.exact_bits 100000"),
         ("2^100 with exact_bits 100000", ""),
         (
             "sin(1)^2 + cos(1)^2 == 1 with compare_digits 20",
-            "compare_digits 20",
+            "compute.compare_digits 20",
         ),
         ("sqrt 2 > 1 with compare_digits 20", ""),
         ("1 + 1 == 2 with compare strict", ""),
@@ -875,16 +955,16 @@ fn statement_settings_that_made_a_difference() {
         // also made a difference, since the session's tolerant setting would have decided.
         (
             "pi + 1e-80 > pi with compare_digits 60",
-            "compare_digits 60",
+            "compute.compare_digits 60",
         ),
         ("pi + 1e-80 > pi with compare_digits 200", ""),
         (
             "pi + 1e-300 > pi with compare_digits 500",
-            "compare_digits 500",
+            "compute.compare_digits 500",
         ),
         (
             "pi + 1e-300 > pi with compare strict, compare_digits 500",
-            "compare strict, compare_digits 500",
+            "compute.compare strict, compute.compare_digits 500",
         ),
     ] {
         assert_eq!(with(&mut s, statement), shown, "{statement}");

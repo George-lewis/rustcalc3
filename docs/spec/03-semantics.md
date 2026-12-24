@@ -147,11 +147,11 @@ So **a value shown without `≈` is exactly the value shown.**
 
 A form shown this way is valid input, and it reads back as the same value.
 
-**Fraction display.** With `:set display fraction` (§3.9), a rational that is not an integer is
+**Fraction display.** With `:set format fraction` (§3.9), a rational that is not an integer is
 shown as `p/q`, and an integer is shown in full, without `≈`: `1/3`, `-7/2`, all 310 digits of
 `171!`. Forms and computed reals are unchanged.
 
-| Value | Shown (*P* = 10, `display decimal`) |
+| Value | Shown (*P* = 10, `format decimal`) |
 |---|---|
 | 14 | `14` |
 | 0.1 + 0.2 | `0.3` |
@@ -206,7 +206,7 @@ output base. When it is not `dec`:
 
 ```
 > :set base hex
-[ :set base hex ] => base = hex
+[ :set base hex ] => display.base = hex
 > 255
 [ 255 ] => 0xff
 > 10 + 0x10
@@ -216,7 +216,7 @@ output base. When it is not `dec`:
 > 3 m
 [ 3 m ] => 3 m
 > :set base 7
-[ :set base 7 ] => base = 7
+[ :set base 7 ] => display.base = 7
 > 255
 [ 255 ] => 7'513
 ```
@@ -625,7 +625,7 @@ Problems with commands are reported as *unknown command* (with a "did you mean" 
 > :unset $a
 [ :unset $a ] => Removed $a
 > :set precision 4
-[ :set precision 4 ] => precision = 4
+[ :set precision 4 ] => display.precision = 4
 > pi
 [ π ] => π ≈ 3.142
 > :frobnicate
@@ -722,9 +722,9 @@ error: sqrt needs a non-negative argument, got -4
   hint: :set complex on, or with complex on, for a complex result
 > sqrt(-4) with complex on
 [ √(-4) ] => 2i
-  with: complex on
+  with: compute.complex on
 > :set complex on
-[ :set complex on ] => complex = on
+[ :set complex on ] => compute.complex = on
 > (-8)^(1/3)
 [ (-8)^(1 ÷ 3) ] => 1 + √3 i ≈ 1 + 1.732050808i
 > e^(i pi)
@@ -764,8 +764,8 @@ error: sqrt needs a non-negative argument, got -4
 [ (3 + 4i) ohm ] => (3 + 4i) Ω
 > 1 + i with polar angle
 [ 1 + i ] => √2∠45° ≈ 1.414213562∠45°
-  with: polar angle
+  with: display.polar angle
 > 1 + i with polar exp
 [ 1 + i ] => √2 e^(π/4 i) ≈ 1.414213562 e^(0.7853981634i)
-  with: polar exp
+  with: display.polar exp
 ```

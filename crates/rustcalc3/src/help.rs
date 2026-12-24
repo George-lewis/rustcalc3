@@ -255,7 +255,14 @@ pub(crate) fn help() -> Help {
                 rows: rows(RowKind::Command, COMMANDS),
             },
         ],
-        outro: format!("Settings: {}.", rustcalc3_core::SETTING_NAMES.join(", ")),
+        outro: format!(
+            "Settings (:config lists them): {}.",
+            rustcalc3_core::SETTINGS
+                .iter()
+                .map(rustcalc3_core::SettingInfo::short)
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
     }
 }
 

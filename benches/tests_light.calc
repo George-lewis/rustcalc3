@@ -71,7 +71,7 @@ $t^2 where $t = 3
 #inner $x = 1/$x
 #outer $y = 2 + #inner($y - 1)
 #outer(1)
-:set max_depth 10000
+:set call_depth 10000
 #count $n = if($n == 0, 0, 1 + #count($n - 1))
 #count(9999)
 #count(10000)
@@ -117,12 +117,12 @@ No functions
 :reset
 Reset
 No variables
-precision = 4
+display.precision = 4
 pi
-:set display fraction
+:set format fraction
 0.75
 :set exact_bits 1024
-exact_bits = 1024
+limits.exact_bits = 1024
 2^1024
 :set exact_bits, or --exact-bits, to raise the limit
 :set compare strict
@@ -134,7 +134,7 @@ $x
 #f(3)
 1.5e-7
 :set exponent power
-exponent = power
+display.exponent = power
 2^100
 2e20 m
 1/8
@@ -180,7 +180,7 @@ exponent = power
 18/77
 1/7 + 1/111
 0.152
-:set display decimal
+:set format decimal
 :set base hex
 0xff
 2^64
@@ -290,7 +290,7 @@ i * pi
 π i ≈ 3.141592654i
 3/4 i
 0.75i
-3/4 i with display fraction
+3/4 i with format fraction
 1e-20 i
 i == i
 1 + i != 1 - i
@@ -342,7 +342,7 @@ hint: :set complex on, or with complex on, for a complex result
 ln 0 with complex on
 hint
 :set complex on
-complex = on
+compute.complex = on
 sqrt(-2)
 log(-100)
 ≈ 2 + 1.364376354i
@@ -352,7 +352,7 @@ acos 2
 :set
 complex
 :set polar angle
-polar = angle
+display.polar = angle
 -1 - i
 √2∠-135° ≈ 1.414213562∠-135°
 2∠90°
@@ -396,7 +396,7 @@ base hex
 1.5e-7 with exponent power
 exponent power
 2 with exponent power
-2/3 with display fraction
+2/3 with format fraction
 display fraction
 1000 m with units best
 units best
@@ -407,9 +407,9 @@ pi with precision 3, precision 10
 sqrt(-4) with complex on
 complex on
 pi with complex on
-#d(300) with max_depth 1000
+#d(300) with call_depth 1000
 max_depth 1000
-#d(10) with max_depth 1000
+#d(10) with call_depth 1000
 2^70000 with exact_bits 100000
 exact_bits 100000
 2^100 with exact_bits 100000
@@ -535,7 +535,7 @@ sin(30°)
 1 B to base
 8 bit
 :set units best
-units = best
+display.units = best
 5 km + 300 m
 5 km to m
 :set units base

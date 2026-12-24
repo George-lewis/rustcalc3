@@ -438,15 +438,15 @@ are as before, also when the statement fails.
 ```
 > pi with precision 5
 [ π ] => π ≈ 3.1416
-  with: precision 5
+  with: display.precision 5
 > pi
 [ π ] => π ≈ 3.141592654
 > 2^100 with precision 3, exponent power
 [ 2¹⁰⁰ ] => ≈ 1.27×10³⁰
-  with: precision 3, exponent power
-> 2/3 + 1/7 with display fraction, precision 3
+  with: display.precision 3, display.exponent power
+> 2/3 + 1/7 with format fraction, precision 3
 [ 2 ÷ 3 + 1 ÷ 7 ] => 17/21
-  with: display fraction
+  with: display.format fraction
 > pi with complex on
 [ π ] => π ≈ 3.141592654
 ```
@@ -463,8 +463,8 @@ are as before, also when the statement fails.
   brackets or a block is an *unexpected token* error, with a hint. `with` at the start of a
   statement, or after a function definition, is an *unexpected token* error too.
 - The echo leaves out the `with` clause. The settings are shown on their own line below the
-  result, indented by two spaces, after `with:` and as `:set` lists them: `with: base hex`,
-  `with: display fraction, precision 3` (§5.6). The line comes before any `inputs:` line.
+  result, indented by two spaces, after `with:` and as `:set` lists them: `with: display.base hex`,
+  `with: display.format fraction, display.precision 3` (§5.6). The line comes before any `inputs:` line.
 - **Only the settings that made a difference are shown**, in the order written, each name once
   with its last value. A setting is left out if the session already has that value, or if the
   result would be the same with the session's value:

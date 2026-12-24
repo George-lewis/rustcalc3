@@ -14,7 +14,9 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use rustcalc3_core::Outcome;
-use rustcalc3_core::text::{format_command, format_diagnostic, format_note, format_outcome};
+use rustcalc3_core::text::{
+    command_output, format_command, format_diagnostic, format_note, format_outcome,
+};
 use rustcalc3_core::{Config, Session, echo, unknown_command};
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -169,9 +171,11 @@ fn run(transcript: &Transcript) -> Option<String> {
     });
     for step in &transcript.steps {
         // stdout, then the note that the CLI prints on stderr (spec §6.4).
-        let actual = match session.execute(&step.input) {
+        let result = session.execute(&step.input);
+        let output = result.as_ref().ok().and_then(command_output);
+        let actual = match result {
             // A command is shown before its output, as in the REPL (spec §5.6).
-            Ok(Outcome::Message(text)) => format_command(&step.input, &text),
+            Ok(_) if output.is_some() => format_command(&step.input, &output.unwrap_or_default()),
             // The session passes other commands to the program; one it does not know is an
             // unknown command (spec §3.9).
             Ok(Outcome::Command {

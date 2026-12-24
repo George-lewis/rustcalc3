@@ -167,6 +167,38 @@ impl Painter {
         format!("[ {}{rest}", self.theme.paint(Part::Command, command))
     }
 
+    /// The output of a command (spec §3.9): a message, or a list of settings whose changed
+    /// values are in the result colour and whose notes are in the hint colour. `None` for
+    /// other outcomes.
+    pub(crate) fn command_output(self, outcome: &Outcome) -> Option<String> {
+        let Outcome::Settings { entries, brief } = outcome else {
+            return rustcalc3_core::text::command_output(outcome);
+        };
+        let lines = rustcalc3_core::text::settings_lines(entries, *brief);
+        if !self.out {
+            return rustcalc3_core::text::command_output(outcome);
+        }
+        let t = self.theme;
+        let text = lines
+            .iter()
+            .map(|line| {
+                let value = if line.changed {
+                    t.paint(Part::Result, &line.value)
+                } else {
+                    line.value.clone()
+                };
+                let mut out = format!("{} = {value}{}", line.name, t.paint(Part::Hint, &line.note));
+                if let Some(about) = &line.about {
+                    out.push_str("\n  ");
+                    out.push_str(&t.paint(Part::Hint, about));
+                }
+                out
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        Some(text)
+    }
+
     /// Only the value of an expression or assignment, for one-shot and script mode.
     pub(crate) fn value(self, value: &str) -> String {
         if self.out {

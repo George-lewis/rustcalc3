@@ -171,7 +171,7 @@ impl Args {
                 DisplayArg::Decimal => "decimal",
                 DisplayArg::Fraction => "fraction",
             };
-            settings.push(format!(":set display {mode}"));
+            settings.push(format!(":set format {mode}"));
         }
         if let Some(e) = self.exponent {
             let mode = match e {
@@ -219,7 +219,7 @@ impl Args {
             settings.push(format!(":set exact_bits {n}"));
         }
         if let Some(n) = self.max_depth {
-            settings.push(format!(":set max_depth {n}"));
+            settings.push(format!(":set call_depth {n}"));
         }
         if let Some(seed) = self.seed {
             settings.push(format!(":set seed {seed}"));
