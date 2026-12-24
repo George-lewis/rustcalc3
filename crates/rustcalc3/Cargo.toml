@@ -12,7 +12,7 @@ ctrlc = "3.5.4"
 directories = "6.0.0"
 jiff = "1"
 lexopt = "0.3.2"
-rustcalc3-core = { path = "../rustcalc3-core", version = "0.2.2" }
+rustcalc3-core = { path = "../rustcalc3-core", version = "0.3.0" }
 rustyline = "19.0.0"
 toml = { version = "1.2.3", default-features = false, features = ["std", "parse", "serde"] }
 unicode-width = "0.2.3"
