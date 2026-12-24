@@ -649,11 +649,21 @@ fn config_command() {
     assert_eq!(run(&mut s, &["randi(1, 1000000)"]), a);
     assert_eq!(
         run(&mut s, &[":config reset seed"]),
-        "session.seed = random"
+        "session.seed = \"random\""
     );
     // `with` changes no source.
     run(&mut s, &["pi with precision 3"]);
     assert!(!run(&mut s, &[":config"]).contains("from"));
+    // `random` is a value that can be set.
+    s.execute(":set seed 5").unwrap();
+    assert_eq!(
+        run(&mut s, &[":set seed random"]),
+        "session.seed = \"random\""
+    );
+    assert_eq!(
+        run(&mut s, &[":get seed"]).lines().next(),
+        Some("session.seed = \"random\" (the default, from session)")
+    );
 }
 
 #[test]

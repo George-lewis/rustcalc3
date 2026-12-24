@@ -570,7 +570,8 @@ The text for an empty list is `No variables` or `No functions`.
 ## 3.8 Randomness
 
 - Each session has one random number generator. By default it is seeded from OS entropy. The CLI
-  can set a fixed seed (`--seed N`, §5).
+  can set a fixed seed (`--seed N`, §5), and `:set seed N` sets one in a session; `:set seed random`
+  seeds it from OS entropy again.
 - With a fixed seed, the same statements MUST give the same results, within one version of
   rustcalc3. The algorithm is not part of the spec and can change between versions.
 
@@ -672,7 +673,7 @@ of them. An unknown name is an *invalid argument* error, with a hint for a close
 | `limits.real_depth` | [100, 10000000] | 10000 | how deeply the operations of a computed real may nest (§3.1) |
 | `limits.work_digits` | [100, 10000000] | 78913 | the most digits one step of computing a real may work with (§3.1) |
 | `limits.written_digits` | [1000, 100000000] | 5050446 | the most digits a computed real may need when written out exactly (§3.1) |
-| `session.seed` | [0, 18446744073709551615] | random | seeds the random number generator again (§3.8) |
+| `session.seed` | `random` or [0, 18446744073709551615] | `random` | seeds the random number generator again (§3.8); `random` seeds it from OS entropy |
 | `session.show_inputs` | `on`, `off` | `off` | show the values that a result read from the session (§5.6). The REPL turns it on (§5.3) |
 | `session.timing` | `on`, `off` | `off` | show how long each expression and assignment took (§5.12). The session keeps the setting; the program measures and shows the time |
 
@@ -701,8 +702,7 @@ statement typed in the REPL or given in one-shot mode.
 
 A value is a number, written as it is, or a word, written in quotes: `display.base = "hex"`,
 `compute.complex = "on"`, `repl.theme = "default"`. `:set` and `with` take a word with or without
-the quotes. `session.seed` shows `random`, without quotes, if no seed was set: it is not a value
-that can be set. The values a setting takes are written the same way, with a range of numbers
+the quotes. The values a setting takes are written the same way, with a range of numbers
 as a closed interval: `[1, 1000]`.
 
 `:get NAME` shows one setting on one line, with a note: `(default D, from SOURCE)`,

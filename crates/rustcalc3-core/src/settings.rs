@@ -19,7 +19,8 @@ pub(crate) enum Setting {
     Compare(Compare),
     CompareDigits(u32),
     Limit(Limit, u32),
-    Seed(u64),
+    /// A seed, or `None` for `random`: a new seed each time.
+    Seed(Option<u64>),
     ShowInputs(bool),
     Timing(bool),
 }
@@ -136,8 +137,8 @@ pub const SETTINGS: &[SettingInfo] = &[
     },
     SettingInfo {
         name: "session.seed",
-        values: "[0, 18446744073709551615]",
-        about: "the seed of randi and randf; random if not set",
+        values: "\"random\" or [0, 18446744073709551615]",
+        about: "the seed of randi and randf; random takes a new seed from the system",
     },
     SettingInfo {
         name: "session.show_inputs",
@@ -424,7 +425,10 @@ impl Setting {
             Setting::Compare(Compare::Strict) => ("compute.compare", "strict".to_owned()),
             Setting::CompareDigits(n) => ("compute.compare_digits", n.to_string()),
             Setting::Limit(l, n) => (l.name(), n.to_string()),
-            Setting::Seed(s) => ("session.seed", s.to_string()),
+            Setting::Seed(s) => (
+                "session.seed",
+                s.map_or_else(|| "random".to_owned(), |s| s.to_string()),
+            ),
             Setting::ShowInputs(on) => ("session.show_inputs", on_off(on)),
             Setting::Timing(on) => ("session.timing", on_off(on)),
         }
@@ -432,8 +436,7 @@ impl Setting {
 }
 
 /// The value of the setting with full name `name` in `c`, as `:config` lists it (spec §3.9):
-/// a number, or a word in quotes (`"on"`, `"hex"`). An unset seed is `random`, without quotes,
-/// since it is not a value that can be set.
+/// a number, or a word in quotes (`"on"`, `"hex"`, `"random"`).
 pub(crate) fn value(c: &crate::Config, name: &str) -> String {
     let word = |w: &str| format!("\"{w}\"");
     match name {
@@ -467,9 +470,7 @@ pub(crate) fn value(c: &crate::Config, name: &str) -> String {
         name if name.starts_with("limits.") => {
             Limit::named(name).map_or_else(String::new, |l| c.limits.get(l).to_string())
         }
-        _ => c
-            .seed
-            .map_or_else(|| "random".to_owned(), |s| s.to_string()),
+        _ => c.seed.map_or_else(|| word("random"), |s| s.to_string()),
     }
 }
 

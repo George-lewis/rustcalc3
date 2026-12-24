@@ -697,8 +697,8 @@ impl State {
                 limit.name()
             }
             Setting::Seed(s) => {
-                c.seed = Some(s);
-                self.rng = Rng::new(Some(s));
+                c.seed = s;
+                self.rng = Rng::new(s);
                 "session.seed"
             }
             Setting::ShowInputs(on) => {

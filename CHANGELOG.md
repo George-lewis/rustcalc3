@@ -11,6 +11,8 @@ before 1.0, a minor version can change behaviour.
   `compute.complex = "on"`, `repl.theme = "default"`. The note for the built-in theme read
   `(default default, ...)`. `:set` and `with` take a word with or without the quotes.
 - The values a setting takes show a range as a closed interval: `[1, 1000]`, not `1–1000`.
+- `random` is a value of `session.seed`: `:set seed random` seeds the random number generator
+  from OS entropy again, as at the start.
 
 ## 0.3.0 - 2026-12-24
 

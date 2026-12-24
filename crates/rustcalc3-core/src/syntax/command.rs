@@ -547,7 +547,8 @@ fn set(
             _ => return Err(not_a_base(name, value)),
         },
         "compare_digits" => Setting::CompareDigits(narrow(number(settings::COMPARE_DIGITS)?)),
-        "seed" => Setting::Seed(number(settings::SEED)?),
+        "seed" if word == "random" => Setting::Seed(None),
+        "seed" => Setting::Seed(Some(number(settings::SEED)?)),
         _ => {
             let limit = settings::Limit::named(info.name)
                 .unwrap_or_else(|| unreachable!("every other setting is a limit"));
@@ -658,7 +659,18 @@ mod tests {
                 100_000_000
             )))
         );
-        assert_eq!(parse(":set seed 0"), Ok(Command::Set(Setting::Seed(0))));
+        assert_eq!(
+            parse(":set seed 0"),
+            Ok(Command::Set(Setting::Seed(Some(0))))
+        );
+        assert_eq!(
+            parse(":set seed random"),
+            Ok(Command::Set(Setting::Seed(None)))
+        );
+        assert_eq!(
+            parse(":set seed \"random\""),
+            Ok(Command::Set(Setting::Seed(None)))
+        );
         // A word may be in quotes, as `:config` shows it.
         assert_eq!(
             parse(":set complex \"on\""),
