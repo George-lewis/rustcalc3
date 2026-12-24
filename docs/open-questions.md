@@ -12,7 +12,8 @@ Settled so far: Q1–Q15 ([0001](decisions/0001-initial-language-decisions.md)),
 ([0010](decisions/0010-complex-numbers.md)).
 
 Open: Q24 (lists), Q25 (solving equations), Q26 (functions as values), Q27 (vectors and
-matrices), Q28 (a NumPy-style API), Q30 (money and currencies) and Q31 (plotting). Q25 and Q27
+matrices), Q28 (a NumPy-style API), Q30 (money and currencies), Q31 (plotting) and Q32
+(expressions as setting values). Q25 and Q27
 build on Q24, and Q28 on Q27; Q26 is optional for all of them. Q31 shares its syntax and much of
 its core work with Q25. Q30 stands alone. Complex numbers (§3.10)
 exist; complex roots of polynomials and complex eigenvalues (Q27.9) still need a root finder for
@@ -1074,3 +1075,32 @@ Two limits:
 9. **Reliable plotting** in the first version, or point samples first (recommended).
 10. **Range of `y`:** the whole range of the samples, or clipped to leave out poles (recommended:
    clip to the central range of the finite samples, and mark clipped columns).
+
+## Q32. Expressions as setting values
+
+### 32.1 The question
+
+Should `:set` and `with` take an expression where a setting needs a whole number, as
+`:set exact_bits 2^20` or `:set precision $p`? Today the value must be written as digits, with
+`_` separators allowed (`1_000_000`).
+
+### 32.2 Proposal
+
+- **Only the numeric settings:** `precision`, `exact_bits`, `compare_digits`, `max_depth`, `seed`
+  and `base N`. Word values (`hex`, `fraction`, `on`) stay words, so `:set base hex` never reads
+  a name.
+- **The value must be an exact whole number in range.** `1/3`, `sqrt 2` and `5 m` are
+  *invalid argument* errors: "precision must be a whole number, got 1/3".
+- **Variables work**, and the expression does not change `$ans` or the earlier results:
+  commands never do (§3.9).
+- **`with`:** a comma inside brackets, as in `max(10, 20)`, must not end the setting.
+- **Errors** inside the expression point into the command line, with spans shifted to it.
+- **Options** keep plain numbers: they are read before the session exists, and an expression
+  would need quoting in the shell.
+
+### 32.3 Difficulty
+
+Small: the session already evaluates expressions, and commands already have spans. The comma
+rule of `with` is the only new parsing. About an hour or two with the spec and tests.
+
+**Recommendation:** do it when it is wanted; nothing depends on it.
