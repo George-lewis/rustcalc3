@@ -278,14 +278,15 @@ fn set(args: &[Arg], end: Span, by: &str) -> Result<Command, Diagnostic> {
                 value.span,
             )
         };
-        if value.text.is_empty() || !value.text.chars().all(|c| c.is_ascii_digit()) {
+        // `_` separates digits, as in a number (spec §2.2): `1_000_000`.
+        let Some(digits) = crate::text::without_separators(&value.text) else {
             return Err(Diagnostic::new(
                 Kind::InvalidArgument,
                 format!("{name} must be a whole number, got `{}`", value.text),
                 value.span,
             ));
-        }
-        let n: u64 = value.text.parse().map_err(|_| out_of_range())?;
+        };
+        let n: u64 = digits.parse().map_err(|_| out_of_range())?;
         if (lo..=hi).contains(&n) {
             Ok(n)
         } else {

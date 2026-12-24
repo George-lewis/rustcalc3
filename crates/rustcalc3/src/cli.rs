@@ -596,7 +596,11 @@ where
     T: std::str::FromStr + PartialOrd + std::fmt::Display + Copy,
     T::Err: std::fmt::Display,
 {
-    let n: T = value
+    // `_` separates digits, as in a number (spec §2.2): `--exact-bits 1_000_000`.
+    let digits = rustcalc3_core::text::without_separators(value);
+    let n: T = digits
+        .as_deref()
+        .unwrap_or(value)
         .parse()
         .map_err(|e: T::Err| invalid(name, value, &e.to_string()))?;
     if n < low || n > high {
@@ -766,6 +770,13 @@ mod tests {
             run(&["--seed", "18446744073709551615"]).unwrap().seed,
             Some(u64::MAX)
         );
+        // `_` separates digits, as in a number.
+        assert_eq!(
+            run(&["--exact-bits", "1_000_000"]).unwrap().exact_bits,
+            Some(1_000_000)
+        );
+        let e = run(&["--exact-bits", "1__000"]).unwrap_err();
+        assert!(e.contains("invalid value '1__000'"), "{e}");
     }
 
     #[test]

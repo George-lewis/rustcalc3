@@ -7,6 +7,20 @@ use crate::{Diagnostic, Outcome, Span};
 use std::fmt::Write as _;
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
+/// `text` without its `_` digit separators, if it is decimal digits with each `_` between two
+/// digits, as in a number (spec §2.2): `1_000_000` is `1000000`. Otherwise `None`. For
+/// whole-number arguments: of commands (spec §2.5.1) and of options (spec §5.2).
+#[must_use]
+pub fn without_separators(text: &str) -> Option<String> {
+    let bytes = text.as_bytes();
+    let digit = |i: usize| bytes.get(i).is_some_and(u8::is_ascii_digit);
+    let ok = !text.is_empty()
+        && bytes.iter().enumerate().all(|(i, &b)| {
+            b.is_ascii_digit() || (b == b'_' && i > 0 && digit(i - 1) && digit(i + 1))
+        });
+    ok.then(|| text.replace('_', ""))
+}
+
 /// The text printed for a successful statement (spec §5.6), without a trailing newline. Empty
 /// for [`Outcome::Empty`] and [`Outcome::Command`]. A note goes elsewhere: see [`format_note`].
 #[must_use]
@@ -183,6 +197,20 @@ fn push_source(out: &mut String, label: &str, source: &str, span: Span) {
 /// The display width of a character; control characters and combining marks count as 0.
 fn char_width(c: char) -> usize {
     UnicodeWidthChar::width(c).unwrap_or(0)
+}
+
+#[cfg(test)]
+mod separator_tests {
+    use super::without_separators;
+
+    #[test]
+    fn separators_only_between_digits() {
+        assert_eq!(without_separators("1_000_000").as_deref(), Some("1000000"));
+        assert_eq!(without_separators("42").as_deref(), Some("42"));
+        for bad in ["", "_1", "1_", "1__0", "1_a", "-1", "1.5", "_"] {
+            assert_eq!(without_separators(bad), None, "{bad}");
+        }
+    }
 }
 
 #[cfg(test)]

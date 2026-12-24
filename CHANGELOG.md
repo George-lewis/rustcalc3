@@ -5,6 +5,11 @@ before 1.0, a minor version can change behaviour.
 
 ## Unreleased
 
+### Fixed
+
+- Whole numbers in commands and options take `_` separators, as numbers in statements do:
+  `:set exact_bits 1_000_000` and `--exact-bits 1_000_000` work.
+
 ### Added
 
 - Timing. `:time STATEMENT` runs a statement and shows how long it took. `:set timing on`, or

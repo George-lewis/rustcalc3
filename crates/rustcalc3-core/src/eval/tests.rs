@@ -291,6 +291,18 @@ fn settings_change_results() {
         run(&mut s, &[":set display fraction", "0.75"]),
         "[ 0.75 ] => 3/4"
     );
+    // `_` separates digits, as in a number (spec §2.5.1).
+    assert_eq!(
+        run(&mut s, &[":set exact_bits 1_000_000"]),
+        "exact_bits = 1000000"
+    );
+    assert_eq!(
+        run(&mut s, &[":set exact_bits 1_000_"])
+            .lines()
+            .next()
+            .unwrap(),
+        "error: exact_bits must be a whole number, got `1_000_`"
+    );
     assert_eq!(run(&mut s, &[":set exact_bits 1024"]), "exact_bits = 1024");
     assert!(run(&mut s, &["2^1024"]).starts_with("error: result would exceed 1024 bits"));
     let d = s.execute("2^1024").unwrap_err();

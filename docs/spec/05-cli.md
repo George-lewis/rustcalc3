@@ -46,7 +46,9 @@ rustcalc3 [OPTIONS] [EXPRESSION…]
 | `-h, --help` | Print help and exit 0. |
 | `-V, --version` | Print the version and exit 0. |
 
-An invalid option or value is a usage error: a message on stderr, then exit code 2.
+A number given to an option may have `_` separators between digits, as in a statement
+(§2.2): `--exact-bits 1_000_000`. An invalid option or value is a usage error: a message on
+stderr, then exit code 2.
 
 Every setting of §3.9 has an option, with the same values: `--precision`, `--display`,
 `--exponent`, `--polar`, `--base`, `--units`, `--complex`, `--compare` (or `--strict`),
