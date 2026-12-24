@@ -1155,14 +1155,15 @@ rule of `with` is the only new parsing. About an hour or two with the spec and t
   and every unknown namespace passed on. It is simpler, but loses short names, hints across
   both sets and clash checks.
 
-### 33.2 Open: the name clash with the config file
+### 33.2 The name clash with the config file (settled)
 
-"Config file" already means `config.toml` (theme, prompts), and the README says calculator
-settings belong in the RC file. Options:
+"Config file" already means `config.toml` (theme, prompts). **The command is `:config`, and it
+shows both:** the calculator settings, and the front end's own settings through the
+registration above. The CLI's appear as `repl.theme` and `repl.prompt`, with the source
+`config file`. `repl.prompt` can change live; `repl.theme` is read-only at first, since output
+colours are fixed at startup. The README's note that calculator settings go in the RC file, not
+the config file, stays true: `config.toml` holds only the front end's settings.
 
-- **(a) `:config` shows both,** through the registration above. Config-file entries appear as
-  `repl.theme` and `repl.prompt`, source `config file`. `repl.prompt` can change live;
-  `repl.theme` is read-only at first, since output colours are fixed at startup. With
-  registration, (a) costs about the same as (b), and it is the shape a GUI needs.
-- **(b) Call the command `:settings`** and leave "config" for the file.
-- Ruled out: merging calculator settings into `config.toml`, and renaming the file.
+Considered and not chosen: naming the command `:settings` (no clash, but the theme and prompt
+would not be visible from inside the calculator), merging calculator settings into
+`config.toml`, and renaming the file.
