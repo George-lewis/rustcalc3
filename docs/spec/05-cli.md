@@ -352,7 +352,7 @@ with `--theme`.
 [ :set prompt "[{n}] > " ] => repl.prompt = "[{n}] > "
 [2] > :get repl
 [ :get repl ]
-  repl.theme               = default
+  repl.theme               = "default"
   repl.prompt              = "[{n}] > "  (differs, from session)
   repl.continuation_prompt = "{@paren}{depth}...{reset} {@keyword}❯{reset} "
 ```

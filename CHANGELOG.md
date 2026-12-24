@@ -3,6 +3,13 @@
 All notable changes to rustcalc3. Versions follow [Semantic Versioning](https://semver.org/);
 before 1.0, a minor version can change behaviour.
 
+## Unreleased
+
+### Fixed
+
+- `repl.theme` values are quoted in settings lists, like the prompts. The note for the
+  built-in theme now reads `(default "default", ...)` instead of `(default default, ...)`.
+
 ## 0.3.0 - 2026-12-24
 
 This release renames settings and removes options. RC files and scripts that use the old

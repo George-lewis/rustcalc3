@@ -736,7 +736,7 @@ mod tests {
         ]);
         assert!(
             out.starts_with(
-                "[ :set precision 22 ] => display.precision = 22\n[ :set ]\n  display.precision        = 22        (default 10, from session)\n  display.format           = decimal\n"
+                "[ :set precision 22 ] => display.precision = 22\n[ :set ]\n  display.precision        = 22         (default 10, from session)\n  display.format           = decimal\n"
             ),
             "{out}"
         );

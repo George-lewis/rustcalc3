@@ -156,9 +156,10 @@ impl ReplSettings {
                 quoted(prompt::DEFAULT_CONTINUATION),
                 self.continuation.source.clone(),
             ),
+            // Quoted like the prompts, so that the built-in theme reads `"default"`.
             _ => (
-                self.theme.clone(),
-                "default".to_owned(),
+                quoted(&self.theme),
+                quoted("default"),
                 self.theme_source.clone(),
             ),
         };
@@ -304,7 +305,7 @@ mod tests {
             [
                 "repl.continuation_prompt = \"{@paren}{depth}...{reset} {@keyword}❯{reset} \"",
                 "repl.prompt              = \"{n}> \"   (differs, from config file)",
-                "repl.theme               = nord      (default default, from config file)",
+                "repl.theme               = \"nord\"    (default \"default\", from config file)",
             ],
             "{list}"
         );
