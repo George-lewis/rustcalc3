@@ -23,11 +23,11 @@ rustcalc3 [OPTIONS] [EXPRESSION…]
 | `-f, --file FILE` | Script mode, reading `FILE` (`-` means stdin). |
 | `--rc FILE` | Use `FILE` as the RC file. |
 | `--no-rc` | Do not run any RC file. |
-| `--precision N` | Significant digits in the result format, 1–1000 (§3.2.1). |
+| `--precision N` | Significant digits in the result format, in [1, 1000] (§3.2.1). |
 | `--format MODE` | `decimal` or `fraction`: how exact fractions are shown, as `:set format` (§3.2.1). |
 | `--exponent MODE` | `e` or `power`: how decimal scientific notation is written, as `:set exponent` (§3.2.1). |
 | `--polar MODE` | `off`, `angle` or `exp`: how complex numbers are shown, as `:set polar` (§3.10.4). |
-| `--base BASE` | `dec`, `hex`, `oct`, `bin` or a number 2–36: the default output base, as `:set base` (§3.2.3). |
+| `--base BASE` | `dec`, `hex`, `oct`, `bin` or a base in [2, 36]: the default output base, as `:set base` (§3.2.3). |
 | `--units MODE` | `written`, `best` or `base`: the default display unit, as `:set units` (§7.5.2). |
 | `--complex` | Complex results where a real function has no real one, as `:set complex on` (§3.10.3). |
 | `--seed N` | Seed the random number generator (§3.8). `N` is an unsigned 64-bit integer. |
@@ -205,7 +205,7 @@ by a line, indented by two spaces, that lists the values it read from the sessio
 
 ```
 > :set show_inputs on
-[ :set show_inputs on ] => session.show_inputs = on
+[ :set show_inputs on ] => session.show_inputs = "on"
 > $r = 2
 [ $r = 2 ] => 2
 > pi * $r^2 + _
@@ -555,7 +555,7 @@ of a loaded file. The time is the wall-clock time.
 [ 2000! ] => ≈ 3.316275092e5735
   time: 712 µs
 > :set timing on
-[ :set timing on ] => session.timing = on
+[ :set timing on ] => session.timing = "on"
 > pi with precision 1000
 [ π ] => π ≈ 3.14159265358979323846…
   with: display.precision 1000

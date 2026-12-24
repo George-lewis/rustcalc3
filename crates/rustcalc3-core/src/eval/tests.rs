@@ -382,7 +382,7 @@ fn exponent_setting() {
     assert_eq!(run(&mut s, &["1.5e-7"]), "[ 1.5e-7 ] => 1.5e-7");
     assert_eq!(
         run(&mut s, &[":set exponent power"]),
-        "display.exponent = power"
+        "display.exponent = \"power\""
     );
     // The echo shows the input as written; the result follows the setting.
     assert_eq!(run(&mut s, &["1.5e-7"]), "[ 1.5e-7 ] => 1.5×10⁻⁷");
@@ -595,28 +595,28 @@ fn config_command() {
     let lines: Vec<&str> = listing.lines().collect();
     assert_eq!(
         lines[0],
-        "display.precision      = 4         (default 10, from rc:3)"
+        "display.precision      = 4           (default 10, from rc:3)"
     );
-    assert_eq!(lines[1], "display.format         = decimal");
+    assert_eq!(lines[1], "display.format         = \"decimal\"");
     assert_eq!(
         lines[4],
-        "display.base           = hex       (default dec, from option)"
+        "display.base           = \"hex\"       (default \"dec\", from option)"
     );
     // Set to the value it had: where, but no default.
     assert_eq!(
         lines[5],
-        "display.units          = written   (from session)"
+        "display.units          = \"written\"   (from session)"
     );
     assert_eq!(lines.len(), crate::SETTINGS.len());
     // One setting: what it does, and the default even when unchanged.
     assert_eq!(
         run(&mut s, &[":get precision"]),
-        "display.precision = 4 (default 10, from rc:3)\n  significant digits in results; 1–1000"
+        "display.precision = 4 (default 10, from rc:3)\n  significant digits in results; [1, 1000]"
     );
     assert_eq!(
         run(&mut s, &[":config get compare"]),
-        "compute.compare = tolerant (the default)\n  \
-         what happens when a comparison cannot be decided; tolerant or strict"
+        "compute.compare = \"tolerant\" (the default)\n  \
+         what happens when a comparison cannot be decided; \"tolerant\" or \"strict\""
     );
     // A namespace lists its settings.
     assert_eq!(
@@ -660,14 +660,20 @@ fn config_command() {
 fn timing_setting() {
     let mut s = Session::new(Config::default());
     assert!(!s.config().timing);
-    assert_eq!(run(&mut s, &[":set timing on"]), "session.timing = on");
+    assert_eq!(run(&mut s, &[":set timing on"]), "session.timing = \"on\"");
     assert!(s.config().timing);
-    assert_eq!(run(&mut s, &[":set TIMING off"]), "session.timing = off");
+    assert_eq!(
+        run(&mut s, &[":set TIMING off"]),
+        "session.timing = \"off\""
+    );
     assert!(!s.config().timing);
     // Set back to its default, it still says where it was set.
     let listing = run(&mut s, &[":set"]);
     let last = listing.lines().last().unwrap();
-    assert!(last.starts_with("session.timing         = off "), "{last}");
+    assert!(
+        last.starts_with("session.timing         = \"off\" "),
+        "{last}"
+    );
     assert!(last.ends_with("(from session)"), "{last}");
     assert_eq!(
         run(&mut s, &[":set timing maybe"]).lines().next().unwrap(),
@@ -868,7 +874,10 @@ fn complex_mode() {
     );
     // log 0 has no complex value either.
     assert!(!run(&mut s, &["ln 0 with complex on"]).contains("hint"));
-    assert_eq!(run(&mut s, &[":set complex on"]), "compute.complex = on");
+    assert_eq!(
+        run(&mut s, &[":set complex on"]),
+        "compute.complex = \"on\""
+    );
     assert_eq!(
         run(&mut s, &["sqrt(-2)"]),
         "[ √(-2) ] => √2 i ≈ 1.414213562i"
@@ -893,7 +902,10 @@ fn complex_mode() {
 #[test]
 fn complex_display() {
     let mut s = session();
-    assert_eq!(run(&mut s, &[":set polar angle"]), "display.polar = angle");
+    assert_eq!(
+        run(&mut s, &[":set polar angle"]),
+        "display.polar = \"angle\""
+    );
     assert_eq!(value_in(&mut s, "-1 - i"), "√2∠-135° ≈ 1.414213562∠-135°");
     assert_eq!(value_in(&mut s, "2i"), "2∠90°");
     // Real numbers are not changed.

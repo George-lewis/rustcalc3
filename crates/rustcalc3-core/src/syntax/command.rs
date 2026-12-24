@@ -426,6 +426,26 @@ fn rest_of_line(chars: &[char], start: usize, line_end: usize) -> (String, Span)
     (text, Span::new(start, stop))
 }
 
+/// `text` without one pair of quotes around it: a word may be in quotes, as `:config` shows it
+/// (`:set complex "on"`).
+fn unquoted(text: &str) -> &str {
+    text.strip_prefix('"')
+        .and_then(|w| w.strip_suffix('"'))
+        .unwrap_or(text)
+}
+
+/// The error for a value of `display.base` that is no base.
+fn not_a_base(name: &str, value: &Arg) -> Diagnostic {
+    Diagnostic::new(
+        Kind::InvalidArgument,
+        format!(
+            "{name} must be `dec`, `hex`, `oct`, `bin` or a base in [2, 36], got `{}`",
+            value.text
+        ),
+        value.span,
+    )
+}
+
 /// `:set` and its arguments, `:config set`, or one setting after `with` (`by` names which, for
 /// messages).
 /// `line` is the command line and where its arguments end, for the value of a front-end
@@ -472,7 +492,7 @@ fn set(
         )
         .with_hint(format!("it takes {}; `:get {name}` shows it", info.values)));
     };
-    let word = value.text.to_ascii_lowercase();
+    let word = unquoted(&value.text).to_ascii_lowercase();
     let choice = |options: &[&str]| {
         let list = options
             .iter()
@@ -524,7 +544,7 @@ fn set(
             w if w.starts_with(|c: char| c.is_ascii_digit()) => {
                 Setting::Base(u8::try_from(number(settings::BASE)?).unwrap_or(10))
             }
-            _ => return Err(choice(&["dec", "hex", "oct", "bin", "2–36"])),
+            _ => return Err(not_a_base(name, value)),
         },
         "compare_digits" => Setting::CompareDigits(narrow(number(settings::COMPARE_DIGITS)?)),
         "seed" => Setting::Seed(number(settings::SEED)?),
@@ -639,6 +659,22 @@ mod tests {
             )))
         );
         assert_eq!(parse(":set seed 0"), Ok(Command::Set(Setting::Seed(0))));
+        // A word may be in quotes, as `:config` shows it.
+        assert_eq!(
+            parse(":set complex \"on\""),
+            Ok(Command::Set(Setting::Complex(true)))
+        );
+        assert_eq!(
+            parse(":set base \"hex\""),
+            Ok(Command::Set(Setting::Base(16)))
+        );
+        assert_eq!(
+            parse(":set base x").map_err(|d| d.message),
+            Err(
+                "display.base must be `dec`, `hex`, `oct`, `bin` or a base in [2, 36], got `x`"
+                    .to_owned()
+            )
+        );
         // Full names, and `:config set`.
         assert_eq!(
             parse(":set display.precision 4"),

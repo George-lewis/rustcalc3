@@ -573,7 +573,7 @@ mod tests {
         );
         let listing = script(":set\n", true).0;
         assert!(listing.starts_with(
-            "[ :set ]\n  display.precision        = 10\n  display.format           = decimal\n"
+            "[ :set ]\n  display.precision        = 10\n  display.format           = \"decimal\"\n"
         ));
     }
 
@@ -616,7 +616,7 @@ mod tests {
         let (out, err, ok) = script(source, false);
         assert_eq!(
             out,
-            "2\nsession.timing = on\n3\ndisplay.precision = 3\nsession.timing = off\n2\n4\ndisplay.precision = 4\n"
+            "2\nsession.timing = \"on\"\n3\ndisplay.precision = 3\nsession.timing = \"off\"\n2\n4\ndisplay.precision = 4\n"
         );
         assert!(!ok);
         assert_eq!(
@@ -639,7 +639,7 @@ mod tests {
         assert_eq!(
             out,
             "display.precision = 4\ndisplay.precision = 4 (default 10, from f:2)\n  \
-             significant digits in results; 1–1000\n"
+             significant digits in results; [1, 1000]\n"
         );
     }
 

@@ -364,14 +364,14 @@ the session.
 [ :set precision 20 ] => display.precision = 20
 > :config
 [ :config ]
-  display.precision        = 20        (default 10, from session)
-  display.format           = decimal
-  display.exponent         = e
+  display.precision        = 20          (default 10, from session)
+  display.format           = "decimal"
+  display.exponent         = "e"
   …
   limits.exact_digits      = 19728
   limits.call_depth        = 256
   …
-  session.show_inputs      = on
+  session.show_inputs      = "on"
   …
   repl.prompt              = "{@paren}{time} [{@number}{n}{@paren}]{reset} {@hint}{elapsed:100ms}{reset} {@error}{status}{reset}{@result}{ans}{reset} {@keyword}❯{reset} "
 ```
@@ -630,7 +630,7 @@ itself is not rounded. `:set format fraction` shows it as a fraction:
 
 ```
 [ 2 ÷ 3 ] => ≈ 0.6666666667
-[ :set format fraction ] => display.format = fraction
+[ :set format fraction ] => display.format = "fraction"
 [ 1 ÷ 7 + 1 ÷ 11 ] => 18/77
 ```
 
@@ -639,9 +639,9 @@ fraction, and its error from the true √2 can be calculated:
 
 ```
 [ #newton($x, $guess, $steps) = if($steps == 0, $guess, #newton($x, ($guess + $x ÷ $guess) ÷ 2, $steps - 1)) ]
-[ :set format fraction ] => display.format = fraction
+[ :set format fraction ] => display.format = "fraction"
 [ #newton(2, 1, 4) ] => 665857/470832
-[ :set format decimal ] => display.format = decimal
+[ :set format decimal ] => display.format = "decimal"
 [ #newton(2, 1, 4) - √(2) ] => ≈ 1.594861825e-12
 ```
 

@@ -154,7 +154,10 @@ fn base_display_spec_7_5_2() {
 #[test]
 fn units_setting() {
     let mut s = session();
-    assert_eq!(run(&mut s, &[":set units best"]), "display.units = best");
+    assert_eq!(
+        run(&mut s, &[":set units best"]),
+        "display.units = \"best\""
+    );
     assert_eq!(run(&mut s, &["5 km + 300 m"]), "[ 5 km + 300 m ] => 5.3 km");
     // An explicit `to` wins over the setting.
     assert_eq!(run(&mut s, &["5 km to m"]), "[ 5 km to m ] => 5000 m");

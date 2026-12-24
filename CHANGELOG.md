@@ -7,8 +7,10 @@ before 1.0, a minor version can change behaviour.
 
 ### Fixed
 
-- `repl.theme` values are quoted in settings lists, like the prompts. The note for the
-  built-in theme now reads `(default "default", ...)` instead of `(default default, ...)`.
+- Settings lists and `:set` replies show words in quotes and numbers without:
+  `compute.complex = "on"`, `repl.theme = "default"`. The note for the built-in theme read
+  `(default default, ...)`. `:set` and `with` take a word with or without the quotes.
+- The values a setting takes show a range as a closed interval: `[1, 1000]`, not `1–1000`.
 
 ## 0.3.0 - 2026-12-24
 

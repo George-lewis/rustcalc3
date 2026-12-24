@@ -214,7 +214,7 @@ output base. When it is not `dec`:
 
 ```
 > :set base hex
-[ :set base hex ] => display.base = hex
+[ :set base hex ] => display.base = "hex"
 > 255
 [ 255 ] => 0xff
 > 10 + 0x10
@@ -630,7 +630,7 @@ Problems with commands are reported as *unknown command* (with a "did you mean" 
 > :get precision
 [ :get precision ]
   display.precision = 4 (default 10, from session)
-    significant digits in results; 1–1000
+    significant digits in results; [1, 1000]
 > :get limits
 [ :get limits ]
   limits.exact_digits   = 19728
@@ -657,22 +657,22 @@ of them. An unknown name is an *invalid argument* error, with a hint for a close
 
 | Setting | Values | Default | Effect |
 |---|---|---|---|
-| `display.precision` | 1–1000 | 10 | the display precision *P* (§3.2.1) |
+| `display.precision` | [1, 1000] | 10 | the display precision *P* (§3.2.1) |
 | `display.format` | `decimal`, `fraction` | `decimal` | how rationals are shown (§3.2.1) |
 | `display.exponent` | `e`, `power` | `e` | how decimal scientific notation is written: `1.5e-7` or `1.5×10⁻⁷` (§3.2.1) |
 | `display.polar` | `off`, `angle`, `exp` | `off` | how complex numbers are shown: `3 + 4i`, `5∠53.13010235°` or `5 e^(0.927295218i)` (§3.10.4) |
-| `display.base` | `dec`, `hex`, `oct`, `bin`, 2–36 | `dec` | the default output base for dimensionless results (§3.2.3) |
+| `display.base` | `dec`, `hex`, `oct`, `bin`, or a base in [2, 36] | `dec` | the default output base for dimensionless results (§3.2.3) |
 | `display.units` | `written`, `best`, `base` | `written` | the default display unit of quantities (§7.5.2) |
 | `compute.complex` | `on`, `off` | `off` | whether a real function outside its real domain gives a complex result, as `sqrt(-4)` = `2i` (§3.10.3) |
 | `compute.compare` | `tolerant`, `strict` | `tolerant` | what happens when a decision cannot be made (§3.1.3) |
-| `compute.compare_digits` | 10–10000 | 100 | digits computed before a decision counts as undecidable (§3.1.3) |
-| `limits.exact_digits` | 300–100000000 | 19728 | the most digits of an exact number (§3.1) |
-| `limits.call_depth` | 1–1000000 | 256 | how deeply user functions may call each other (§3.6.4) |
-| `limits.real_size` | 100–10000000 | 100000 | the most operations a computed real may be built from (§3.1) |
-| `limits.real_depth` | 100–10000000 | 10000 | how deeply the operations of a computed real may nest (§3.1) |
-| `limits.work_digits` | 100–10000000 | 78913 | the most digits one step of computing a real may work with (§3.1) |
-| `limits.written_digits` | 1000–100000000 | 5050446 | the most digits a computed real may need when written out exactly (§3.1) |
-| `session.seed` | 0–18446744073709551615 | random | seeds the random number generator again (§3.8) |
+| `compute.compare_digits` | [10, 10000] | 100 | digits computed before a decision counts as undecidable (§3.1.3) |
+| `limits.exact_digits` | [300, 100000000] | 19728 | the most digits of an exact number (§3.1) |
+| `limits.call_depth` | [1, 1000000] | 256 | how deeply user functions may call each other (§3.6.4) |
+| `limits.real_size` | [100, 10000000] | 100000 | the most operations a computed real may be built from (§3.1) |
+| `limits.real_depth` | [100, 10000000] | 10000 | how deeply the operations of a computed real may nest (§3.1) |
+| `limits.work_digits` | [100, 10000000] | 78913 | the most digits one step of computing a real may work with (§3.1) |
+| `limits.written_digits` | [1000, 100000000] | 5050446 | the most digits a computed real may need when written out exactly (§3.1) |
+| `session.seed` | [0, 18446744073709551615] | random | seeds the random number generator again (§3.8) |
 | `session.show_inputs` | `on`, `off` | `off` | show the values that a result read from the session (§5.6). The REPL turns it on (§5.3) |
 | `session.timing` | `on`, `off` | `off` | show how long each expression and assignment took (§5.12). The session keeps the setting; the program measures and shows the time |
 
@@ -697,8 +697,13 @@ default, has a note in parentheses, after the longest value:
 
 The source is where the value was set: `option` (a command-line option, §5.2), `config file`
 (§5.10), the file and line of a statement, such as `rc:3` or `lib.calc:12`, or `session` for a
-statement typed in the REPL or given in one-shot mode. `session.seed` shows `random` if no seed
-was set.
+statement typed in the REPL or given in one-shot mode.
+
+A value is a number, written as it is, or a word, written in quotes: `display.base = "hex"`,
+`compute.complex = "on"`, `repl.theme = "default"`. `:set` and `with` take a word with or without
+the quotes. `session.seed` shows `random`, without quotes, if no seed was set: it is not a value
+that can be set. The values a setting takes are written the same way, with a range of numbers
+as a closed interval: `[1, 1000]`.
 
 `:get NAME` shows one setting on one line, with a note: `(default D, from SOURCE)`,
 `(the default, from SOURCE)` or `(the default)`; then, indented by two spaces, what it does and
@@ -811,7 +816,7 @@ error: sqrt needs a non-negative argument, got -4
 [ √(-4) ] => 2i
   with: compute.complex on
 > :set complex on
-[ :set complex on ] => compute.complex = on
+[ :set complex on ] => compute.complex = "on"
 > (-8)^(1/3)
 [ (-8)^(1 ÷ 3) ] => 1 + √3 i ≈ 1 + 1.732050808i
 > e^(i pi)

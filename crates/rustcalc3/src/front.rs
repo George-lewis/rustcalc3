@@ -304,8 +304,8 @@ mod tests {
             tail,
             [
                 "repl.continuation_prompt = \"{@paren}{depth}...{reset} {@keyword}❯{reset} \"",
-                "repl.prompt              = \"{n}> \"   (differs, from config file)",
-                "repl.theme               = \"nord\"    (default \"default\", from config file)",
+                "repl.prompt              = \"{n}> \"     (differs, from config file)",
+                "repl.theme               = \"nord\"      (default \"default\", from config file)",
             ],
             "{list}"
         );

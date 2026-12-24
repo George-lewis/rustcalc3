@@ -29,7 +29,7 @@ pub(crate) enum Setting {
 pub struct SettingInfo {
     /// The full name, such as `display.precision`.
     pub name: &'static str,
-    /// The values it takes, in words: `1–1000`, `decimal or fraction`.
+    /// The values it takes, in words: `[1, 1000]`, `"decimal" or "fraction"`.
     pub values: &'static str,
     /// What it does, in a few words.
     pub about: &'static str,
@@ -61,92 +61,92 @@ impl SettingInfo {
 pub const SETTINGS: &[SettingInfo] = &[
     SettingInfo {
         name: "display.precision",
-        values: "1–1000",
+        values: "[1, 1000]",
         about: "significant digits in results",
     },
     SettingInfo {
         name: "display.format",
-        values: "decimal or fraction",
+        values: "\"decimal\" or \"fraction\"",
         about: "how exact fractions are shown: 0.75 or 3/4",
     },
     SettingInfo {
         name: "display.exponent",
-        values: "e or power",
+        values: "\"e\" or \"power\"",
         about: "how scientific notation is written: 1.5e-7 or 1.5×10⁻⁷",
     },
     SettingInfo {
         name: "display.polar",
-        values: "off, angle or exp",
+        values: "\"off\", \"angle\" or \"exp\"",
         about: "how complex numbers are shown: 3 + 4i, 5∠53.13° or 5 e^(0.93i)",
     },
     SettingInfo {
         name: "display.base",
-        values: "dec, hex, oct, bin or 2–36",
+        values: "\"dec\", \"hex\", \"oct\", \"bin\", or a base in [2, 36]",
         about: "the base of results without units",
     },
     SettingInfo {
         name: "display.units",
-        values: "written, best or base",
+        values: "\"written\", \"best\" or \"base\"",
         about: "the unit of results with units",
     },
     SettingInfo {
         name: "compute.complex",
-        values: "on or off",
+        values: "\"on\" or \"off\"",
         about: "complex results where a real function has none: sqrt(-4) = 2i",
     },
     SettingInfo {
         name: "compute.compare",
-        values: "tolerant or strict",
+        values: "\"tolerant\" or \"strict\"",
         about: "what happens when a comparison cannot be decided",
     },
     SettingInfo {
         name: "compute.compare_digits",
-        values: "10–10000",
+        values: "[10, 10000]",
         about: "digits computed before a comparison counts as undecided",
     },
     SettingInfo {
         name: "limits.exact_digits",
-        values: "300–100000000",
+        values: "[300, 100000000]",
         about: "the most digits an exact number may have",
     },
     SettingInfo {
         name: "limits.call_depth",
-        values: "1–1000000",
+        values: "[1, 1000000]",
         about: "how deeply user functions may call each other",
     },
     SettingInfo {
         name: "limits.real_size",
-        values: "100–10000000",
+        values: "[100, 10000000]",
         about: "the most operations a computed real may be built from",
     },
     SettingInfo {
         name: "limits.real_depth",
-        values: "100–10000000",
+        values: "[100, 10000000]",
         about: "how deeply the operations of a computed real may nest",
     },
     SettingInfo {
         name: "limits.work_digits",
-        values: "100–10000000",
+        values: "[100, 10000000]",
         about: "the most digits one step of computing a real may work with",
     },
     SettingInfo {
         name: "limits.written_digits",
-        values: "1000–100000000",
+        values: "[1000, 100000000]",
         about: "the most digits a computed real may need when written out exactly",
     },
     SettingInfo {
         name: "session.seed",
-        values: "0–18446744073709551615",
+        values: "[0, 18446744073709551615]",
         about: "the seed of randi and randf; random if not set",
     },
     SettingInfo {
         name: "session.show_inputs",
-        values: "on or off",
+        values: "\"on\" or \"off\"",
         about: "after a result, show the values it read",
     },
     SettingInfo {
         name: "session.timing",
-        values: "on or off",
+        values: "\"on\" or \"off\"",
         about: "after a result, show how long it took",
     },
 ];
@@ -431,33 +431,39 @@ impl Setting {
     }
 }
 
-/// The value of the setting with full name `name` in `c`, as `:config` lists it (spec §3.9).
+/// The value of the setting with full name `name` in `c`, as `:config` lists it (spec §3.9):
+/// a number, or a word in quotes (`"on"`, `"hex"`). An unset seed is `random`, without quotes,
+/// since it is not a value that can be set.
 pub(crate) fn value(c: &crate::Config, name: &str) -> String {
+    let word = |w: &str| format!("\"{w}\"");
     match name {
         "display.precision" => c.precision.to_string(),
-        "display.format" => match c.display {
-            Display::Decimal => "decimal".to_owned(),
-            Display::Fraction => "fraction".to_owned(),
+        "display.format" => word(match c.display {
+            Display::Decimal => "decimal",
+            Display::Fraction => "fraction",
+        }),
+        "display.exponent" => word(match c.exponent {
+            Exponent::E => "e",
+            Exponent::Power => "power",
+        }),
+        "display.polar" => word(polar_word(c.polar)),
+        "display.base" => match base_word(c.base) {
+            n if n.starts_with(|ch: char| ch.is_ascii_digit()) => n,
+            w => word(&w),
         },
-        "display.exponent" => match c.exponent {
-            Exponent::E => "e".to_owned(),
-            Exponent::Power => "power".to_owned(),
-        },
-        "display.polar" => polar_word(c.polar).to_owned(),
-        "display.base" => base_word(c.base),
-        "display.units" => match c.units {
-            UnitDisplay::Written => "written".to_owned(),
-            UnitDisplay::Best => "best".to_owned(),
-            UnitDisplay::Base => "base".to_owned(),
-        },
-        "compute.complex" => on_off(c.complex),
-        "compute.compare" => match c.compare {
-            Compare::Tolerant => "tolerant".to_owned(),
-            Compare::Strict => "strict".to_owned(),
-        },
+        "display.units" => word(match c.units {
+            UnitDisplay::Written => "written",
+            UnitDisplay::Best => "best",
+            UnitDisplay::Base => "base",
+        }),
+        "compute.complex" => word(&on_off(c.complex)),
+        "compute.compare" => word(match c.compare {
+            Compare::Tolerant => "tolerant",
+            Compare::Strict => "strict",
+        }),
         "compute.compare_digits" => c.compare_digits.to_string(),
-        "session.show_inputs" => on_off(c.show_inputs),
-        "session.timing" => on_off(c.timing),
+        "session.show_inputs" => word(&on_off(c.show_inputs)),
+        "session.timing" => word(&on_off(c.timing)),
         name if name.starts_with("limits.") => {
             Limit::named(name).map_or_else(String::new, |l| c.limits.get(l).to_string())
         }
