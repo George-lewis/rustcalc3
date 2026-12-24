@@ -13,7 +13,7 @@ Settled so far: Q1–Q15 ([0001](decisions/0001-initial-language-decisions.md)),
 
 Open: Q24 (lists), Q25 (solving equations), Q26 (functions as values), Q27 (vectors and
 matrices), Q28 (a NumPy-style API), Q30 (money and currencies), Q31 (plotting) and Q32
-(expressions as setting values). Q25 and Q27
+(expressions as setting values) and Q33 (`:config`, namespaced settings and user limits). Q25 and Q27
 build on Q24, and Q28 on Q27; Q26 is optional for all of them. Q31 shares its syntax and much of
 its core work with Q25. Q30 stands alone. Complex numbers (§3.10)
 exist; complex roots of polynomials and complex eigenvalues (Q27.9) still need a root finder for
@@ -1104,3 +1104,45 @@ Small: the session already evaluates expressions, and commands already have span
 rule of `with` is the only new parsing. About an hour or two with the spec and tests.
 
 **Recommendation:** do it when it is wanted; nothing depends on it.
+
+## Q33. `:config`, namespaced settings and user limits
+
+### 33.1 Settled so far
+
+- **`:config`** lists every setting with its current value and its default, marks those that
+  differ, and says where each value came from: `default`, `option`, `rc:LINE`, `FILE:LINE`
+  (a loaded file) or `session`. **`:config get NAME`** shows one; **`:config set NAME VALUE`**
+  changes one. `:config reset [NAME]` puts settings back to their defaults.
+- **Namespaces:** `display.*` (`precision`, `format` (now `display`), `exponent`, `polar`,
+  `base`, `units`), `compute.*` (`complex`, `compare`, `compare_digits`), `limits.*` and
+  `session.*` (`seed`, `show_inputs`, `timing`).
+- **Short names** work wherever they are unambiguous: `:config set precision 5`,
+  `pi with precision 5`. Output and errors always show the full name.
+- **`:set` and `:get` stay**, as shortcuts for `:config set` and `:config get`; `:set` alone is
+  `:config`. Existing RC files and scripts keep working.
+- **Every work limit becomes a setting** (replacing decision 0008's "not settings"), in decimal
+  digits where the unit is digits, under `limits.*`: `exact_digits` (now `exact_bits`, 19,728),
+  `call_depth` (now `max_depth`, 256), `real_size` (operations in a computed real, 100,000),
+  `real_depth` (nesting of a computed real, 10,000), `work_digits` (digits of one step,
+  78,913) and `written_digits` (a computed real made exact, 5,050,446). Old names stay as
+  aliases (`exact_bits` in bits). Each has a hard top: the stack bounds `real_depth` and
+  `call_depth`, memory the others.
+- **Errors teach the limits:** each names the setting, what was needed when it can be worked out,
+  and the fix: `hint: 9000! with exact_digits 40000, or :set exact_digits 40000`.
+- Possible additions: `--set NAME=VALUE` for every setting; a `limits normal|large|huge` preset.
+- Order: the `:config` redesign first, then the limits, so they get their final names at once.
+
+### 33.2 Open: the name clash with the config file
+
+"Config file" already means `config.toml` (theme, prompts), and the README says calculator
+settings belong in the RC file. Options:
+
+- **(a) `:config` shows both.** Config-file entries appear read-only as `repl.theme`,
+  `repl.prompt`, source `config file`; later `:config set repl.theme` could change them live.
+- **(b) Call the command `:settings`** and leave "config" for the file.
+- **(c) Merge them: `config.toml` also takes calculator settings**, in tables that match the
+  namespaces (`[display] precision = 12`, `[limits] call_depth = 500`). The config file becomes
+  the declarative place for every setting, the RC file holds statements (constants, functions,
+  and `:set` still works there), and `:config` shows the union. Order: default, config file, RC
+  file, options, session. Cost: two places can set the same thing.
+- **(d) Rename the file** (`repl.toml`, `preferences.toml`): breaks existing setups.
