@@ -171,7 +171,7 @@ impl Painter {
     /// values are in the result colour and whose notes are in the hint colour. `None` for
     /// other outcomes.
     pub(crate) fn command_output(self, outcome: &Outcome) -> Option<String> {
-        let Outcome::Settings { entries, brief } = outcome else {
+        let Outcome::Settings { entries, brief, .. } = outcome else {
             return rustcalc3_core::text::command_output(outcome);
         };
         let lines = rustcalc3_core::text::settings_lines(entries, *brief);

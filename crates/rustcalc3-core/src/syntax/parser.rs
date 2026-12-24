@@ -16,6 +16,7 @@ use super::suggest::Matcher;
 use super::token::{NumberLit, Token, TokenKind};
 use crate::builtins::{self, Arity, Func, Keyword, Op};
 use crate::diag::{Diagnostic, Kind, Span};
+use crate::settings::SettingInfo;
 use crate::units::table::{self, UnitWord};
 
 /// The nesting limit of spec §2.6.
@@ -23,16 +24,21 @@ pub(crate) const MAX_NESTING: usize = 256;
 
 type PResult<T> = Result<T, Diagnostic>;
 
-/// Parses one statement.
+/// Parses one statement, with no front-end settings registered.
 pub(crate) fn parse(source: &str) -> PResult<Stmt> {
-    parse_inner(source, true)
+    parse_with(source, &[])
+}
+
+/// Parses one statement. `front` are the settings that the front end registered (spec §3.9).
+pub(crate) fn parse_with(source: &str, front: &'static [SettingInfo]) -> PResult<Stmt> {
+    parse_inner(source, true, front)
 }
 
 /// Parses one statement. With `suggest`, a `;` or line break after a complete statement gets a
 /// hint that shows the input as a block, if that would parse.
-fn parse_inner(source: &str, suggest: bool) -> PResult<Stmt> {
+fn parse_inner(source: &str, suggest: bool, front: &'static [SettingInfo]) -> PResult<Stmt> {
     if source.trim_start().starts_with(':') {
-        return command::parse(source).map(Stmt::Command);
+        return command::parse(source, front).map(Stmt::Command);
     }
     let mut tokens = lex(source);
     // Line breaks only matter inside a block (spec §2.1).
@@ -61,7 +67,7 @@ fn parse_inner(source: &str, suggest: bool) -> PResult<Stmt> {
             )
             .with_hint("write the settings after the statement, as `pi with precision 5`"));
         }
-        settings = Some((span, command::with_settings(&chars, span.end)?));
+        settings = Some((span, command::with_settings(&chars, span.end, front)?));
     }
     let mut parser = Parser {
         end,
@@ -136,7 +142,7 @@ fn several_statements_hint(source: &str) -> String {
         .filter(|item| !item.is_empty())
         .collect();
     let block = format!("{{ {} }}", items.join("; "));
-    if parse_inner(&block, false).is_ok() {
+    if parse_inner(&block, false, &[]).is_ok() {
         format!("only one statement runs at a time; write {block} to run these as one block")
     } else {
         "only one statement runs at a time; `;` and line breaks separate items only inside a \

@@ -4,6 +4,7 @@ mod cli;
 mod clipboard;
 mod commands;
 mod config;
+mod front;
 mod help;
 mod init;
 mod prompt;
@@ -95,13 +96,16 @@ fn start(args: &cli::Args) -> u8 {
     } else {
         Session::new(config)
     };
+    // The program's own settings (spec §3.9). Prompts are only shown in the REPL, so problems
+    // with them are only reported there.
+    let mut front = front::ReplSettings::at_start(args.theme.as_deref(), &file, repl);
+    let _ = session.register_front_end(front::SETTINGS);
     // Settings given as options apply to the RC file too, and again after it, so that they
-    // win over it. The values were checked when the options were parsed, so these commands
-    // cannot fail.
+    // win over it. A value that a setting does not take is a usage error.
     let settings = args.settings();
-    session.set_source(Source::Option);
-    for setting in &settings {
-        let _ = session.execute(setting);
+    if let Err(message) = apply(&mut session, &mut front, &settings) {
+        eprintln!("error: {message}");
+        return 2;
     }
     let (mut out, mut err) = (std::io::stdout(), std::io::stderr());
 
@@ -113,8 +117,15 @@ fn start(args: &cli::Args) -> u8 {
                     name: "rc".to_owned(),
                     path: rc::path(args.rc.as_ref()).map(|rc| rc.path),
                 };
-                run::Runner::new(&mut session, run::Mode::Rc, painter, &mut out, &mut err)
-                    .run(&text, &origin);
+                run::Runner::new(
+                    &mut session,
+                    &mut front,
+                    run::Mode::Rc,
+                    painter,
+                    &mut out,
+                    &mut err,
+                )
+                .run(&text, &origin);
             }
             Ok(None) => {}
             Err(message) => {
@@ -124,36 +135,63 @@ fn start(args: &cli::Args) -> u8 {
         }
     }
 
-    session.set_source(Source::Option);
-    for setting in &settings {
-        let _ = session.execute(setting);
-    }
-    session.set_source(Source::Session);
+    // They worked before the RC file, so they work again.
+    let _ = apply(&mut session, &mut front, &settings);
 
     if !args.expression.is_empty() {
         let echo = args.echo(std::io::stdout().is_terminal());
-        return one_shot(&mut session, &args.expression.join(" "), echo, painter);
+        let statement = args.expression.join(" ");
+        return one_shot(&mut session, &mut front, &statement, echo, painter);
     }
-    let script = match &args.file {
-        Some(path) if path != Path::new("-") => match std::fs::read_to_string(path) {
-            Ok(text) => Some((text, path.display().to_string(), Some(path.clone()))),
-            Err(e) => {
-                eprintln!("error: cannot read {}: {e}", path.display());
-                return 2;
-            }
-        },
-        Some(_) => Some((read_stdin(), "stdin".to_owned(), None)),
-        None if !std::io::stdin().is_terminal() => Some((read_stdin(), "stdin".to_owned(), None)),
-        None => None,
+    let script = match script(args.file.as_deref()) {
+        Ok(script) => script,
+        Err(message) => {
+            eprintln!("error: {message}");
+            return 2;
+        }
     };
     if let Some((text, name, path)) = script {
         let echo = args.echo(std::io::stdout().is_terminal());
         let mode = run::Mode::Script { echo };
-        let ran = run::Runner::new(&mut session, mode, painter, &mut out, &mut err)
+        let ran = run::Runner::new(&mut session, &mut front, mode, painter, &mut out, &mut err)
             .run(&text, &run::Origin { name, path });
         return u8::from(!ran.ok());
     }
-    interactive(&mut session, &file, painter)
+    interactive(&mut session, &mut front, painter)
+}
+
+/// The script to run, its name and its path: the file of `--file` (`-` for stdin), or stdin
+/// when it is not a terminal. `None` for the REPL.
+type Script = Option<(String, String, Option<std::path::PathBuf>)>;
+fn script(file: Option<&Path>) -> Result<Script, String> {
+    Ok(match file {
+        Some(path) if path != Path::new("-") => match std::fs::read_to_string(path) {
+            Ok(text) => Some((text, path.display().to_string(), Some(path.to_owned()))),
+            Err(e) => return Err(format!("cannot read {}: {e}", path.display())),
+        },
+        Some(_) => Some((read_stdin(), "stdin".to_owned(), None)),
+        None if !std::io::stdin().is_terminal() => Some((read_stdin(), "stdin".to_owned(), None)),
+        None => None,
+    })
+}
+
+/// Applies the settings given as options, as `(option, statement)` pairs; the session's
+/// source is `session` afterwards. The first that fails gives a usage error.
+fn apply(
+    session: &mut Session,
+    front: &mut front::ReplSettings,
+    settings: &[(String, String)],
+) -> Result<(), String> {
+    session.set_source(Source::Option);
+    let result = settings.iter().try_for_each(|(option, statement)| {
+        let result = session.execute(statement);
+        front
+            .resolve(result, &Source::Option)
+            .map(|_| ())
+            .map_err(|d| format!("invalid value for '{option}': {}", d.message))
+    });
+    session.set_source(Source::Session);
+    result
 }
 
 fn read_stdin() -> String {
@@ -165,13 +203,20 @@ fn read_stdin() -> String {
 /// One-shot mode (spec §5.6): with `echo`, the output of the REPL; otherwise the plain value
 /// only. Definitions and lists print as in the REPL. With `:time` or the `timing` setting, the
 /// time follows on stderr (spec §5.12).
-fn one_shot(session: &mut Session, statement: &str, echo: bool, painter: Painter) -> u8 {
+fn one_shot(
+    session: &mut Session,
+    front: &mut front::ReplSettings,
+    statement: &str,
+    echo: bool,
+    painter: Painter,
+) -> u8 {
     let (text, time_span) = match timing::split(statement) {
         Some((inner, span)) => (inner.trim_start(), Some(span)),
         None => (statement, None),
     };
     let start = Instant::now();
     let result = session.execute(text);
+    let result = front.resolve(result, &Source::Session);
     let mut elapsed = start.elapsed();
     if let (Ok(Outcome::Empty), Some(span)) = (&result, time_span) {
         let d = timing::needs_statement(span);
@@ -183,7 +228,8 @@ fn one_shot(session: &mut Session, statement: &str, echo: bool, painter: Painter
         let (mut out, mut err) = (std::io::stdout(), std::io::stderr());
         let mode = run::Mode::Script { echo };
         let done = command.and_then(|c| {
-            run::Runner::new(session, mode, painter, &mut out, &mut err).program(c, text, None)
+            run::Runner::new(session, front, mode, painter, &mut out, &mut err)
+                .program(c, text, None)
         });
         elapsed = start.elapsed();
         match done {
@@ -225,14 +271,7 @@ fn one_shot(session: &mut Session, statement: &str, echo: bool, painter: Painter
 }
 
 /// The REPL (spec §5.3). Ctrl-C while a statement runs cancels it.
-fn interactive(session: &mut Session, file: &config::ConfigFile, painter: Painter) -> u8 {
-    // Prompts are only shown here, so problems with them are only reported here.
-    let (main, continuation) = prompt::templates(
-        file.prompt.as_deref(),
-        file.continuation_prompt.as_deref(),
-        &mut |w| eprintln!("warning: {w}"),
-    );
-    let prompts = repl::Prompts { main, continuation };
+fn interactive(session: &mut Session, front: &mut front::ReplSettings, painter: Painter) -> u8 {
     let interrupter = session.interrupter();
     // If the handler cannot be set, Ctrl-C keeps its default effect.
     let _ = ctrlc::set_handler(move || interrupter.interrupt());
@@ -247,8 +286,8 @@ fn interactive(session: &mut Session, file: &config::ConfigFile, painter: Painte
         };
     repl::run(
         session,
+        front,
         &mut editor,
-        &prompts,
         painter,
         &mut std::io::stdout(),
         &mut err,

@@ -3,7 +3,7 @@
 use super::ast::{Command, NameArg};
 use super::suggest::closest;
 use crate::diag::{Diagnostic, Kind, Span};
-use crate::settings::{self, Setting};
+use crate::settings::{self, FrontEndAction, FrontEndRequest, Setting, SettingInfo};
 use crate::{Compare, Display, Exponent, Polar, UnitDisplay};
 
 /// The commands the session carries out (spec §3.9). Others are passed to the caller.
@@ -29,7 +29,13 @@ pub(crate) fn unknown(name: &str, span: Span, others: &[&str]) -> Diagnostic {
 
 /// The settings after `with`, which starts at `start` in `chars` (spec §2.5.3): `name value`
 /// pairs separated by commas, up to a `//` comment or the end.
-pub(crate) fn with_settings(chars: &[char], start: usize) -> Result<Vec<Setting>, Diagnostic> {
+/// `front` are the settings a front end registered: they belong to the session's surroundings,
+/// so `with` cannot change them either.
+pub(crate) fn with_settings(
+    chars: &[char],
+    start: usize,
+    front: &'static [SettingInfo],
+) -> Result<Vec<Setting>, Diagnostic> {
     let line_end = (start..chars.len())
         .find(|&i| chars[i] == '/' && chars.get(i + 1) == Some(&'/'))
         .unwrap_or(chars.len());
@@ -63,9 +69,8 @@ pub(crate) fn with_settings(chars: &[char], start: usize) -> Result<Vec<Setting>
                 end,
             ));
         };
-        if let Some(info) = settings::find(&name.text)
-            && info.session_only()
-        {
+        let session_only = settings::find(&name.text).filter(|info| info.session_only());
+        if let Some(info) = session_only.or_else(|| settings::find_in(front, &name.text)) {
             return Err(Diagnostic::new(
                 Kind::InvalidArgument,
                 format!("`with` cannot change `{}`", info.name),
@@ -73,7 +78,7 @@ pub(crate) fn with_settings(chars: &[char], start: usize) -> Result<Vec<Setting>
             )
             .with_hint(format!("`:set {}` changes it for the session", info.name)));
         }
-        if let Command::Set(setting) = set(&args, end, "with")? {
+        if let Command::Set(setting) = set(&args, end, "with", front, None)? {
             settings.push(setting);
         }
         if group_end == line_end {
@@ -89,8 +94,9 @@ struct Arg {
     span: Span,
 }
 
-/// Parses a line whose first non-whitespace character is `:`.
-pub(crate) fn parse(source: &str) -> Result<Command, Diagnostic> {
+/// Parses a line whose first non-whitespace character is `:`. `front` are the settings that the
+/// front end registered (spec §3.9).
+pub(crate) fn parse(source: &str, front: &'static [SettingInfo]) -> Result<Command, Diagnostic> {
     let chars: Vec<char> = source.chars().collect();
     let colon = chars.iter().position(|&c| c == ':').unwrap_or(0);
     let name_end = chars[colon + 1..]
@@ -128,9 +134,9 @@ pub(crate) fn parse(source: &str) -> Result<Command, Diagnostic> {
         "funcs" => Command::Funcs,
         "reset" => Command::Reset,
         "unset" => return unset(&args, end),
-        "set" => return set(&args, end, ":set"),
-        "get" => return get(&args, end),
-        "config" => return config(&args, end),
+        "set" => return set(&args, end, ":set", front, Some((&chars, line_end))),
+        "get" => return get(&args, front),
+        "config" => return config(&args, end, front, (&chars, line_end)),
         _ if name.is_empty() || RESERVED.contains(&folded.as_str()) => {
             return Err(unknown(&name, name_span, &[]));
         }
@@ -234,104 +240,163 @@ fn word_setting(short: &str, word: &str) -> Result<Setting, &'static [&'static s
     })
 }
 
+/// A setting, of the session or of the front end.
+enum Named {
+    Session(&'static SettingInfo),
+    Front(&'static SettingInfo),
+}
+
 /// The setting that `arg` names, full or short. A namespace or an unknown name is an error,
 /// with a hint for a close name.
-fn setting_named(arg: &Arg) -> Result<&'static settings::SettingInfo, Diagnostic> {
+fn setting_named(arg: &Arg, front: &'static [SettingInfo]) -> Result<Named, Diagnostic> {
     if let Some(info) = settings::find(&arg.text) {
-        return Ok(info);
+        return Ok(Named::Session(info));
     }
-    if settings::is_namespace(&arg.text) {
-        let folded = arg.text.to_ascii_lowercase();
-        let example = settings::SETTINGS
-            .iter()
-            .find(|s| s.namespace() == folded)
-            .map_or("", |s| s.name);
+    if let Some(info) = settings::find_in(front, &arg.text) {
+        return Ok(Named::Front(info));
+    }
+    let folded = arg.text.to_ascii_lowercase();
+    if let Some(example) = settings::SETTINGS
+        .iter()
+        .chain(front)
+        .find(|s| s.namespace() == folded)
+    {
         return Err(Diagnostic::new(
             Kind::InvalidArgument,
             format!("`{folded}` is a group of settings, not one setting"),
             arg.span,
         )
         .with_hint(format!(
-            "name one of them, such as `{example}`; `:get {folded}` lists them"
+            "name one of them, such as `{}`; `:get {folded}` lists them",
+            example.name
         )));
     }
-    Err(unknown_setting(arg))
+    Err(unknown_setting(arg, front))
 }
 
 /// The *invalid argument* error for a name that is not a setting, with a hint for a close one.
-fn unknown_setting(arg: &Arg) -> Diagnostic {
+fn unknown_setting(arg: &Arg, front: &'static [SettingInfo]) -> Diagnostic {
     let mut diag = Diagnostic::new(
         Kind::InvalidArgument,
         format!("unknown setting `{}`", arg.text),
         arg.span,
     );
     let folded = arg.text.to_ascii_lowercase();
-    let names = settings::SETTINGS.iter().flat_map(|s| [s.name, s.short()]);
-    if let Some(close) = closest(&folded, names) {
-        let full = settings::find(close).map_or(close, |s| s.name);
+    let all = || settings::SETTINGS.iter().chain(front);
+    if let Some(close) = closest(&folded, all().flat_map(|s| [s.name, s.short()])) {
+        let full = all()
+            .find(|s| s.name == close || s.short() == close)
+            .map_or(close, |s| s.name);
         diag = diag.with_hint(format!("did you mean `{full}`?"));
     }
     diag
 }
 
-/// The full names that `arg` names: one setting, or every setting of a namespace.
-fn names_of(arg: &Arg) -> Result<Vec<&'static str>, Diagnostic> {
-    if let Some(info) = settings::find(&arg.text) {
-        return Ok(vec![info.name]);
+/// The settings that `arg` names: one setting, or every setting of a namespace, by full name,
+/// with whether they are the front end's.
+fn names_of(
+    arg: &Arg,
+    front: &'static [SettingInfo],
+) -> Result<(Vec<&'static str>, bool), Diagnostic> {
+    match setting_named(arg, front) {
+        Ok(Named::Session(info)) => return Ok((vec![info.name], false)),
+        Ok(Named::Front(info)) => return Ok((vec![info.name], true)),
+        Err(_) => {}
     }
     let folded = arg.text.to_ascii_lowercase();
-    let group: Vec<&'static str> = settings::SETTINGS
-        .iter()
-        .filter(|s| s.namespace() == folded)
-        .map(|s| s.name)
-        .collect();
-    if group.is_empty() {
-        Err(unknown_setting(arg))
+    let group = |list: &'static [SettingInfo]| -> Vec<&'static str> {
+        list.iter()
+            .filter(|s| s.namespace() == folded)
+            .map(|s| s.name)
+            .collect()
+    };
+    let session = group(settings::SETTINGS);
+    if !session.is_empty() {
+        return Ok((session, false));
+    }
+    let own = group(front);
+    if own.is_empty() {
+        Err(unknown_setting(arg, front))
     } else {
-        Ok(group)
+        Ok((own, true))
     }
 }
 
-/// Every full name, in the order of `:config`.
+/// Every full name of the session's settings, in the order of `:config`.
 fn all_names() -> Vec<&'static str> {
     settings::SETTINGS.iter().map(|s| s.name).collect()
 }
 
+/// The whole list: `:config`, and `:set` or `:get` alone.
+fn whole_list() -> Command {
+    Command::ShowSettings {
+        names: all_names(),
+        brief: true,
+        all: true,
+    }
+}
+
 /// `:get` and `:config get`: the whole list without a name; one setting, or a namespace.
-fn get(args: &[Arg], _end: Span) -> Result<Command, Diagnostic> {
+fn get(args: &[Arg], front: &'static [SettingInfo]) -> Result<Command, Diagnostic> {
     let Some(name) = args.first() else {
-        return Ok(Command::ShowSettings {
-            names: all_names(),
-            brief: true,
-        });
+        return Ok(whole_list());
     };
-    let names = names_of(name)?;
+    let (names, own) = names_of(name, front)?;
     no_more(args, 1)?;
+    if own {
+        return Ok(Command::FrontEnd(FrontEndRequest {
+            names,
+            action: FrontEndAction::Get,
+            span: name.span,
+        }));
+    }
     Ok(Command::ShowSettings {
         brief: names.len() > 1,
         names,
+        all: false,
     })
 }
 
-/// `:config`, `:config get`, `:config set` and `:config reset` (spec §3.9).
-fn config(args: &[Arg], end: Span) -> Result<Command, Diagnostic> {
+/// `:config`, `:config get`, `:config set` and `:config reset` (spec §3.9). `line` is the
+/// command line and where its arguments end, for the value of a front-end setting.
+fn config(
+    args: &[Arg],
+    end: Span,
+    front: &'static [SettingInfo],
+    line: (&[char], usize),
+) -> Result<Command, Diagnostic> {
     let Some(sub) = args.first() else {
-        return Ok(Command::ShowSettings {
-            names: all_names(),
-            brief: true,
-        });
+        return Ok(whole_list());
     };
     match sub.text.to_ascii_lowercase().as_str() {
-        "get" => get(&args[1..], end),
-        "set" => set(&args[1..], end, ":config set"),
-        "reset" => {
-            let names = match args.get(1) {
-                None => all_names(),
-                Some(name) => names_of(name)?,
-            };
-            no_more(args, 2)?;
-            Ok(Command::ResetSettings(names))
-        }
+        "get" => get(&args[1..], front),
+        "set" => set(&args[1..], end, ":config set", front, Some(line)),
+        "reset" => match args.get(1) {
+            None => {
+                no_more(args, 1)?;
+                Ok(Command::ResetSettings {
+                    names: all_names(),
+                    front: front.iter().map(|s| s.name).collect(),
+                    span: sub.span,
+                })
+            }
+            Some(name) => {
+                let (names, own) = names_of(name, front)?;
+                no_more(args, 2)?;
+                if own {
+                    return Ok(Command::FrontEnd(FrontEndRequest {
+                        names,
+                        action: FrontEndAction::Reset { all: false },
+                        span: name.span,
+                    }));
+                }
+                Ok(Command::ResetSettings {
+                    names,
+                    front: Vec::new(),
+                    span: name.span,
+                })
+            }
+        },
         other => {
             let mut diag = Diagnostic::new(
                 Kind::InvalidArgument,
@@ -346,16 +411,58 @@ fn config(args: &[Arg], end: Span) -> Result<Command, Diagnostic> {
     }
 }
 
+/// The value of a front-end setting: the rest of the line from `start`, without surrounding
+/// spaces, and without a pair of `"` around it, so that a value can keep spaces at its ends.
+fn rest_of_line(chars: &[char], start: usize, line_end: usize) -> (String, Span) {
+    let stop = (start..line_end)
+        .rev()
+        .find(|&i| !chars[i].is_whitespace())
+        .map_or(start, |i| i + 1);
+    let text: String = chars[start..stop].iter().collect();
+    let text = match text.strip_prefix('"').and_then(|t| t.strip_suffix('"')) {
+        Some(inner) => inner.to_owned(),
+        None => text,
+    };
+    (text, Span::new(start, stop))
+}
+
 /// `:set` and its arguments, `:config set`, or one setting after `with` (`by` names which, for
 /// messages).
-fn set(args: &[Arg], end: Span, by: &str) -> Result<Command, Diagnostic> {
+/// `line` is the command line and where its arguments end, for the value of a front-end
+/// setting; `None` after `with`.
+fn set(
+    args: &[Arg],
+    end: Span,
+    by: &str,
+    front: &'static [SettingInfo],
+    line: Option<(&[char], usize)>,
+) -> Result<Command, Diagnostic> {
     let Some(name_arg) = args.first() else {
-        return Ok(Command::ShowSettings {
-            names: all_names(),
-            brief: true,
-        });
+        return Ok(whole_list());
     };
-    let info = setting_named(name_arg)?;
+    let info = match setting_named(name_arg, front)? {
+        Named::Session(info) => info,
+        Named::Front(info) => {
+            let Some(value) = args.get(1) else {
+                return Err(Diagnostic::new(
+                    Kind::InvalidArgument,
+                    format!("`{by} {}` needs a value", info.name),
+                    end,
+                )
+                .with_hint(format!(
+                    "it takes {}; `:get {}` shows it",
+                    info.values, info.name
+                )));
+            };
+            let (chars, line_end) = line.unwrap_or((&[], 0));
+            let (value, span) = rest_of_line(chars, value.span.start, line_end);
+            return Ok(Command::FrontEnd(FrontEndRequest {
+                names: vec![info.name],
+                action: FrontEndAction::Set { value, span },
+                span: name_arg.span,
+            }));
+        }
+    };
     let name = info.name;
     let Some(value) = args.get(1) else {
         return Err(Diagnostic::new(
@@ -432,6 +539,10 @@ fn set(args: &[Arg], end: Span, by: &str) -> Result<Command, Diagnostic> {
 mod tests {
     use super::*;
 
+    fn parse(source: &str) -> Result<Command, Diagnostic> {
+        super::parse(source, &[])
+    }
+
     fn err(source: &str) -> (Kind, String, (usize, usize), Vec<String>) {
         let d = parse(source).unwrap_err();
         (d.kind, d.message, (d.span.start, d.span.end), d.hints)
@@ -464,6 +575,7 @@ mod tests {
         let all = Command::ShowSettings {
             names: all_names(),
             brief: true,
+            all: true,
         };
         assert_eq!(parse(":set"), Ok(all.clone()));
         assert_eq!(parse(":config"), Ok(all.clone()));
@@ -537,6 +649,7 @@ mod tests {
         let one = |name: &'static str| Command::ShowSettings {
             names: vec![name],
             brief: false,
+            all: false,
         };
         assert_eq!(parse(":get precision"), Ok(one("display.precision")));
         assert_eq!(parse(":config get session.seed"), Ok(one("session.seed")));
@@ -546,15 +659,24 @@ mod tests {
             Ok(Command::ShowSettings {
                 names: vec!["limits.exact_bits", "limits.call_depth"],
                 brief: true,
+                all: false,
             })
         );
         assert_eq!(
             parse(":config reset precision"),
-            Ok(Command::ResetSettings(vec!["display.precision"]))
+            Ok(Command::ResetSettings {
+                names: vec!["display.precision"],
+                front: Vec::new(),
+                span: Span::new(14, 23),
+            })
         );
         assert_eq!(
             parse(":config reset"),
-            Ok(Command::ResetSettings(all_names()))
+            Ok(Command::ResetSettings {
+                names: all_names(),
+                front: Vec::new(),
+                span: Span::new(8, 13),
+            })
         );
         assert_eq!(err(":get nope").1, "unknown setting `nope`");
         assert_eq!(

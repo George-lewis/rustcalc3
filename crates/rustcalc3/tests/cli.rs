@@ -253,21 +253,24 @@ fn options() {
         output(env.cmd().args(["--precision", "4", "pi"])).0,
         "3.142\n"
     );
-    let strict = output(env.cmd().args(["--strict", "sin(1)^2 + cos(1)^2 == 1"]));
+    let strict = output(
+        env.cmd()
+            .args(["--set", "compare=strict", "sin(1)^2 + cos(1)^2 == 1"]),
+    );
     assert_eq!(strict.2, 1);
     assert!(strict.1.starts_with("error: cannot decide"));
     let a = output(env.cmd().args(["--seed", "7", "randi(1, 1000000)"]));
     let b = output(env.cmd().args(["--seed", "7", "randi(1, 1000000)"]));
     assert_eq!(a, b);
     assert_eq!(
-        output(env.cmd().args(["--display", "fraction", "1/7 + 1/11"])).0,
+        output(env.cmd().args(["--format", "fraction", "1/7 + 1/11"])).0,
         "18/77\n"
     );
     assert_eq!(
-        output(env.cmd().args(["--display", "decimal", "1/7 + 1/11"])).0,
+        output(env.cmd().args(["--format", "decimal", "1/7 + 1/11"])).0,
         "0.2337662338\n"
     );
-    // An option for every setting (spec §3.9).
+    // An option for each common setting, and `--set` for any (spec §5.2).
     let one = |args: &[&str]| output(env.cmd().arg("--no-rc").args(args));
     assert_eq!(one(&["--base", "hex", "255"]).0, "0xff\n");
     assert_eq!(one(&["--base", "3", "1/3"]).0, "3'0.1\n");
@@ -282,22 +285,51 @@ fn options() {
         "2 e^(-1.570796327i)\n"
     );
     let undecided = "sin(1)^2 + cos(1)^2 == 1";
-    assert_eq!(one(&["--compare", "strict", undecided]).2, 1);
+    assert_eq!(one(&["--set", "compare=strict", undecided]).2, 1);
+    // The last `--set` of a setting wins.
     assert_eq!(
-        one(&["--strict", "--compare", "tolerant", undecided]).0,
+        one(&[
+            "--set",
+            "compare=strict",
+            "--set",
+            "compute.compare=tolerant",
+            undecided
+        ])
+        .0,
         "1\n"
     );
-    assert_eq!(one(&["--compare", "tolerant", "--strict", undecided]).2, 1);
     assert!(
-        one(&["--compare-digits", "10", undecided])
+        one(&["--set", "compare_digits=10", undecided])
             .1
             .contains("comparing 10 digits")
     );
-    assert_eq!(one(&["--exact-bits", "1024", "2^2000"]).2, 1);
-    assert_eq!(one(&["--exact-bits", "4096", "2^2000"]).2, 0);
+    assert_eq!(one(&["--set", "exact_bits=1024", "2^2000"]).2, 1);
+    assert_eq!(one(&["--set", "exact_bits=4_096", "2^2000"]).2, 0);
+    // `--set` takes the program's settings too.
+    let prompt = one(&["--set", "prompt={n}> ", ":get prompt"]).0;
+    assert!(
+        prompt.starts_with("repl.prompt = \"{n}>\" (default \""),
+        "{prompt}"
+    );
+    assert!(prompt.contains("\", from option)\n"), "{prompt}");
+    // A value or name that `:set` refuses is a usage error.
+    let (_, err, code) = one(&["--set", "precision=0", "1"]);
+    assert_eq!(code, 2);
+    assert_eq!(
+        err,
+        "error: invalid value for '--set <NAME=VALUE>': display.precision must be between 1 and 1000, got 0\n"
+    );
+    let (_, err, code) = one(&["--set", "precison=3", "1"]);
+    assert_eq!(code, 2);
+    assert!(err.contains("unknown setting `precison`"), "{err}");
+    let (_, err, code) = one(&["--set", "theme=nord", "1"]);
+    assert_eq!(code, 2);
+    assert!(err.contains("repl.theme cannot change"), "{err}");
+    // Old options are gone.
+    assert_eq!(one(&["--max-depth", "50", "1"]).2, 2);
     let (_, err, code) = output(
         env.cmd()
-            .args(["--no-rc", "--max-depth", "50"])
+            .args(["--no-rc", "--set", "call_depth=50"])
             .write_stdin("#f $n = if($n == 0, 0, 1 + #f($n - 1))\n#f(100)\n"),
     );
     assert_eq!(code, 1);
@@ -315,7 +347,7 @@ fn options() {
         "3.142\n"
     );
     assert_eq!(
-        output(env.cmd().args(["--display", "decimal", "1/4 + 1/3"])).0,
+        output(env.cmd().args(["--format", "decimal", "1/4 + 1/3"])).0,
         "0.583333333333\n"
     );
     assert_eq!(output(env.cmd().arg("1/4 + 1/3")).0, "7/12\n");
@@ -331,7 +363,7 @@ fn usage_errors_exit_2() {
         &["--precision", "0", "1"],
         &["--precision", "1001", "1"],
         &["--color", "sometimes", "1"],
-        &["--display", "frac", "1"],
+        &["--format", "frac", "1"],
         &["--base", "37", "1"],
         &["--base", "dex", "1"],
         &["--units", "nope", "1"],

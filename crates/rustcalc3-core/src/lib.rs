@@ -168,10 +168,15 @@ pub enum Outcome {
     Message(String),
     /// Settings with their values, defaults and sources: `:config`, `:get` (spec §3.9). With
     /// `brief` (the whole list or a namespace), only what differs from the default is marked.
+    /// `all` for the whole list, to which a front end adds its own settings.
     Settings {
         entries: Vec<SettingEntry>,
         brief: bool,
+        all: bool,
     },
+    /// `:config get`, `set` or `reset` of settings that the front end registered with
+    /// [`Session::register_front_end`]: the front end carries it out (spec §3.9).
+    FrontEnd(FrontEndRequest),
     /// A command that the session does not carry out, such as `:quit` or `:load FILE`: it is
     /// for the program around the session (spec §3.9). The name is as written; the argument is
     /// the rest of the line, without a comment or surrounding spaces. A program that does not
@@ -208,7 +213,7 @@ pub fn unknown_command(name: &str, span: Span, others: &[&str]) -> Diagnostic {
     syntax::command::unknown(name, span, others)
 }
 
-pub use settings::{SETTINGS, SettingEntry, SettingInfo, Source};
+pub use settings::{FrontEndAction, FrontEndRequest, SETTINGS, SettingEntry, SettingInfo, Source};
 
 /// Facts about a session, for a prompt (spec §5.10).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -273,6 +278,21 @@ impl Session {
     /// (spec §3.9). [`Source::Session`] until changed.
     pub fn set_source(&mut self, source: Source) {
         self.source = source;
+    }
+
+    /// Registers the settings of the front end, such as `repl.prompt` (spec §3.9). The session
+    /// then finds them by full or short name, gives hints for them, refuses them after `with`,
+    /// and passes `:config get`, `set` and `reset` of them on as [`Outcome::FrontEnd`]. It never
+    /// checks or keeps their values.
+    ///
+    /// # Errors
+    ///
+    /// A name that is not `namespace.name` in lowercase, a namespace of the session's, or a
+    /// full or short name that is already used. Nothing is registered then.
+    pub fn register_front_end(&mut self, settings: &'static [SettingInfo]) -> Result<(), String> {
+        settings::check_front_end(settings)?;
+        self.runner.register(settings);
+        Ok(())
     }
 
     /// A handle that cancels the running statement from another thread (spec §5.3). The

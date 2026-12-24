@@ -60,7 +60,7 @@ pub fn format_outcome(outcome: &Outcome) -> String {
             .collect::<Vec<_>>()
             .join("\n"),
         Outcome::Message(text) => text.clone(),
-        Outcome::Settings { entries, brief } => settings_lines(entries, *brief)
+        Outcome::Settings { entries, brief, .. } => settings_lines(entries, *brief)
             .into_iter()
             .map(|line| line.plain())
             .collect::<Vec<_>>()
@@ -112,10 +112,14 @@ impl SettingLine {
 /// does.
 #[must_use]
 pub fn settings_lines(entries: &[crate::SettingEntry], brief: bool) -> Vec<SettingLine> {
+    // In a brief list, a value longer than this, such as a prompt, does not push the notes of
+    // the others to the right, and its default is not shown.
+    const LONG: usize = 20;
     let width = entries.iter().map(|e| e.info.name.len()).max().unwrap_or(0);
     let value_width = entries
         .iter()
         .map(|e| e.value.chars().count())
+        .filter(|&n| n <= LONG)
         .max()
         .unwrap_or(0);
     entries
@@ -123,9 +127,14 @@ pub fn settings_lines(entries: &[crate::SettingEntry], brief: bool) -> Vec<Setti
         .map(|e| {
             let changed = e.value != e.default;
             let set = e.source != crate::Source::Default;
+            let default = if brief && e.default.chars().count() > LONG {
+                "differs".to_owned()
+            } else {
+                format!("default {}", e.default)
+            };
             let note = match (changed, set) {
-                (true, true) => format!("default {}, from {}", e.default, e.source),
-                (true, false) => format!("default {}", e.default),
+                (true, true) => format!("{default}, from {}", e.source),
+                (true, false) => default,
                 (false, true) if brief => format!("from {}", e.source),
                 (false, true) => format!("the default, from {}", e.source),
                 (false, false) if brief => String::new(),
@@ -135,7 +144,7 @@ pub fn settings_lines(entries: &[crate::SettingEntry], brief: bool) -> Vec<Setti
                 note
             } else if brief {
                 // Notes line up after the longest value.
-                let pad = value_width - e.value.chars().count();
+                let pad = value_width.saturating_sub(e.value.chars().count());
                 format!("{}  ({note})", " ".repeat(pad))
             } else {
                 format!(" ({note})")

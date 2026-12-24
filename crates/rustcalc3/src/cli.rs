@@ -18,7 +18,7 @@ Options:
       --rc <FILE>        Use FILE as the RC file
       --no-rc            Do not run any RC file
       --precision <N>    Significant digits in results, 1-1000
-      --display <MODE>   Show exact fractions as decimals or as p/q
+      --format <MODE>    Show exact fractions as decimals or as p/q
                          [possible values: decimal, fraction]
       --exponent <MODE>  Write scientific notation as 1.2e5 or 1.2×10⁵
                          [possible values: e, power]
@@ -29,16 +29,10 @@ Options:
                          [possible values: written, best, base]
       --complex          Give complex results where a real function has no real
                          one: sqrt(-4) = 2i
-      --compare <MODE>   What to do when a comparison cannot be decided
-                         [possible values: tolerant, strict]
-      --strict           The same as --compare strict
-      --compare-digits <N>
-                         Digits computed before a comparison counts as undecided,
-                         10-10000
-      --exact-bits <N>   Size limit for exact numbers, in bits, 1024-16777216
-      --max-depth <N>    Limit for nested function calls, 1-10000
       --seed <N>         Seed the random number generator
       --time             Show how long each statement took, on stderr
+      --set <NAME=VALUE> Change any setting, as :set NAME VALUE does; can be given
+                         more than once, such as --set call_depth=1000
       --color <WHEN>     Use colour: auto (default), always or never
       --theme <NAME>     Colour theme: a built-in name, a name from the themes
                          folder, or a file path
@@ -99,7 +93,7 @@ pub(crate) enum ColorWhen {
     Never,
 }
 
-/// How to show exact fractions (spec §3.2.1, setting `display`).
+/// How to show exact fractions (spec §3.2.1, setting `display.format`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum DisplayArg {
     Decimal,
@@ -130,13 +124,6 @@ pub(crate) enum UnitsArg {
     Base,
 }
 
-/// What happens when a decision cannot be made (spec §3.1.3, setting `compare`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum CompareArg {
-    Tolerant,
-    Strict,
-}
-
 /// A value for `--base`: `dec`, `hex`, `oct`, `bin`, or a radix 2-36 (spec §3.2.3).
 fn parse_base(text: &str) -> Result<String, String> {
     let word = text.to_ascii_lowercase();
@@ -159,26 +146,29 @@ pub(crate) enum EchoWhen {
 }
 
 impl Args {
-    /// The settings given as options, as `:set` commands. They run before and after the RC
-    /// file, so that options win over it (spec §5.2).
-    pub(crate) fn settings(&self) -> Vec<String> {
+    /// The settings given as options, as `:set` commands, each with the option as written in
+    /// errors. They run before and after the RC file, so that options win over it (spec §5.2).
+    pub(crate) fn settings(&self) -> Vec<(String, String)> {
         let mut settings = Vec::new();
+        let mut add = |option: &str, statement: String| {
+            settings.push((label(option), statement));
+        };
         if let Some(p) = self.precision {
-            settings.push(format!(":set precision {p}"));
+            add("precision", format!(":set precision {p}"));
         }
-        if let Some(d) = self.display {
+        if let Some(d) = self.format {
             let mode = match d {
                 DisplayArg::Decimal => "decimal",
                 DisplayArg::Fraction => "fraction",
             };
-            settings.push(format!(":set format {mode}"));
+            add("format", format!(":set format {mode}"));
         }
         if let Some(e) = self.exponent {
             let mode = match e {
                 ExponentArg::E => "e",
                 ExponentArg::Power => "power",
             };
-            settings.push(format!(":set exponent {mode}"));
+            add("exponent", format!(":set exponent {mode}"));
         }
         if let Some(p) = self.polar {
             let mode = match p {
@@ -186,10 +176,10 @@ impl Args {
                 PolarArg::Angle => "angle",
                 PolarArg::Exp => "exp",
             };
-            settings.push(format!(":set polar {mode}"));
+            add("polar", format!(":set polar {mode}"));
         }
         if let Some(base) = &self.base {
-            settings.push(format!(":set base {base}"));
+            add("base", format!(":set base {base}"));
         }
         if let Some(u) = self.units {
             let mode = match u {
@@ -197,32 +187,20 @@ impl Args {
                 UnitsArg::Best => "best",
                 UnitsArg::Base => "base",
             };
-            settings.push(format!(":set units {mode}"));
+            add("units", format!(":set units {mode}"));
         }
         if self.complex {
-            settings.push(":set complex on".to_owned());
+            add("complex", ":set complex on".to_owned());
         }
         if self.time {
-            settings.push(":set timing on".to_owned());
-        }
-        match (self.compare, self.strict) {
-            (Some(CompareArg::Strict), _) | (None, true) => {
-                settings.push(":set compare strict".to_owned());
-            }
-            (Some(CompareArg::Tolerant), _) => settings.push(":set compare tolerant".to_owned()),
-            (None, false) => {}
-        }
-        if let Some(n) = self.compare_digits {
-            settings.push(format!(":set compare_digits {n}"));
-        }
-        if let Some(n) = self.exact_bits {
-            settings.push(format!(":set exact_bits {n}"));
-        }
-        if let Some(n) = self.max_depth {
-            settings.push(format!(":set call_depth {n}"));
+            add("time", ":set timing on".to_owned());
         }
         if let Some(seed) = self.seed {
-            settings.push(format!(":set seed {seed}"));
+            add("seed", format!(":set seed {seed}"));
+        }
+        // `--set` last, in the order given, so that it wins over the options above.
+        for (name, value) in &self.set {
+            add("set", format!(":set {name} {value}"));
         }
         settings
     }
@@ -248,19 +226,16 @@ pub(crate) struct Args {
     pub rc: Option<PathBuf>,
     pub no_rc: bool,
     pub precision: Option<u16>,
-    pub display: Option<DisplayArg>,
+    pub format: Option<DisplayArg>,
     pub exponent: Option<ExponentArg>,
     pub polar: Option<PolarArg>,
     pub base: Option<String>,
     pub units: Option<UnitsArg>,
     pub complex: bool,
-    pub compare: Option<CompareArg>,
-    pub strict: bool,
-    pub compare_digits: Option<u32>,
-    pub exact_bits: Option<u32>,
-    pub max_depth: Option<u32>,
     pub seed: Option<u64>,
     pub time: bool,
+    /// `--set NAME=VALUE`, in the order given.
+    pub set: Vec<(String, String)>,
     pub color: ColorWhen,
     pub theme: Option<String>,
     pub dump_theme: Option<String>,
@@ -285,19 +260,15 @@ const LONG: &[&str] = &[
     "rc",
     "no-rc",
     "precision",
-    "display",
+    "format",
     "exponent",
     "polar",
     "base",
     "units",
     "complex",
-    "compare",
-    "strict",
-    "compare-digits",
-    "exact-bits",
-    "max-depth",
     "seed",
     "time",
+    "set",
     "color",
     "theme",
     "dump-theme",
@@ -336,8 +307,8 @@ impl Args {
 pub(crate) fn parse(arguments: impl IntoIterator<Item = OsString>) -> Result<Command, String> {
     let mut p = lexopt::Parser::from_args(arguments);
     let mut a = Args::default();
-    // Options given so far, by name: each may be given once, but `--compare` and `--strict`,
-    // and `--echo` and `--no-echo`, override each other, the last one winning.
+    // Options given so far, by name: each may be given once, but `--set` any number of times,
+    // and `--echo` and `--no-echo` override each other, the last one winning.
     let mut seen: Vec<&'static str> = Vec::new();
     loop {
         if let Some(raw) = p.try_raw_args()
@@ -372,7 +343,7 @@ pub(crate) fn parse(arguments: impl IntoIterator<Item = OsString>) -> Result<Com
             },
             Arg::Short(c) => return Err(unexpected(&format!("-{c}"), None)),
         };
-        if seen.contains(&name) {
+        if seen.contains(&name) && name != "set" {
             return Err(format!(
                 "the argument '{}' cannot be used multiple times{USAGE}",
                 label(name)
@@ -380,8 +351,6 @@ pub(crate) fn parse(arguments: impl IntoIterator<Item = OsString>) -> Result<Com
         }
         seen.push(name);
         let overridden = match name {
-            "compare" => Some("strict"),
-            "strict" => Some("compare"),
             "echo" => Some("no-echo"),
             "no-echo" => Some("echo"),
             _ => None,
@@ -417,10 +386,6 @@ const UNITS: &[(&str, UnitsArg)] = &[
     ("best", UnitsArg::Best),
     ("base", UnitsArg::Base),
 ];
-const COMPARE: &[(&str, CompareArg)] = &[
-    ("tolerant", CompareArg::Tolerant),
-    ("strict", CompareArg::Strict),
-];
 const COLOR: &[(&str, ColorWhen)] = &[
     ("auto", ColorWhen::Auto),
     ("always", ColorWhen::Always),
@@ -444,7 +409,7 @@ fn set(a: &mut Args, p: &mut lexopt::Parser, name: &'static str) -> Result<(), S
         "rc" => a.rc = Some(PathBuf::from(value(p, name)?)),
         "no-rc" => a.no_rc = true,
         "precision" => a.precision = Some(number(name, &word(p)?, 1, 1000)?),
-        "display" => a.display = Some(choice(name, &word(p)?, DISPLAY)?),
+        "format" => a.format = Some(choice(name, &word(p)?, DISPLAY)?),
         "exponent" => a.exponent = Some(choice(name, &word(p)?, EXPONENT)?),
         "polar" => a.polar = Some(choice(name, &word(p)?, POLAR)?),
         "base" => {
@@ -454,17 +419,15 @@ fn set(a: &mut Args, p: &mut lexopt::Parser, name: &'static str) -> Result<(), S
         "units" => a.units = Some(choice(name, &word(p)?, UNITS)?),
         "complex" => a.complex = true,
         "time" => a.time = true,
-        "compare" => {
-            a.compare = Some(choice(name, &word(p)?, COMPARE)?);
-            a.strict = false;
+        "set" => {
+            let v = word(p)?;
+            let (setting, setting_value) = v
+                .split_once('=')
+                .filter(|(n, _)| !n.trim().is_empty())
+                .ok_or_else(|| invalid(name, &v, "expected NAME=VALUE, such as precision=20"))?;
+            a.set
+                .push((setting.trim().to_owned(), setting_value.trim().to_owned()));
         }
-        "strict" => {
-            a.strict = true;
-            a.compare = None;
-        }
-        "compare-digits" => a.compare_digits = Some(number(name, &word(p)?, 10, 10_000)?),
-        "exact-bits" => a.exact_bits = Some(number(name, &word(p)?, 1024, 16_777_216)?),
-        "max-depth" => a.max_depth = Some(number(name, &word(p)?, 1, 10_000)?),
         "seed" => a.seed = Some(number(name, &word(p)?, 0, u64::MAX)?),
         "color" => a.color = choice(name, &word(p)?, COLOR)?,
         "theme" => a.theme = Some(word(p)?),
@@ -505,10 +468,9 @@ fn label(name: &str) -> String {
         "init" => "--init[=<MODE>]".to_owned(),
         "echo" => "--echo[=<WHEN>]".to_owned(),
         "color" => "--color <WHEN>".to_owned(),
-        "precision" | "compare-digits" | "exact-bits" | "max-depth" | "seed" => {
-            format!("--{name} <N>")
-        }
-        "display" | "exponent" | "polar" | "units" | "compare" => format!("--{name} <MODE>"),
+        "precision" | "seed" => format!("--{name} <N>"),
+        "set" => "--set <NAME=VALUE>".to_owned(),
+        "format" | "exponent" | "polar" | "units" => format!("--{name} <MODE>"),
         _ => format!("--{name}"),
     }
 }
@@ -717,9 +679,9 @@ mod tests {
     fn expression_takes_the_rest() {
         let a = run(&["--no-rc", "-5e3", "+", "1"]).unwrap();
         assert_eq!(a.expression, ["-5e3", "+", "1"]);
-        let a = run(&["2", "--strict", "--", "x"]).unwrap();
-        assert!(!a.strict);
-        assert_eq!(a.expression, ["2", "--strict", "--", "x"]);
+        let a = run(&["2", "--time", "--", "x"]).unwrap();
+        assert!(!a.time);
+        assert_eq!(a.expression, ["2", "--time", "--", "x"]);
         assert_eq!(run(&["--", "-pi"]).unwrap().expression, ["-pi"]);
         assert!(run(&["-.5"]).is_err());
         assert!(run(&["-0x10"]).is_err());
@@ -731,7 +693,7 @@ mod tests {
     }
 
     /// `--echo`, `--init` and `--dump-theme` take a value only after `=`; the last of
-    /// `--echo` and `--no-echo`, or `--compare` and `--strict`, wins; others are given once.
+    /// `--echo` and `--no-echo` wins; `--set` may be given again; others are given once.
     #[test]
     fn values_and_overrides() {
         let a = run(&["--echo", "2+2"]).unwrap();
@@ -752,13 +714,34 @@ mod tests {
             run(&["--dump-theme=mono"]).unwrap().dump_theme.as_deref(),
             Some("mono")
         );
-        let a = run(&["--compare", "strict", "--strict", "--compare", "tolerant"]).unwrap();
-        assert!(!a.strict && a.settings().contains(&":set compare tolerant".to_owned()));
         assert!(run(&["--no-echo", "--echo"]).unwrap().echo(false));
         assert!(
-            run(&["--strict", "--strict"])
+            run(&["--time", "--time"])
                 .unwrap_err()
                 .contains("multiple times")
+        );
+        // `--set`, any number of times, after the other settings.
+        let a = run(&[
+            "--set",
+            "limits.call_depth=1000",
+            "--precision",
+            "5",
+            "--set=prompt = {n}> ",
+        ])
+        .unwrap();
+        let statements: Vec<String> = a.settings().into_iter().map(|(_, s)| s).collect();
+        assert_eq!(
+            statements,
+            [
+                ":set precision 5",
+                ":set limits.call_depth 1000",
+                ":set prompt {n}>"
+            ]
+        );
+        assert!(
+            run(&["--set", "precision"])
+                .unwrap_err()
+                .contains("expected NAME=VALUE")
         );
         assert_eq!(run(&["-ffoo"]).unwrap().file.unwrap().to_str(), Some("foo"));
         assert!(
@@ -771,19 +754,22 @@ mod tests {
             Some(u64::MAX)
         );
         // `_` separates digits, as in a number.
-        assert_eq!(
-            run(&["--exact-bits", "1_000_000"]).unwrap().exact_bits,
-            Some(1_000_000)
-        );
-        let e = run(&["--exact-bits", "1__000"]).unwrap_err();
+        assert_eq!(run(&["--seed", "1_000_000"]).unwrap().seed, Some(1_000_000));
+        let e = run(&["--seed", "1__000"]).unwrap_err();
         assert!(e.contains("invalid value '1__000'"), "{e}");
+        // Old options are unknown.
+        assert!(
+            run(&["--strict"])
+                .unwrap_err()
+                .contains("unexpected argument")
+        );
     }
 
     #[test]
     fn errors_explain() {
         let e = run(&["--precision", "0"]).unwrap_err();
         assert!(e.contains("0 is not in 1..=1000"), "{e}");
-        let e = run(&["--display", "Decimal"]).unwrap_err();
+        let e = run(&["--format", "Decimal"]).unwrap_err();
         assert!(e.contains("a similar value exists: 'decimal'"), "{e}");
         let e = run(&["--precison"]).unwrap_err();
         assert!(

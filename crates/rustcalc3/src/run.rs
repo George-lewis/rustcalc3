@@ -104,6 +104,8 @@ const MAX_LOAD_DEPTH: usize = 16;
 /// Runs texts in a session: script files, the RC file, and the files of `:load`.
 pub(crate) struct Runner<'a> {
     session: &'a mut Session,
+    /// The program's own settings, which `:config` may name (spec §3.9).
+    front: &'a mut crate::front::ReplSettings,
     mode: Mode,
     painter: Painter,
     out: &'a mut dyn Write,
@@ -115,6 +117,7 @@ pub(crate) struct Runner<'a> {
 impl<'a> Runner<'a> {
     pub(crate) fn new(
         session: &'a mut Session,
+        front: &'a mut crate::front::ReplSettings,
         mode: Mode,
         painter: Painter,
         out: &'a mut dyn Write,
@@ -122,6 +125,7 @@ impl<'a> Runner<'a> {
     ) -> Self {
         Self {
             session,
+            front,
             mode,
             painter,
             out,
@@ -157,11 +161,13 @@ impl<'a> Runner<'a> {
                 None => (original, None),
             };
             let start = Instant::now();
-            self.session.set_source(Source::File {
+            let source = Source::File {
                 name: origin.name.clone(),
                 line: statement.line,
-            });
+            };
+            self.session.set_source(source.clone());
             let result = self.session.execute(&statement.text);
+            let result = self.front.resolve(result, &source);
             if let (Ok(Outcome::Empty), Some((span, text))) = (&result, &time_command) {
                 ran.statements += 1;
                 ran.failed += 1;
@@ -521,8 +527,10 @@ mod tests {
     fn script(source: &str, echo: bool) -> (String, String, bool) {
         let mut session = Session::new(Config::default());
         let (mut out, mut err) = (Vec::new(), Vec::new());
+        let mut front = crate::front::ReplSettings::for_tests();
         let ok = Runner::new(
             &mut session,
+            &mut front,
             Mode::Script { echo },
             Painter::plain(),
             &mut out,
@@ -565,7 +573,7 @@ mod tests {
         );
         let listing = script(":set\n", true).0;
         assert!(listing.starts_with(
-            "[ :set ]\n  display.precision      = 10\n  display.format         = decimal\n"
+            "[ :set ]\n  display.precision        = 10\n  display.format           = decimal\n"
         ));
     }
 
@@ -662,9 +670,17 @@ mod tests {
         let mut session = Session::new(Config::default());
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let source = "$g = 9.8\nsqrt 2 + sqrt 3 == sqrt(5 + 2 sqrt 6)\n$oops";
-        let ok = Runner::new(&mut session, Mode::Rc, Painter::plain(), &mut out, &mut err)
-            .run(source, &origin("rc"))
-            .ok();
+        let mut front = crate::front::ReplSettings::for_tests();
+        let ok = Runner::new(
+            &mut session,
+            &mut front,
+            Mode::Rc,
+            Painter::plain(),
+            &mut out,
+            &mut err,
+        )
+        .run(source, &origin("rc"))
+        .ok();
         assert!(!ok);
         assert_eq!(out, b"");
         assert!(

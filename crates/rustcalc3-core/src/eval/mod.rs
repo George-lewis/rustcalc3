@@ -52,6 +52,8 @@ pub(crate) enum Request {
     Summary {
         ans_width: usize,
     },
+    /// The settings that the front end registered (spec §3.9).
+    Register(&'static [settings::SettingInfo]),
 }
 
 /// The evaluation thread's answer to a [`Request`].
@@ -59,6 +61,7 @@ pub(crate) enum Request {
 pub(crate) enum Answer {
     Execute(Reply),
     Summary(Summary),
+    Registered,
 }
 
 /// Runs statements on a thread of its own with a big stack. The session state is created on
@@ -95,6 +98,10 @@ impl Runner {
                             Answer::Execute((result, state.config.clone(), state.next_statement))
                         }
                         Request::Summary { ans_width } => Answer::Summary(state.summary(ans_width)),
+                        Request::Register(front) => {
+                            state.front = front;
+                            Answer::Registered
+                        }
                     };
                     if outbox.send(answer).is_err() {
                         break;
@@ -122,15 +129,20 @@ impl Runner {
     pub(crate) fn execute(&mut self, statement: &str, source: &settings::Source) -> Reply {
         match self.ask(Request::Execute(statement.to_owned(), source.clone())) {
             Answer::Execute(reply) => reply,
-            Answer::Summary(_) => unreachable!("an answer to another request"),
+            _ => unreachable!("an answer to another request"),
         }
+    }
+
+    /// Tells the session the settings that the front end registered (spec §3.9).
+    pub(crate) fn register(&mut self, front: &'static [settings::SettingInfo]) {
+        self.ask(Request::Register(front));
     }
 
     /// Facts about the session for a prompt (spec §5.10).
     pub(crate) fn summary(&mut self, ans_width: usize) -> Summary {
         match self.ask(Request::Summary { ans_width }) {
             Answer::Summary(summary) => summary,
-            Answer::Execute(_) => unreachable!("an answer to another request"),
+            _ => unreachable!("an answer to another request"),
         }
     }
 
@@ -143,6 +155,10 @@ impl Runner {
                     Answer::Execute((result, state.config.clone(), state.next_statement))
                 }
                 Request::Summary { ans_width } => Answer::Summary(state.summary(ans_width)),
+                Request::Register(front) => {
+                    state.front = front;
+                    Answer::Registered
+                }
             },
             Runner::Thread {
                 requests,
@@ -281,6 +297,8 @@ pub(crate) struct State {
     pub sources: HashMap<&'static str, settings::Source>,
     /// Where the statements now running come from.
     pub source: settings::Source,
+    /// The settings that the front end registered (spec §3.9).
+    pub front: &'static [settings::SettingInfo],
 }
 
 /// The session's random number generator (spec §3.7). Without a seed, it is seeded from the
@@ -311,6 +329,7 @@ impl State {
             cleared: 0,
             sources: HashMap::new(),
             source: settings::Source::Session,
+            front: &[],
         }
     }
 
@@ -381,7 +400,7 @@ impl State {
 
     fn execute_numbered(&mut self, statement: &str) -> Result<Outcome, Diagnostic> {
         let number = self.next_statement;
-        let stmt = parser::parse(statement)?;
+        let stmt = parser::parse_with(statement, self.front)?;
         let echo = render::statement(&stmt);
         self.statement(stmt, echo, statement, number)
     }
@@ -585,16 +604,18 @@ impl State {
                 }
                 Outcome::Message(format!("Removed {}", removed.join(", ")))
             }
-            Command::ShowSettings { names, brief } => Outcome::Settings {
+            Command::ShowSettings { names, brief, all } => Outcome::Settings {
                 entries: names.iter().map(|name| self.entry(name)).collect(),
                 brief,
+                all,
             },
+            Command::FrontEnd(request) => Outcome::FrontEnd(request),
             Command::Set(setting) => {
                 let name = self.apply(setting);
                 self.sources.insert(name, self.source.clone());
                 Outcome::Message(self.setting_line(name))
             }
-            Command::ResetSettings(names) => {
+            Command::ResetSettings { names, front, span } => {
                 let defaults = self.defaults.clone();
                 for name in &names {
                     settings::copy(&mut self.config, &defaults, name);
@@ -602,6 +623,14 @@ impl State {
                     if *name == "session.seed" {
                         self.rng = Rng::new(self.config.seed);
                     }
+                }
+                // The front end resets its own and says so.
+                if !front.is_empty() {
+                    return Ok(Outcome::FrontEnd(settings::FrontEndRequest {
+                        names: front,
+                        action: settings::FrontEndAction::Reset { all: true },
+                        span,
+                    }));
                 }
                 Outcome::Message(match names.as_slice() {
                     [name] => self.setting_line(name),

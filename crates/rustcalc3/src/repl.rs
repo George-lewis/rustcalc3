@@ -50,8 +50,8 @@ pub(crate) struct Prompts {
 /// Runs the REPL until Ctrl-D on an empty line or `:quit`.
 pub(crate) fn run(
     session: &mut Session,
+    front: &mut crate::front::ReplSettings,
     reader: &mut dyn LineReader,
-    prompts: &Prompts,
     painter: Painter,
     out: &mut dyn Write,
     err: &mut dyn Write,
@@ -64,8 +64,10 @@ pub(crate) fn run(
     // How long the last statement took, for `{elapsed}` (spec §5.10.1).
     let mut elapsed: Option<Duration> = None;
     loop {
+        // The prompts can change with `:set prompt` (spec §3.9).
+        let prompts = front.prompts();
         let (prompt, styled) =
-            render_prompt(session, prompts, &statement, failed, elapsed, painter);
+            render_prompt(session, &prompts, &statement, failed, elapsed, painter);
         match reader.read(&prompt, &styled) {
             Read::Line(line) => {
                 if !statement.is_empty() {
@@ -95,6 +97,7 @@ pub(crate) fn run(
                 // A `:load` before may have left the source at a line of its file.
                 session.set_source(rustcalc3_core::Source::Session);
                 let result = session.execute(text);
+                let result = front.resolve(result, &rustcalc3_core::Source::Session);
                 let mut took = start.elapsed();
                 let empty = matches!(result, Ok(Outcome::Empty));
                 if !empty || time_span.is_some() {
@@ -129,7 +132,7 @@ pub(crate) fn run(
                 }
                 let is_command = command.is_some();
                 let Some(failure) = finish(
-                    session, result, command, text, painter, &mut tout, &mut terr,
+                    session, front, result, command, text, painter, &mut tout, &mut terr,
                 ) else {
                     return;
                 };
@@ -161,8 +164,10 @@ pub(crate) fn run(
 
 /// Prints what a statement gave, or carries out the command of the program it is (spec §5.6).
 /// `text` is the statement without `:time`. Returns whether it failed, or `None` for `:quit`.
+#[allow(clippy::too_many_arguments, reason = "the state of one REPL step")]
 fn finish(
     session: &mut Session,
+    front: &mut crate::front::ReplSettings,
     result: Result<Outcome, Diagnostic>,
     command: Option<Result<Program, Diagnostic>>,
     text: &str,
@@ -174,7 +179,8 @@ fn finish(
         (_, Some(command)) => {
             let mode = crate::run::Mode::Script { echo: true };
             let done = command.and_then(|c| {
-                crate::run::Runner::new(session, mode, painter, out, err).program(c, text, None)
+                crate::run::Runner::new(session, front, mode, painter, out, err)
+                    .program(c, text, None)
             });
             match done {
                 Ok(Done::Quit) => return None,
@@ -443,10 +449,16 @@ mod tests {
         Read::Line(s.to_owned())
     }
 
+    /// Prompt templates for a test: the main one and the continuation one.
+    struct Prompts {
+        main: &'static str,
+        continuation: &'static str,
+    }
+
     fn default_prompts() -> Prompts {
         Prompts {
-            main: Template::parse("> ").unwrap(),
-            continuation: Template::parse("... ").unwrap(),
+            main: "> ",
+            continuation: "... ",
         }
     }
 
@@ -455,6 +467,8 @@ mod tests {
     }
 
     fn repl_with(input: Vec<Read>, prompts: &Prompts) -> (String, String, Script) {
+        let mut front =
+            crate::front::ReplSettings::with_prompts(prompts.main, prompts.continuation);
         let mut session = Session::new(SessionConfig::default());
         let mut script = Script {
             input: input.into(),
@@ -463,8 +477,8 @@ mod tests {
         let (mut out, mut err) = (Vec::new(), Vec::new());
         run(
             &mut session,
+            &mut front,
             &mut script,
-            prompts,
             Painter::plain(),
             &mut out,
             &mut err,
@@ -575,8 +589,8 @@ mod tests {
     #[test]
     fn prompt_templates() {
         let prompts = Prompts {
-            main: Template::parse("[{n}] {status}{ans} {precision}> ").unwrap(),
-            continuation: Template::parse("{depth}... ").unwrap(),
+            main: "[{n}] {status}{ans} {precision}> ",
+            continuation: "{depth}... ",
         };
         let (_, _, script) = repl_with(
             vec![
@@ -611,8 +625,8 @@ mod tests {
         use crate::clipboard::osc52;
         use crate::timing::mask;
         let prompts = Prompts {
-            main: Template::parse("{elapsed}> ").unwrap(),
-            continuation: Template::parse("... ").unwrap(),
+            main: "{elapsed}> ",
+            continuation: "... ",
         };
         let (out, err, script) = repl_with(
             vec![
@@ -692,8 +706,8 @@ mod tests {
         let file = dir.path().join("lib.calc");
         std::fs::write(&file, "$a = 2\n$a / 0\n").unwrap();
         let prompts = Prompts {
-            main: Template::parse("{status}> ").unwrap(),
-            continuation: Template::parse("... ").unwrap(),
+            main: "{status}> ",
+            continuation: "... ",
         };
         let (out, err, script) = repl_with(
             vec![line(&format!(":load {}", file.display())), line("$a")],
@@ -722,7 +736,7 @@ mod tests {
         ]);
         assert!(
             out.starts_with(
-                "[ :set precision 22 ] => display.precision = 22\n[ :set ]\n  display.precision      = 22        (default 10, from session)\n  display.format         = decimal\n"
+                "[ :set precision 22 ] => display.precision = 22\n[ :set ]\n  display.precision        = 22        (default 10, from session)\n  display.format           = decimal\n"
             ),
             "{out}"
         );

@@ -132,18 +132,70 @@ pub const SETTINGS: &[SettingInfo] = &[
     },
 ];
 
-/// The setting named `name`, full or short, without regard to case.
+/// The setting of the session named `name`, full or short, without regard to case.
 pub(crate) fn find(name: &str) -> Option<&'static SettingInfo> {
+    find_in(SETTINGS, name)
+}
+
+/// The setting in `list` named `name`, full or short, without regard to case.
+pub(crate) fn find_in<'a>(list: &'a [SettingInfo], name: &str) -> Option<&'a SettingInfo> {
     let folded = name.to_ascii_lowercase();
-    SETTINGS
-        .iter()
+    list.iter()
         .find(|s| s.name == folded || s.short() == folded)
 }
 
-/// True if `name` is a namespace, such as `display`.
-pub(crate) fn is_namespace(name: &str) -> bool {
-    let folded = name.to_ascii_lowercase();
-    SETTINGS.iter().any(|s| s.namespace() == folded)
+/// Why `front`, the settings a front end registers, cannot be used: a name that is not
+/// `namespace.name`, a namespace or a name that the session or another of them already has.
+pub(crate) fn check_front_end(front: &[SettingInfo]) -> Result<(), String> {
+    let mut seen: Vec<&str> = Vec::new();
+    for s in front {
+        if s.namespace().is_empty() || s.short().is_empty() || s.name != s.name.to_ascii_lowercase()
+        {
+            return Err(format!("`{}` is not a lowercase `namespace.name`", s.name));
+        }
+        if SETTINGS.iter().any(|c| c.namespace() == s.namespace()) {
+            return Err(format!(
+                "the namespace of `{}` belongs to the session",
+                s.name
+            ));
+        }
+        for name in [s.name, s.short()] {
+            let taken = SETTINGS
+                .iter()
+                .any(|c| c.name == name || c.short() == name || c.namespace() == name)
+                || seen.contains(&name);
+            if taken {
+                return Err(format!("the name `{name}` of `{}` is already used", s.name));
+            }
+        }
+        seen.extend([s.name, s.short()]);
+    }
+    Ok(())
+}
+
+/// What a `:config` command asks of the front end's own settings (spec §3.9).
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum FrontEndAction {
+    /// Show them, as `:config get` does: one setting, or a namespace.
+    Get,
+    /// Set one to `value`, the rest of the line as written, without surrounding quotes. `span`
+    /// is where the value is, for errors.
+    Set { value: String, span: crate::Span },
+    /// Put them back to their defaults. `all` for `:config reset` without a name, which has
+    /// already reset the session's settings.
+    Reset { all: bool },
+}
+
+/// A `:config` command about settings that a front end registered (spec §3.9): the session
+/// passes it on, as it passes on the commands of the program.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FrontEndRequest {
+    /// The settings, by full name.
+    pub names: Vec<&'static str>,
+    pub action: FrontEndAction,
+    /// Where the setting is named in the statement, for errors.
+    pub span: crate::Span,
 }
 
 /// The inclusive range of each numeric setting (spec §3.9).
@@ -271,6 +323,8 @@ pub enum Source {
     Default,
     /// A command-line option.
     Option,
+    /// The front end's config file, for a front-end setting.
+    ConfigFile,
     /// A statement of a file: the RC file, a script or a loaded file, with its name in
     /// diagnostics (`rc`, a path) and the line, from 1.
     File { name: String, line: usize },
@@ -283,6 +337,7 @@ impl std::fmt::Display for Source {
         match self {
             Source::Default => f.write_str("default"),
             Source::Option => f.write_str("option"),
+            Source::ConfigFile => f.write_str("config file"),
             Source::File { name, line } => write!(f, "{name}:{line}"),
             Source::Session => f.write_str("session"),
         }

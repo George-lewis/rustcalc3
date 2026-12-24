@@ -255,13 +255,22 @@ pub(crate) enum Command {
     Reset,
     /// `:config`, `:set` or `:get` alone, `:config get NAME` and `:get NAME` (spec §3.9): the
     /// settings named, by full name. `brief` (the whole list) marks only what differs.
+    /// `all` for the whole list, to which the front end adds its own settings.
     ShowSettings {
         names: Vec<&'static str>,
         brief: bool,
+        all: bool,
     },
     Set(Setting),
-    /// `:config reset`, with or without a name: the settings to put back, by full name.
-    ResetSettings(Vec<&'static str>),
+    /// `:config reset`, with or without a name: the session's settings to put back, and the
+    /// front end's (all of them, for `:config reset` alone), by full name.
+    ResetSettings {
+        names: Vec<&'static str>,
+        front: Vec<&'static str>,
+        span: Span,
+    },
+    /// `:config get`, `set` or `reset` of settings that the front end registered.
+    FrontEnd(crate::settings::FrontEndRequest),
     /// A command for the program around the session, such as `:quit` (spec §3.9): its name as
     /// written, and the rest of the line without a comment or surrounding spaces.
     Other {
