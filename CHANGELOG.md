@@ -10,7 +10,8 @@ before 1.0, a minor version can change behaviour.
 - Timing. `:time STATEMENT` runs a statement and shows how long it took. `:set timing on`, or
   the `--time` option, shows the time of every expression and assignment, and the total time
   of `:load`. The `{elapsed}` prompt group shows the time of the last statement, or with
-  `{elapsed:500ms}`, only a slow one. Times go to stderr, so stdout does not change.
+  `{elapsed:500ms}`, only a slow one. The default prompt shows it after a statement that took
+  100 ms or more. Times go to stderr, so stdout does not change.
 
 ## 0.2.2 - 2026-12-24
 

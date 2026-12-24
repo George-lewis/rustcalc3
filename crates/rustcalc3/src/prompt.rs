@@ -8,10 +8,11 @@ use jiff::ZonedDateTime;
 use rustcalc3_core::{Compare, Config, Display, Summary, UnitDisplay};
 use std::time::Duration;
 
-/// The default prompts (spec §5.3, §5.10.1): the time and the statement number, a mark after a
-/// failure, the last result, and `❯`; while a block is open, the depth and `...`. Colours come
+/// The default prompts (spec §5.3, §5.10.1): the time and the statement number, the time of
+/// the last statement if it took 100 ms or more, a mark after a failure, the last result, and
+/// `❯`; while a block is open, the depth and `...`. Colours come
 /// from the theme.
-pub(crate) const DEFAULT: &str = "{@paren}{time} [{@number}{n}{@paren}]{reset} {@error}{status}{reset}{@result}{ans}{reset} {@keyword}❯{reset} ";
+pub(crate) const DEFAULT: &str = "{@paren}{time} [{@number}{n}{@paren}]{reset} {@hint}{elapsed:100ms}{reset} {@error}{status}{reset}{@result}{ans}{reset} {@keyword}❯{reset} ";
 pub(crate) const DEFAULT_CONTINUATION: &str = "{@paren}{depth}...{reset} {@keyword}❯{reset} ";
 
 /// A prompt for when a default does not parse, which a test rules out.
@@ -329,6 +330,11 @@ mod tests {
     use jiff::{Timestamp, tz::TimeZone};
 
     fn render_with(text: &str, failed: bool, colour: bool) -> (String, String) {
+        render_after(text, failed, colour, Duration::from_micros(1500))
+    }
+
+    /// As `render_with`, after a statement that took `elapsed`.
+    fn render_after(text: &str, failed: bool, colour: bool, elapsed: Duration) -> (String, String) {
         let config = Config::default();
         let mut summary = |width: usize| Summary {
             ans: Some(if width == 0 || width >= 12 {
@@ -347,7 +353,7 @@ mod tests {
             ),
             number: 7,
             failed,
-            elapsed: Some(Duration::from_micros(1500)),
+            elapsed: Some(elapsed),
             depth: 2,
             config: &config,
             summary: &mut summary,
@@ -430,7 +436,8 @@ mod tests {
         );
     }
 
-    /// The defaults parse, and show the time, the number, the last result and the depth.
+    /// The defaults parse, and show the time, the number, the time of a slow statement, the last
+    /// result and the depth.
     #[test]
     fn default_prompts() {
         assert_eq!(
@@ -442,6 +449,10 @@ mod tests {
             render_with(DEFAULT, true, false).0,
             "19:54:07 [7] ✗ 0.667 ❯ "
         );
+        // The time of a slow statement, from 100 ms.
+        let slow = |ms| render_after(DEFAULT, true, false, Duration::from_millis(ms)).0;
+        assert_eq!(slow(99), "19:54:07 [7] ✗ 0.667 ❯ ");
+        assert_eq!(slow(1234), "19:54:07 [7] 1.23 s ✗ 0.667 ❯ ");
         assert_eq!(render(DEFAULT_CONTINUATION), "2... ❯ ");
     }
 

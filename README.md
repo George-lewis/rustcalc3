@@ -481,8 +481,9 @@ RC file.
   `~/.local/state/rustcalc3/history`), up to 1000 entries.
 - **Colours while typing:** the line is coloured as you type, with the theme's colours. When
   the cursor is next to a bracket, it and its partner are marked.
-- **The prompt** shows the time, the number of the next statement, `✗` after an error, and the
-  last result: `14:05:07 [3] 0.667 ❯`. You can change it (below).
+- **The prompt** shows the time, the number of the next statement, how long the last statement
+  took if it was 100 ms or more, `✗` after an error, and the last result: `14:05:07 [3] 0.667 ❯`,
+  or `14:05:07 [4] 1.2 s 0.667 ❯` after a slow statement. You can change it (below).
 - **Blocks:** after an open `{`, the prompt shows how many blocks are open, as `1... ❯`, until
   the block is closed.
 - **Copy:** `:copy` puts the output of the last statement, without colours, on your clipboard.
@@ -498,7 +499,7 @@ Set `prompt` and `continuation_prompt` in the config file. Brace groups add valu
 The default prompts are:
 
 ```toml
-prompt = "{@paren}{time} [{@number}{n}{@paren}]{reset} {@error}{status}{reset}{@result}{ans}{reset} {@keyword}❯{reset} "
+prompt = "{@paren}{time} [{@number}{n}{@paren}]{reset} {@hint}{elapsed:100ms}{reset} {@error}{status}{reset}{@result}{ans}{reset} {@keyword}❯{reset} "
 continuation_prompt = "{@paren}{depth}...{reset} {@keyword}❯{reset} "
 ```
 

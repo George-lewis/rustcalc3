@@ -64,8 +64,9 @@ over a `:set` in the RC file. A value out of range is a usage error.
   without a message.
 - Before the first prompt, the RC file runs (§5.5).
 - The prompt is the `prompt` template of the config file (§5.10.1). By default it shows the
-  time, the number of the next statement, `✗` after a failure, the last result, and `❯`, in the
-  colours of the theme: `14:05:07 [3] 0.667 ❯ `. Line editing, history navigation and history
+  time, the number of the next statement, how long the last statement took if it was 100 ms or
+  more (§5.12), `✗` after a failure, the last result, and `❯`, in the colours of the theme:
+  `14:05:07 [3] 0.667 ❯ `, or `14:05:07 [4] 1.2 s 0.667 ❯ ` after a slow statement. Line editing, history navigation and history
   search come from the line editor.
 - The examples in this spec show the prompt as `> `, and the continuation prompt as `... `.
 - The REPL turns the `show_inputs` setting on (§3.9, §5.6) before the RC file runs, so the RC
@@ -322,7 +323,7 @@ which holds statements. It is a TOML file with these settings, all strings:
 | Key | Value |
 |---|---|
 | `theme` | the name of a theme, as for `--theme` |
-| `prompt` | the template of the REPL prompt (§5.10.1); default `"{@paren}{time} [{@number}{n}{@paren}]{reset} {@error}{status}{reset}{@result}{ans}{reset} {@keyword}❯{reset} "` |
+| `prompt` | the template of the REPL prompt (§5.10.1); default `"{@paren}{time} [{@number}{n}{@paren}]{reset} {@hint}{elapsed:100ms}{reset} {@error}{status}{reset}{@result}{ans}{reset} {@keyword}❯{reset} "` |
 | `continuation_prompt` | the template of the prompt while a block is open; default `"{@paren}{depth}...{reset} {@keyword}❯{reset} "` |
 
 A missing config file is not a problem. A file that cannot be read or is not valid TOML, an

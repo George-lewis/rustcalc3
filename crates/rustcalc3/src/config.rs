@@ -105,7 +105,7 @@ pub(crate) const TEMPLATE: &str = "\
 #   {reset}                 back to plain text; {{ and }} are braces
 #
 # The defaults:
-# prompt = \"{@paren}{time} [{@number}{n}{@paren}]{reset} {@error}{status}{reset}{@result}{ans}{reset} {@keyword}❯{reset} \"
+# prompt = \"{@paren}{time} [{@number}{n}{@paren}]{reset} {@hint}{elapsed:100ms}{reset} {@error}{status}{reset}{@result}{ans}{reset} {@keyword}❯{reset} \"
 # continuation_prompt = \"{@paren}{depth}...{reset} {@keyword}❯{reset} \"
 ";
 
