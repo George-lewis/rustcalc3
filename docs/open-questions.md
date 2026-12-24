@@ -1140,9 +1140,4 @@ settings belong in the RC file. Options:
 - **(a) `:config` shows both.** Config-file entries appear read-only as `repl.theme`,
   `repl.prompt`, source `config file`; later `:config set repl.theme` could change them live.
 - **(b) Call the command `:settings`** and leave "config" for the file.
-- **(c) Merge them: `config.toml` also takes calculator settings**, in tables that match the
-  namespaces (`[display] precision = 12`, `[limits] call_depth = 500`). The config file becomes
-  the declarative place for every setting, the RC file holds statements (constants, functions,
-  and `:set` still works there), and `:config` shows the union. Order: default, config file, RC
-  file, options, session. Cost: two places can set the same thing.
-- **(d) Rename the file** (`repl.toml`, `preferences.toml`): breaks existing setups.
+- Ruled out: merging calculator settings into `config.toml`, and renaming the file.
