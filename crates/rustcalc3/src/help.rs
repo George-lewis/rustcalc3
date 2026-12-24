@@ -73,7 +73,10 @@ const SYNTAX: &[(&str, &str)] = &[
 const COMMANDS: &[(&str, &str)] = &[
     (":config", "show every setting, with its default and source"),
     (":get limits", "show settings and what they do"),
-    (":set precision 20", "change a setting (names below)"),
+    (
+        ":set precision 20",
+        "change a setting until rustcalc3 exits",
+    ),
     (":config reset", "put every setting back to its default"),
     (":vars", "list variables, like $"),
     (":funcs", "list functions, like #"),
@@ -258,7 +261,8 @@ pub(crate) fn help() -> Help {
             },
         ],
         outro: format!(
-            "Settings, by short name (:config lists them): {}.",
+            "Settings, by short name (:config lists them): {}.\n:set lasts until \
+             rustcalc3 exits: to keep a setting, put the :set line in the RC file.",
             rustcalc3_core::SETTINGS
                 .iter()
                 .chain(crate::front::SETTINGS)

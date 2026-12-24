@@ -656,6 +656,10 @@ output and errors use the full name. A namespace alone, `:set display 5`, is an 
 argument* error, "`display` is a group of settings, not one setting", with a hint that names one
 of them. An unknown name is an *invalid argument* error, with a hint for a close name.
 
+A change made with `:set` lasts until the session ends; nothing is saved. Settings that should
+hold in every session go in the RC file (§5.5) as `:set` statements, or are given as options
+(§5.2); the prompts of §3.9.3 are kept in the config file (§5.10).
+
 | Setting | Values | Default | Effect |
 |---|---|---|---|
 | `display.precision` | [1, 1000] | 10 | the display precision *P* (§3.2.1) |

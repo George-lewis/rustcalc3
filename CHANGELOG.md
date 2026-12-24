@@ -13,6 +13,8 @@ before 1.0, a minor version can change behaviour.
 - The values a setting takes show a range as a closed interval: `[1, 1000]`, not `1–1000`.
 - `random` is a value of `session.seed`: `:set seed random` seeds the random number generator
   from OS entropy again, as at the start.
+- `:help`, the README and the spec say that `:set` lasts until rustcalc3 exits, and that the RC
+  file keeps settings.
 
 ## 0.3.0 - 2026-12-24
 

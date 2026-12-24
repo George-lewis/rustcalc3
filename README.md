@@ -383,6 +383,11 @@ what it does, and `:config reset [NAME]` puts settings back. On the command line
 NAME=VALUE` changes any setting, and the common ones have options of their own, such as
 `--units best`; options win over the RC file.
 
+**`:set` is temporary.** A change lasts until rustcalc3 exits, and nothing is saved. To keep a
+setting, put the `:set` line in the [RC file](#the-rc-file); for `repl.prompt` and
+`repl.continuation_prompt`, set `prompt` or `continuation_prompt` in the
+[config file](#custom-prompts).
+
 To change settings for one statement only, end it with `with` and the settings:
 
 ```
