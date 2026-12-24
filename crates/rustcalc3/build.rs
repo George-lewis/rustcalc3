@@ -26,8 +26,8 @@ fn rustc_version() -> String {
         .unwrap_or_default()
 }
 
-/// The C library: `glibc 2.41 (static)`, `glibc (dynamic)`, `musl (static)`; empty on other
-/// systems. The version of a static glibc is the build machine's, which is the one linked in;
+/// The C library: `glibc 2.41 (static)`, `glibc (dynamic)`, `musl (static)`,
+/// `the Microsoft C runtime (static)`, `libSystem (dynamic)`; empty on other systems. The version of a static glibc is the build machine's, which is the one linked in;
 /// a dynamic one is whatever the system has when the program runs, so it is not given.
 fn libc(target: &str, flags: &str) -> String {
     let env = std::env::var("CARGO_CFG_TARGET_ENV").unwrap_or_default();
@@ -55,6 +55,11 @@ fn libc(target: &str, flags: &str) -> String {
             }
         }
         "musl" => format!("musl ({linked})"),
+        "msvc" => format!("the Microsoft C runtime ({linked})"),
+        // macOS has no static C library: libSystem is always linked dynamically.
+        _ if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") => {
+            "libSystem (dynamic)".to_owned()
+        }
         _ => String::new(),
     }
 }
