@@ -19,6 +19,9 @@ Set TypingSpeed 60ms
 Hide
 Type "export XDG_CONFIG_HOME=$(mktemp -d) XDG_STATE_HOME=$(mktemp -d) PS1='$ '"
 Enter
+# Write the commented templates now, so the first start in view has nothing to report.
+Type "./target/release/rustcalc3 --init > /dev/null"
+Enter
 Type "clear && ./target/release/rustcalc3 --no-rc --theme catppuccin-mocha"
 Enter
 Sleep 1s
